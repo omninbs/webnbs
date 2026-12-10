@@ -1,4 +1,8 @@
 {
+	"name": "rsnbs",
+	"version": "0.1.0-alpha",
+	"//version": "Requires explicit user approval before any version change",
+	"license": "AGPL-3.0-only",
 	"private": true,
 	"type": "module",
 	"scripts": {
@@ -7,6 +11,7 @@
 		"preview": "vite preview"
 	},
 	"dependencies": {
+		"lucide-preact": "^1.89.0",
 		"preact": "^11.0.0"
 	},
 	"devDependencies": {
