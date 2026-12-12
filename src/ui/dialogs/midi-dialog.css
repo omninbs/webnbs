@@ -1,0 +1,128 @@
+/*
+ * Deltas for the MIDI import popup.
+ *
+ * The popup frame, header, chips, sidebar, cards and table chrome are already drawn by the ported
+ * legacy sheets under `#midi-popup`; this file adds the track table's column layout, the automatic
+ * instrument hint and the warning bar the legacy rules do not cover.
+ *
+ * Every colour, radius and height comes from the ported tokens; the numbers here are column widths
+ * and the few gaps the dialog's own rows need.
+ */
+
+#midi-popup .midi-tab-content {
+	overflow-x: auto;
+}
+
+/* Track table ------------------------------------------------------------ */
+
+.midi-import-table {
+	width: 100%;
+	min-width: 620px;
+	table-layout: fixed;
+}
+
+.midi-import-table th,
+.midi-import-table td {
+	text-align: center;
+	vertical-align: middle;
+}
+
+.midi-import-table th:nth-child(1),
+.midi-import-table td:nth-child(1) {
+	width: 36px;
+}
+
+.midi-import-table th:nth-child(2),
+.midi-import-table td:nth-child(2) {
+	width: auto;
+}
+
+.midi-import-table th:nth-child(3),
+.midi-import-table td:nth-child(3) {
+	width: 84px;
+}
+
+.midi-import-table th:nth-child(4),
+.midi-import-table td:nth-child(4) {
+	width: 62px;
+}
+
+.midi-import-table th:nth-child(5),
+.midi-import-table td:nth-child(5) {
+	width: 232px;
+}
+
+.midi-import-table th:nth-child(6),
+.midi-import-table td:nth-child(6) {
+	width: 54px;
+}
+
+.midi-import-table td.midi-import-name {
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.midi-import-channels {
+	white-space: nowrap;
+}
+
+.midi-import-drum {
+	margin-left: 5px;
+	color: var(--accent);
+	font-size: 10px;
+}
+
+.midi-import-notes {
+	color: var(--text-secondary);
+	font: var(--font-mono);
+}
+
+.midi-import-mapping {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+#midi-popup .midi-import-mapping .midi-control {
+	min-width: 132px;
+}
+
+.midi-import-auto {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.midi-import-table tbody tr.excluded td {
+	background: rgba(0, 0, 0, 0.45);
+}
+
+.midi-import-table tbody tr.excluded .midi-control,
+.midi-import-table tbody tr.excluded .midi-import-auto {
+	opacity: 0.45;
+}
+
+/* Footer ----------------------------------------------------------------- */
+
+#midi-popup .popup-btn-primary:disabled {
+	background: var(--ctrl-fill-disabled);
+	color: var(--text-disabled);
+	cursor: not-allowed;
+}
+
+/* Warnings --------------------------------------------------------------- */
+
+.midi-import-warnings {
+	margin-top: 6px;
+	color: var(--accent-orange, #ff8c42);
+}
+
+@media (max-width: 768px) {
+	#midi-popup .midi-import-mapping .midi-control {
+		min-width: 96px;
+	}
+}

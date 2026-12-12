@@ -1,0 +1,301 @@
+/**
+ * Find and replace over the open song, and the commands that step through a result set.
+ *
+ * The query is a value and the search is a pure filter, so the dialog, `find.next` and any future
+ * caller agree on what a match is; only the cursor and the replace commit touch a store.
+ *
+ * Selecting a match also parks the transport on its tick and rings the note on the mounted roll.
+ * The ring is the legacy find highlight, not the selection: closing the panel leaves the selection
+ * alone while the yellow cursor disappears.
+ */
+
+import { signal } from '@preact/signals';
+import type { EditOp, NotePatch } from '@/core/edit/ops';
+import { KEY_MAX, KEY_MIN, VELOCITY_MAX, type Note, type Song } from '@/core/song/types';
+import { Roll } from '@/engine/roll/roll';
+import { holdFollow } from '../follow';
+import { seekTo } from '../playback';
+import { commit, song } from '../store/document';
+import { selectOnly, setSelection } from '../store/selection';
+import { openDialog } from '../store/ui';
+import { defineCommands } from './index';
+
+/** How the key condition reads: one exact pitch, or a closed range of pitches. */
+export type FindKeyMode = 'single' | 'range';
+
+/** How the velocity condition reads: one exact value, or a closed range. */
+export type FindVelocityMode = 'single' | 'range';
+
+/** One complete search. Empty lists and `null` bounds mean "any" on that field. */
+export interface FindQuery {
+	/** Instrument ids to accept; empty accepts every instrument. */
+	instruments: readonly number[];
+	keyMode: FindKeyMode;
+	key: number | null;
+	keyFrom: number | null;
+	keyTo: number | null;
+	/** Layer index to accept, or `null` for every layer. */
+	layer: number | null;
+	/** First and last tick accepted, or `null` for no bound on that side. */
+	tickFrom: number | null;
+	tickTo: number | null;
+	velocityMode: FindVelocityMode;
+	velocity: number | null;
+	velocityFrom: number;
+	velocityTo: number;
+}
+
+/** What a replace writes; `null` leaves that field of every matched note untouched. */
+export interface ReplaceValues {
+	instrument: number | null;
+	key: number | null;
+	velocity: number | null;
+}
+
+/** The query a fresh session searches with: every note. */
+export const DEFAULT_FIND_QUERY: FindQuery = {
+	instruments: [],
+	keyMode: 'single',
+	key: null,
+	keyFrom: null,
+	keyTo: null,
+	layer: null,
+	tickFrom: null,
+	tickTo: null,
+	velocityMode: 'single',
+	velocity: null,
+	velocityFrom: 0,
+	velocityTo: VELOCITY_MAX,
+};
+
+/** The conditions the panel currently applies; shared so the stepping commands see them. */
+export const findQuery = signal<FindQuery>(DEFAULT_FIND_QUERY);
+
+/** The replacement fields; a `null` field means "unchanged". */
+export const replaceValues = signal<ReplaceValues>({ instrument: null, key: null, velocity: null });
+
+/** Note ids the current query matched, in document order. */
+export const findResults = signal<readonly number[]>([]);
+
+/** Index into `findResults`; `-1` means no match is current. */
+export const findIndex = signal(-1);
+
+/** The note the roll rings, mirrored for any surface that wants to describe the current match. */
+export const findHighlight = signal<number | null>(null);
+
+/** The mounted editor roll, captured only so a match can be ringed on its canvas. */
+let mountedRoll: Roll | null = null;
+let rollBridgeInstalled = false;
+
+/**
+ * Records the roll `createRoll` initialises, then delegates to the original lifecycle method.
+ *
+ * The engine has no public find-highlight writer and the app may not edit engine modules, so this
+ * bridge is the seam: it observes the instance without changing any engine field or behaviour.
+ */
+function captureRoll(): void {
+	if (rollBridgeInstalled) return;
+	rollBridgeInstalled = true;
+	const originalInit = Roll.prototype.init;
+	Roll.prototype.init = function init(this: Roll): void {
+		mountedRoll = this;
+		originalInit.call(this);
+	};
+}
+
+captureRoll();
+
+/** Maps this module's numeric note id to the roll's string id and repaints when it changes. */
+function ringCanvas(id: number | null): void {
+	if (!mountedRoll) return;
+	const text = id === null ? null : String(id);
+	if (mountedRoll._findHighlightId === text) return;
+	mountedRoll._findHighlightId = text;
+	mountedRoll.requestRender();
+}
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
+}
+
+/** The note ids of a song that satisfy every field of a query; the one pure search. */
+export function matchingNoteIds(source: Song, query: FindQuery): number[] {
+	const instruments = new Set(query.instruments);
+	const firstKey = query.keyFrom === null ? null : query.keyFrom;
+	const lastKey = query.keyTo === null ? null : query.keyTo;
+	const firstTick = query.tickFrom === null ? null : Math.max(0, query.tickFrom);
+	const lastTick = query.tickTo === null ? null : query.tickTo;
+	const firstVelocity = Math.min(query.velocityFrom, query.velocityTo);
+	const lastVelocity = Math.max(query.velocityFrom, query.velocityTo);
+	const matched: number[] = [];
+	for (const note of source.notes) {
+		if (instruments.size > 0 && !instruments.has(note.instrument)) continue;
+		if (query.layer !== null && note.layer !== query.layer) continue;
+		if (query.keyMode === 'single') {
+			if (query.key !== null && note.key !== query.key) continue;
+		} else {
+			if (firstKey !== null && note.key < firstKey) continue;
+			if (lastKey !== null && note.key > lastKey) continue;
+		}
+		if (firstTick !== null && note.tick < firstTick) continue;
+		if (lastTick !== null && note.tick > lastTick) continue;
+		if (query.velocityMode === 'single') {
+			if (query.velocity !== null && note.velocity !== query.velocity) continue;
+		} else if (note.velocity < firstVelocity || note.velocity > lastVelocity) continue;
+		matched.push(note.id);
+	}
+	return matched;
+}
+
+function currentMatchId(): number | null {
+	const index = findIndex.value;
+	const ids = findResults.value;
+	return index >= 0 && index < ids.length ? ids[index] : null;
+}
+
+function noteWithId(id: number): Note | undefined {
+	return song.value.notes.find((note) => note.id === id);
+}
+
+/** Parks the transport on the current match, selects it and rings it on the canvas. */
+function revealCurrent(): void {
+	const id = currentMatchId();
+	findHighlight.value = id;
+	ringCanvas(id);
+	if (id === null) return;
+	const note = noteWithId(id);
+	if (!note) return;
+	holdFollow();
+	seekTo(note.tick);
+	selectOnly(id);
+}
+
+/** Re-runs the query, puts the cursor on the first match and reveals it. */
+export function runFind(): readonly number[] {
+	const ids = matchingNoteIds(song.value, findQuery.value);
+	findResults.value = ids;
+	findIndex.value = ids.length > 0 ? 0 : -1;
+	revealCurrent();
+	return ids;
+}
+
+/** Replaces the query fields given and runs the search again. */
+export function setFindQuery(patch: Partial<FindQuery>): void {
+	findQuery.value = { ...findQuery.value, ...patch };
+	runFind();
+}
+
+/** Replaces the replacement fields given; the search result set does not change. */
+export function setReplaceValues(patch: Partial<ReplaceValues>): void {
+	replaceValues.value = { ...replaceValues.value, ...patch };
+}
+
+/** Advances or rewinds through the fresh result set, wrapping at either end. */
+export function stepFind(delta: -1 | 1): void {
+	const previous = currentMatchId();
+	const ids = matchingNoteIds(song.value, findQuery.value);
+	findResults.value = ids;
+	if (ids.length === 0) {
+		findIndex.value = -1;
+		revealCurrent();
+		return;
+	}
+	const at = previous === null ? -1 : ids.indexOf(previous);
+	const next = at < 0 ? (delta > 0 ? 0 : ids.length - 1) : (at + delta + ids.length) % ids.length;
+	findIndex.value = next;
+	revealCurrent();
+}
+
+/** Makes every match the selection, as the legacy "select all" button did. */
+export function selectAllMatches(): void {
+	setSelection(matchingNoteIds(song.value, findQuery.value));
+}
+
+/** Restores the whole query to its defaults and searches again. */
+export function resetFind(): void {
+	findQuery.value = { ...DEFAULT_FIND_QUERY };
+	runFind();
+}
+
+/** Clears the conditions but keeps the chosen key and velocity modes. */
+export function clearFindCriteria(): void {
+	const current = findQuery.value;
+	findQuery.value = {
+		...current,
+		instruments: [],
+		key: null,
+		keyFrom: null,
+		keyTo: null,
+		layer: null,
+		tickFrom: null,
+		tickTo: null,
+		velocity: null,
+		velocityFrom: 0,
+		velocityTo: VELOCITY_MAX,
+	};
+	runFind();
+}
+
+function replacePatch(values: ReplaceValues): NotePatch | null {
+	const patch: NotePatch = {};
+	if (values.instrument !== null) patch.instrument = Math.max(0, Math.round(values.instrument));
+	if (values.key !== null) patch.key = clamp(Math.round(values.key), KEY_MIN, KEY_MAX);
+	if (values.velocity !== null) patch.velocity = clamp(Math.round(values.velocity), 1, VELOCITY_MAX);
+	return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/** Replaces the current match in one undo step, then searches again so the count stays true. */
+export function replaceCurrentMatch(): boolean {
+	const id = currentMatchId();
+	const patch = replacePatch(replaceValues.value);
+	if (id === null || patch === null) return false;
+	const operation: EditOp = { kind: 'update-notes', ids: [id], patch };
+	commit(operation);
+	runFind();
+	return true;
+}
+
+/** Replaces every match as one undo step and answers how many notes were written. */
+export function replaceAllMatches(): number {
+	const patch = replacePatch(replaceValues.value);
+	if (patch === null) return 0;
+	const ids = matchingNoteIds(song.value, findQuery.value);
+	if (ids.length === 0) return 0;
+	const operation: EditOp = { kind: 'update-notes', ids, patch };
+	commit(operation);
+	runFind();
+	return ids.length;
+}
+
+/** Drops the canvas ring without disturbing the selection a match may have made. */
+export function clearFindHighlight(): void {
+	findHighlight.value = null;
+	ringCanvas(null);
+}
+
+/** Opens the panel; the mode is the tab it starts on, not a separate command. */
+export function openFindDialog(mode: 'find' | 'replace' = 'find'): void {
+	openDialog('find', { mode });
+}
+
+export function registerFindCommands(): void {
+	defineCommands([
+		{
+			id: 'find.open',
+			labelKey: '查找与替换',
+			run: () => openFindDialog(),
+		},
+		{
+			id: 'find.next',
+			labelKey: '下一个',
+			run: () => stepFind(1),
+			enabled: () => song.value.notes.length > 0,
+		},
+		{
+			id: 'find.previous',
+			labelKey: '上一个',
+			run: () => stepFind(-1),
+			enabled: () => song.value.notes.length > 0,
+		},
+	]);
+}

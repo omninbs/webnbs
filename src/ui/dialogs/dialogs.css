@@ -1,0 +1,82 @@
+/*
+ * Deltas for the dialog surfaces.
+ *
+ * The popup card, its header, body, rows, native controls and footer buttons are drawn by the
+ * ported legacy sheets (`04-popups.css`, `08-dialogs.css`); a dialog only supplies the same class
+ * names the legacy markup used. This file holds the few glue rules that markup needs and the
+ * legacy sheets do not cover: centred about action, the shortcut key cap, the one-line lyric input
+ * and the compact button modifiers.
+ *
+ * Every colour, radius and height comes from the ported tokens; no surface invents a metric.
+ */
+
+/* The host's fallback notice still uses the generic paragraph. */
+.dlg-text {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+/* Focus is trapped inside the card; the frame itself is not a tab stop, so no ring on it. */
+.popup-content:focus {
+	outline: none;
+}
+
+/* About: the legacy popup centres its single action. */
+.about-close-btn {
+	margin: 0 auto;
+}
+
+/* Footer helper: keeps a leading action on the far left of the popup action row. */
+.settings-footer-start {
+	margin-right: auto;
+}
+
+/* Shortcut reference: one key cap in the control column. */
+.settings-kbd {
+	display: inline-block;
+	min-width: 26px;
+	padding: 2px 6px;
+	border: 1px solid var(--ctrl-stroke-default);
+	border-radius: var(--radius-sm);
+	background: var(--ctrl-fill-tertiary);
+	color: var(--text-primary);
+	font-family: var(--font-family-mono);
+	font-size: 11px;
+	line-height: 1.4;
+	text-align: center;
+	white-space: nowrap;
+}
+
+/* Quick-lyrics list: the per-line text field, sized by the legacy `.lq-item` row. */
+.lq-line-input {
+	height: 24px;
+	padding: 0 var(--space-2);
+	border: 1px solid var(--ctrl-stroke-default);
+	border-radius: var(--radius-sm);
+	background: var(--ctrl-fill-default);
+	color: var(--text-primary);
+	font-size: 12px;
+}
+
+.lq-line-input:focus {
+	outline: none;
+	border-color: var(--accent);
+}
+
+/* Compact action inside a popup row, used by the registered-instrument list. */
+.popup-btn.popup-btn-sm {
+	min-height: 22px;
+	padding: 2px 8px;
+	font-size: 11px;
+}
+
+/* Destructive popup action keeps the cancel shape and only shifts the label colour. */
+.popup-btn.popup-btn-danger {
+	color: var(--accent-red);
+}
+
+.popup-btn-icon {
+	display: inline-flex;
+}
