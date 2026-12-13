@@ -1,0 +1,43 @@
+/* Full-area piano view: the legacy `.prv` shell around the embedded piano-window stage. */
+
+.piano-window-host {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.piano-window-host > .prv {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* The legacy embedded window fills the surface and keeps the stage above the velocity lane. */
+.piano-window-host .spw-embed .spw-body {
+	min-height: 0;
+}
+
+.piano-window-host .spw-embed .spw-stage {
+	min-height: 0;
+}
+
+.piano-window-host .spw-embed .spw-vel {
+	flex: none;
+}
+
+/* Instrument sprites in the picker list; the closed trigger stays text-only like the legacy bar. */
+.piano-window-host .cdd-option {
+	display: flex;
+	align-items: center;
+}
+
+.pw-picker-icon {
+	width: 16px;
+	height: 16px;
+	margin-right: 6px;
+	object-fit: contain;
+	image-rendering: pixelated;
+	flex: none;
+}

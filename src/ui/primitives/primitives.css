@@ -1,0 +1,820 @@
+/**
+ * Styles for the primitive controls, in one sheet.
+ *
+ * Every colour, radius, control height and depth value comes from `styles/theme.css`; the only raw
+ * numbers here are optical geometry the tokens do not own (well height, track thickness, knob size,
+ * the disclosure chevron).
+ *
+ * A control is flat: one pixel of outline, a four-pixel corner and no gradient, so a toolbar, a dock
+ * and a dialog all read as one desktop tool and colour is left to mean selection and state.
+ */
+
+/* Buttons ---------------------------------------------------------------- */
+
+.p-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--pad-sm);
+	height: var(--u);
+	min-width: var(--u);
+	padding: 0 var(--pad-lg);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-md);
+	background: var(--bg-widget);
+	color: var(--text);
+	font: var(--font);
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+}
+
+.p-btn:not(:disabled):hover {
+	background: var(--bg-widget-hover);
+}
+
+.p-btn:not(:disabled):active {
+	background: var(--accent);
+	color: var(--text-on-accent);
+}
+
+.p-btn:disabled {
+	background: var(--bg-widget);
+	color: var(--text-muted);
+	cursor: default;
+}
+
+.p-btn-icon {
+	display: inline-flex;
+}
+
+.p-btn svg {
+	width: 14px;
+	height: 14px;
+}
+
+.p-btn[aria-pressed='true'] {
+	background: var(--accent);
+	color: var(--text-on-accent);
+}
+
+.p-btn--ghost {
+	border-color: transparent;
+	background: transparent;
+	color: var(--text-dim);
+}
+
+.p-btn--ghost:not(:disabled):hover {
+	background: var(--bg-widget-hover);
+	color: var(--text);
+}
+
+.p-btn--ghost:not(:disabled):active {
+	background: var(--bg-widget-active);
+	color: var(--text);
+}
+
+.p-btn--ghost:disabled {
+	background: transparent;
+}
+
+.p-btn--primary {
+	border-color: var(--line-strong);
+	background: var(--accent);
+	color: var(--text-on-accent);
+}
+
+.p-btn--primary:not(:disabled):hover {
+	background: var(--accent-hover);
+}
+
+.p-btn--primary:not(:disabled):active {
+	background: var(--accent-hover);
+}
+
+.p-btn--danger {
+	border-color: var(--line-strong);
+	background: color-mix(in srgb, var(--danger) 82%, var(--bg-window));
+	color: var(--text-on-accent);
+}
+
+.p-btn--danger:not(:disabled):hover {
+	background: var(--danger);
+}
+
+.p-control--sm {
+	height: var(--u-sm);
+}
+
+.p-icon-btn {
+	width: var(--u);
+	min-width: var(--u);
+	padding: 0;
+	color: var(--text-dim);
+}
+
+.p-icon-btn.p-control--sm {
+	width: var(--u-sm);
+	min-width: var(--u-sm);
+}
+
+/* Text fields ------------------------------------------------------------ */
+
+.p-field {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	height: var(--u);
+	min-width: 0;
+}
+
+.p-field.p-control--sm {
+	height: var(--u-sm);
+}
+
+.p-field-label {
+	flex: 0 0 auto;
+	color: var(--text-dim);
+	font: var(--font);
+	line-height: 1;
+	white-space: nowrap;
+	cursor: ew-resize;
+	user-select: none;
+}
+
+.p-field-label--static {
+	cursor: default;
+}
+
+.p-input {
+	flex: 1 1 auto;
+	width: 0;
+	min-width: 0;
+	height: var(--u-sm);
+	padding: 0 var(--pad-sm);
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: var(--bg-inset);
+	color: var(--text);
+	font: var(--font);
+}
+
+.p-input::placeholder {
+	color: var(--text-muted);
+}
+
+.p-input:not(:disabled):hover {
+	border-color: var(--line-soft);
+}
+
+.p-input:focus-visible {
+	border-color: var(--accent);
+	box-shadow: none;
+}
+
+.p-input:disabled {
+	border-color: var(--line);
+	background: var(--bg-widget);
+	color: var(--text-muted);
+}
+
+.p-input--mono {
+	font: var(--font-mono);
+}
+
+/* Number wells ----------------------------------------------------------- */
+
+.p-num {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	gap: var(--pad-xs);
+	min-width: 0;
+	height: var(--u-sm);
+	padding: 0 var(--pad-sm) 0 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: var(--bg-inset);
+}
+
+.p-num:hover {
+	border-color: var(--line-soft);
+}
+
+.p-num:focus-within {
+	border-color: var(--accent-line);
+}
+
+.p-num.is-disabled {
+	background: var(--bg-widget);
+}
+
+.p-num-input {
+	flex: 1 1 auto;
+	width: 0;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text);
+	font: var(--font-mono);
+	text-align: right;
+}
+
+.p-num-input:focus {
+	outline: none;
+}
+
+.p-num-input:disabled {
+	color: var(--text-muted);
+}
+
+.p-num-unit {
+	flex: 0 0 auto;
+	color: var(--text-muted);
+	font-size: 11px;
+	line-height: 1;
+	user-select: none;
+}
+
+/* The step arrows are chrome for the pointer: the keyboard steps the input itself. */
+.p-num-steps {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	width: 11px;
+	opacity: 0;
+}
+
+.p-num:hover .p-num-steps,
+.p-num:focus-within .p-num-steps {
+	opacity: 1;
+}
+
+.p-num-step {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1 1 50%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.p-num-step:not(:disabled):hover {
+	background: var(--bg-widget-hover);
+	color: var(--text);
+}
+
+.p-num-step:disabled {
+	color: var(--text-muted);
+	cursor: default;
+}
+
+/* Slider ---------------------------------------------------------------- */
+
+/*
+ * A grabber: a five-pixel trough with a three-pixel accent bar for the filled part, and a ten-pixel
+ * knob that appears only under the pointer. A panel of sliders therefore reads as a column of
+ * meters rather than as a form.
+ */
+.p-slider {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	height: var(--u);
+	min-width: calc(var(--u) * 2);
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.p-slider.p-control--sm {
+	height: var(--u-sm);
+}
+
+.p-slider-track {
+	width: 100%;
+	height: 5px;
+	border-radius: var(--r-xs);
+	background: var(--bg-inset);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.p-slider-fill {
+	height: 3px;
+	margin: 1px 0 1px 1px;
+	border-radius: 1px;
+	background: var(--accent);
+}
+
+.p-slider-thumb {
+	position: absolute;
+	top: 50%;
+	width: 10px;
+	height: 10px;
+	margin-left: -5px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-xs);
+	background: var(--bg-widget-hover);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
+	transform: translateY(-50%);
+	opacity: 0;
+	pointer-events: none;
+}
+
+.p-slider:hover .p-slider-thumb,
+.p-slider:focus-visible .p-slider-thumb,
+.p-slider[data-dragging='true'] .p-slider-thumb {
+	opacity: 1;
+}
+
+.p-slider[aria-disabled='true'] {
+	cursor: default;
+}
+
+.p-slider[aria-disabled='true'] .p-slider-fill {
+	background: var(--text-muted);
+}
+
+/* Toggle and checkbox --------------------------------------------------- */
+
+/*
+ * Both booleans are the same twelve-pixel box: the switch spelling only survives as a second name
+ * for the same mark, because a dense tool has no room for a track that long.
+ */
+.p-toggle,
+.p-check {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	height: var(--u);
+	color: var(--text);
+	font: var(--font);
+	cursor: pointer;
+	user-select: none;
+}
+
+.p-toggle-input,
+.p-check-input {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.p-toggle-track,
+.p-check-box {
+	position: relative;
+	flex: 0 0 auto;
+	width: 12px;
+	height: 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-xs);
+	background: var(--bg-inset);
+}
+
+.p-toggle-knob {
+	display: none;
+}
+
+.p-toggle:hover .p-toggle-track,
+.p-check:hover .p-check-box {
+	border-color: var(--text-muted);
+}
+
+.p-toggle-input:checked + .p-toggle-track,
+.p-check-input:checked + .p-check-box {
+	border-color: var(--line-strong);
+	background: var(--accent);
+}
+
+.p-toggle-input:checked + .p-toggle-track::after,
+.p-check-input:checked + .p-check-box::after {
+	content: '';
+	position: absolute;
+	left: 3px;
+	top: 0;
+	width: 4px;
+	height: 7px;
+	border: solid var(--text-on-accent);
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+
+.p-toggle-input:focus-visible + .p-toggle-track,
+.p-check-input:focus-visible + .p-check-box {
+	box-shadow: var(--focus-ring);
+}
+
+.p-toggle-input:disabled + .p-toggle-track,
+.p-check-input:disabled + .p-check-box {
+	opacity: 0.45;
+}
+
+.p-toggle-input:disabled ~ .p-toggle-label,
+.p-check-input:disabled ~ .p-check-label {
+	color: var(--text-muted);
+}
+
+/* Select ---------------------------------------------------------------- */
+
+.p-select {
+	position: relative;
+	display: inline-flex;
+	flex-direction: column;
+	min-width: 72px;
+	max-width: 100%;
+}
+
+.p-select-trigger {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	width: 100%;
+	height: var(--u-sm);
+	padding: 0 var(--pad-sm);
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: var(--bg-inset);
+	color: var(--text);
+	font: var(--font);
+	text-align: left;
+	cursor: pointer;
+}
+
+.p-select.p-control--sm .p-select-trigger {
+	height: var(--u-sm);
+}
+
+.p-select-trigger:not(:disabled):hover {
+	border-color: var(--line-soft);
+}
+
+.p-select-trigger:disabled {
+	color: var(--text-muted);
+	cursor: default;
+}
+
+.p-select[aria-expanded='true'] .p-select-trigger {
+	border-color: var(--accent-line);
+}
+
+.p-select-label {
+	flex: 1 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.p-select-label--empty {
+	color: var(--text-muted);
+}
+
+.p-select-arrow {
+	flex: 0 0 auto;
+	color: var(--text-dim);
+}
+
+/* The open list is a flat popover: one pixel of outline, no blurred shadow. */
+.p-select-list {
+	position: absolute;
+	top: calc(100% + 2px);
+	left: 0;
+	z-index: 40;
+	min-width: 100%;
+	max-height: 240px;
+	padding: var(--pad-xs);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-md);
+	background: var(--bg-raised);
+	box-shadow: none;
+	overflow: auto;
+}
+
+.p-select-option {
+	display: flex;
+	align-items: center;
+	height: var(--u-sm);
+	padding: 0 var(--pad-sm);
+	border-radius: var(--r-xs);
+	color: var(--text);
+	font: var(--font);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.p-select-option.is-active {
+	background: var(--bg-widget-hover);
+}
+
+.p-select-option[aria-selected='true'] {
+	background: var(--accent-soft);
+}
+
+.p-select-option[aria-selected='true'].is-active {
+	box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.p-select-option[aria-disabled='true'] {
+	color: var(--text-muted);
+	cursor: default;
+}
+
+/* Panel ----------------------------------------------------------------- */
+
+.p-panel {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-md);
+	background: var(--bg-panel);
+}
+
+.p-panel-header {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	flex: 0 0 auto;
+	height: 20px;
+	padding: 0 var(--pad) 0 var(--pad-xs);
+	border-bottom: 1px solid var(--line);
+	background: var(--bg-header);
+	user-select: none;
+}
+
+.p-panel-toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	padding: 0 var(--pad-xs);
+	border: 0;
+	border-radius: var(--r-sm);
+	background: none;
+	color: var(--text-dim);
+	font: var(--font);
+	text-align: left;
+	cursor: pointer;
+}
+
+button.p-panel-toggle:not(:disabled):hover {
+	color: var(--text);
+}
+
+.p-panel-toggle svg {
+	flex: 0 0 auto;
+}
+
+span.p-panel-toggle {
+	cursor: default;
+}
+
+.p-panel-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.p-panel-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-xs);
+	flex: 0 0 auto;
+}
+
+.p-panel-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: var(--pad-sm) var(--pad-lg) var(--pad-lg);
+	overflow: auto;
+}
+
+.p-panel-body[hidden] {
+	display: none;
+}
+
+/* Dialog ---------------------------------------------------------------- */
+
+/*
+ * A Blender popover: panel grey, one pixel of near-black outline, a six-pixel corner and an
+ * opaque frame. The scrim darkens the canvas and nothing is blurred, so the surface stays crisp on
+ * top of a dense grid.
+ */
+.p-dialog-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 200;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--pad-lg);
+	background: var(--bg-scrim);
+}
+
+.p-dialog {
+	display: flex;
+	flex-direction: column;
+	width: min(90vw, 520px);
+	max-height: 86vh;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-lg);
+	background: var(--bg-panel);
+	box-shadow: none;
+}
+
+.p-dialog:focus {
+	outline: none;
+}
+
+.p-dialog-header {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	flex: 0 0 auto;
+	height: var(--u);
+	padding: 0 var(--pad-xs) 0 var(--pad-xl);
+	border-bottom: 1px solid var(--line-strong);
+	border-radius: var(--r-lg) var(--r-lg) 0 0;
+	background: var(--bg-header);
+	user-select: none;
+}
+
+.p-dialog-title {
+	flex: 1 1 auto;
+	margin: 0;
+	overflow: hidden;
+	color: var(--text);
+	font: var(--font);
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.p-dialog-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: var(--pad-xl);
+	overflow: auto;
+}
+
+.p-dialog-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--pad-sm);
+	flex: 0 0 auto;
+	padding: var(--pad) var(--pad-xl);
+	border-top: 1px solid var(--line-strong);
+}
+
+/* Toast ----------------------------------------------------------------- */
+
+.p-toast-host {
+	position: fixed;
+	right: var(--pad);
+	bottom: var(--pad);
+	z-index: 300;
+	display: flex;
+	flex-direction: column-reverse;
+	gap: var(--pad-sm);
+	pointer-events: none;
+}
+
+.p-toast {
+	display: flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	min-height: var(--u);
+	max-width: 320px;
+	padding: var(--pad-xs) var(--pad-xs) var(--pad-xs) var(--pad);
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: var(--bg-raised);
+	color: var(--text);
+	font: var(--font);
+	pointer-events: auto;
+}
+
+.p-toast-dot {
+	flex: 0 0 auto;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--text-muted);
+}
+
+.p-toast--success .p-toast-dot {
+	background: var(--ok);
+}
+
+.p-toast--error .p-toast-dot {
+	background: var(--danger);
+}
+
+.p-toast-text {
+	flex: 1 1 auto;
+}
+
+/* Tabs ------------------------------------------------------------------ */
+
+.p-tabs {
+	display: flex;
+	align-items: stretch;
+	gap: var(--pad-xs);
+	height: var(--u);
+	border-bottom: 1px solid var(--line-strong);
+}
+
+.p-tab {
+	position: relative;
+	display: flex;
+	align-items: center;
+	padding: 0 var(--pad-lg);
+	border: 0;
+	border-radius: var(--r-sm) var(--r-sm) 0 0;
+	background: transparent;
+	color: var(--text-dim);
+	font: var(--font);
+	font-size: 11px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.p-tab:not(:disabled):hover {
+	background: var(--bg-widget-hover);
+	color: var(--text);
+}
+
+.p-tab[aria-selected='true'] {
+	background: var(--bg-panel);
+	color: var(--text);
+}
+
+.p-tab[aria-selected='true']::after {
+	content: '';
+	position: absolute;
+	left: var(--pad-sm);
+	right: var(--pad-sm);
+	bottom: -1px;
+	height: 2px;
+	background: var(--accent);
+}
+
+.p-tab:disabled {
+	color: var(--text-muted);
+	cursor: default;
+}
+
+/* Colour swatch --------------------------------------------------------- */
+
+.p-swatch {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--pad-sm);
+	height: var(--u-sm);
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: none;
+	color: var(--text);
+	font: var(--font);
+}
+
+button.p-swatch {
+	cursor: pointer;
+}
+
+.p-swatch-box {
+	flex: 0 0 auto;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-xs);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.p-swatch.is-selected .p-swatch-box {
+	box-shadow:
+		0 0 0 1px var(--bg-window),
+		0 0 0 2px var(--accent-line);
+}
+
+.p-swatch-label {
+	color: var(--text-dim);
+	font: var(--font);
+	white-space: nowrap;
+}

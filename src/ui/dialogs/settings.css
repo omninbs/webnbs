@@ -1,0 +1,44 @@
+/*
+ * Deltas for the settings popup only.
+ *
+ * The popup, its tabs, groups, rows, expanders, theme cards, fill cards and native controls are
+ * already drawn by the ported legacy sheets. This file adds the invisible native colour input that
+ * sits over the legacy colour button and theme card, so the browser picker can be used without a
+ * second colour-picker component.
+ */
+
+.settings-color-btn,
+.settings-theme-card {
+	position: relative;
+	overflow: hidden;
+}
+
+.settings-color-native,
+.settings-theme-native {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+/*
+ * The legacy colour button and theme card were buttons; they are labels here so the invisible
+ * native colour input can sit inside them. Undo the generic `.popup-content label` metric, which
+ * would otherwise add a bottom margin and replace the control's own gap.
+ */
+.popup-content label.settings-color-btn {
+	display: inline-flex;
+	gap: 8px;
+	margin-bottom: 0;
+	font-size: 12px;
+}
+
+.popup-content label.settings-theme-card {
+	gap: 3px;
+	margin-bottom: 0;
+}

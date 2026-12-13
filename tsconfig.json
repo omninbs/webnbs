@@ -1,21 +1,36 @@
 {
 	"compilerOptions": {
-		"target": "ES2020",
+		"target": "ES2022",
+		"lib": [
+			"ES2022",
+			"DOM",
+			"DOM.Iterable"
+		],
 		"module": "ESNext",
 		"moduleResolution": "bundler",
 		"noEmit": true,
-		"allowJs": true,
-		"checkJs": true,
-
-		/* Preact Config */
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitOverride": true,
+		"useUnknownInCatchVariables": true,
+		"verbatimModuleSyntax": true,
 		"jsx": "react-jsx",
 		"jsxImportSource": "preact",
 		"skipLibCheck": true,
 		"paths": {
-			"react": ["./node_modules/preact/compat/"],
-			"react-dom": ["./node_modules/preact/compat/"],
-			"react-dom/*": ["./node_modules/preact/compat/*"]
-		}
+			"@/*": [
+				"./src/*"
+			]
+		},
+		"types": [
+			"vite/client",
+			"node"
+		]
 	},
-	"include": ["node_modules/vite/client.d.ts", "**/*"]
+	"include": [
+		"src",
+		"vite.config.ts"
+	]
 }

@@ -1,5 +1,5 @@
 {
-	"name": "rsnbs",
+	"name": "webnbs",
 	"version": "0.1.0-alpha",
 	"//version": "Requires explicit user approval before any version change",
 	"license": "AGPL-3.0-only",
@@ -8,14 +8,18 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"typecheck": "tsc --noEmit",
+		"check": "tsc --noEmit && vite build"
 	},
 	"dependencies": {
+		"@preact/signals": "^2.11.4",
 		"lucide-preact": "^1.89.0",
 		"preact": "^11.0.0"
 	},
 	"devDependencies": {
 		"@preact/preset-vite": "^2.10.6",
+		"@types/node": "^26.6.11",
 		"eslint": "^9.39.5",
 		"eslint-config-preact": "^2.0.0",
 		"typescript": "^7.0.2",

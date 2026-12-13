@@ -1,0 +1,23 @@
+/* Hooks the ported phone stylesheets do not carry, for elements this shell composes rather than
+   inherits: the drawer button is portaled to the end of the progress cluster, and the cluster is a
+   flex row packed to the right, so the button declares the place the legacy markup gave it. */
+
+#mobile-bar-progress #mobile-drawer-btn {
+	order: -1;
+}
+
+/* The ported drawer rule ships both spellings of the glass, and the stylesheet bundler keeps only
+   the `-webkit-` one, which current engines ignore. Declaring the standard property here keeps the
+   drawer's backdrop blurred, which is what fixes its contrast against the top bar it covers. */
+
+#landscape-drawer {
+	backdrop-filter: var(--surface-blur);
+}
+
+/* The legacy script forces its track-panel toggle visible on a phone even though the ported
+   sheet hides it under the phone breakpoint; the oracle screenshot shows the chevron. */
+@media (max-width: 768px) {
+	#track-panel-toggle.track-panel-toggle {
+		display: flex !important;
+	}
+}

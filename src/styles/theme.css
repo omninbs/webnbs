@@ -1,0 +1,178 @@
+/**
+ * Design tokens and the global reset, shared by every surface.
+ *
+ * The visual language follows a dense desktop DCC feel: flat dark panels, one-pixel near-black
+ * outlines, four-pixel corners and 22px control rows, so the editor reads as a tool rather than a
+ * web page and the pointer-heavy workflow stays compact.
+ *
+ * Tokens are the only place a colour, radius or control size may be declared; components consume
+ * them and never hard-code a value.
+ */
+
+:root {
+	color-scheme: dark;
+
+	/* Surfaces, from the window shell inwards. */
+	--bg-window: #181818;
+	--bg-editor: #303030;
+	--bg-header: #1d1d1d;
+	--bg-panel: #303030;
+	--bg-raised: #3d3d3d;
+	--bg-widget: #4a4a4a;
+	--bg-widget-hover: #6a6a6a;
+	--bg-widget-active: #4772b3;
+	--bg-inset: #1d1d1d;
+	--bg-row-hover: #3d3d3d;
+	--bg-row-active: #4772b3;
+	--bg-scrim: rgb(0 0 0 / 60%);
+
+	/* Outlines: strong separates regions, soft separates rows. */
+	--line-strong: #161616;
+	--line: #242424;
+	--line-soft: #3d3d3d;
+
+	/* Text. */
+	--text: #e6e6e6;
+	--text-dim: #b8b8b8;
+	--text-muted: #838383;
+	--text-on-accent: #ffffff;
+
+	/* Accents. */
+	--accent: #4772b3;
+	--accent-hover: #4772b3;
+	--accent-line: #6fa9e6;
+	--accent-soft: rgb(71 114 179 / 30%);
+	--warn: #ac8737;
+	--danger: #e60000;
+	--ok: #188625;
+
+	/* Grid and playhead: three line weights, tick < beat < bar, never brighter than a note. */
+	--grid-line: #3d3d3d;
+	--grid-line-beat: #454545;
+	--grid-line-bar: #545454;
+	--playhead: #4772b3;
+
+	/* Track grid canvas: rows alternate by 1.06:1, the gutter is opaque panel grey. */
+	--canvas-row-even: #333333;
+	--canvas-row-odd: #2a2a2a;
+	--canvas-tick: #3d3d3d;
+	--canvas-beat: #454545;
+	--canvas-bar: #545454;
+	--canvas-gutter: #303030;
+	--canvas-gutter-line: var(--line-strong);
+	--canvas-ruler: #3d3d3d;
+	--canvas-note-line: #161616;
+
+	/* Canvas palette: what the roll painter draws, read once through `getComputedStyle`. */
+	--canvas-row-white: #333333;
+	--canvas-row-black: #2a2a2a;
+	--canvas-row-c: #3d3d3d;
+	--canvas-row-separator: #454545;
+	--canvas-grid-line: var(--grid-line);
+	--canvas-grid-beat: var(--grid-line-beat);
+	--canvas-grid-bar: var(--grid-line-bar);
+	--canvas-key-column: #333333;
+	--canvas-key-white: #4a4a4a;
+	--canvas-key-black: #242424;
+	--canvas-selection: var(--accent-line);
+	--canvas-loop: rgb(71 114 179 / 22%);
+	--canvas-segment-even: rgb(255 255 255 / 3%);
+	--canvas-segment-odd: rgb(0 0 0 / 14%);
+	--canvas-segment-rule: #3d3d3d;
+	--canvas-segment-text: var(--text-dim);
+
+	/* Geometry. */
+	--r-xs: 2px;
+	--r-sm: 3px;
+	--r-md: 4px;
+	--r-lg: 6px;
+	--u-sm: 18px;
+	--u: 22px;
+	--u-lg: 26px;
+	--pad-xs: 2px;
+	--pad-sm: 4px;
+	--pad: 6px;
+	--pad-lg: 10px;
+	--pad-xl: 12px;
+	--dock-left: 236px;
+	--dock-right: 264px;
+
+	/* Canvas geometry: rows and the ruler are fixed so notes never cross a row boundary. */
+	--row-h: 24px;
+	--ruler-h: 24px;
+	--gutter-w: 168px;
+	--key-col-w: 64px;
+	--note-inset: 3px;
+
+	/* Type. */
+	--font: 12px/1.35 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-mono: 11px/1.35 ui-monospace, 'JetBrains Mono', 'Cascadia Code', monospace;
+
+	/* Depth. */
+	--grad-widget: #4a4a4a;
+	--grad-widget-hover: #5c5c5c;
+	--grad-widget-active: #4772b3;
+	--grad-accent: #4772b3;
+	--shadow-pop: 0 6px 18px rgb(0 0 0 / 60%);
+	--shadow-panel: 0 1px 0 rgb(255 255 255 / 3%) inset;
+	--focus-ring: 0 0 0 1px #4772b3;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+	height: 100%;
+	margin: 0;
+}
+
+body {
+	background: var(--bg-window);
+	color: var(--text);
+	font: var(--font);
+	overflow: hidden;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+	touch-action: none;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring);
+}
+
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track {
+	background: var(--bg-inset);
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--bg-widget);
+	border: 2px solid var(--bg-inset);
+	border-radius: var(--r-md);
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background: var(--bg-widget-hover);
+}
+
+::selection {
+	background: var(--accent-soft);
+}
