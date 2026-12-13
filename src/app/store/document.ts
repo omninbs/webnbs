@@ -2,10 +2,10 @@
  * The open document: song, project extras, undo history and its save state.
  *
  * The document is one revision, not two: the song and the extras a project file carries beside it —
- * lyric lines, segments and audio clips — move together in a single history, so Ctrl+Z restores a
- * lyric list, a segment range or a clip exactly as it restores a note. `app/store/lyrics.ts`,
- * `app/store/segments.ts` and `app/store/audio.ts` project those halves and mutate them through
- * `commit`, and this module is the only writer of all four signals.
+ * lyric lines and audio clips — move together in a single history, so Ctrl+Z restores a lyric list
+ * or a clip exactly as it restores a note. `app/store/lyrics.ts` and `app/store/audio.ts` project
+ * those halves and mutate them through `commit`, and this module is the only writer of these
+ * signals.
  *
  * `commit` is the only door into the document. Reads are free, writes queue one history step each,
  * and a save reads the same extras the panel shows, so undo can never desynchronise the two.
@@ -16,29 +16,34 @@ import type { AudioClip } from '@/core/audio/clip';
 import { emptyExtras, type DocumentOp, type EditExtras } from '@/core/edit/document';
 import { createHistory } from '@/core/edit/history';
 import type { LyricLine } from '@/core/lyrics';
-import type { Segment } from '@/core/segments';
 import { emptySong, reseedIds } from '@/core/song/song';
 import type { Song } from '@/core/song/types';
+import { clearDraft } from '@/engine/io/storage';
+import { setPage } from './page';
 
 const history = createHistory({ song: emptySong(), extras: emptyExtras() });
 
 export const song = signal<Song>(history.song);
 /** The project's lyric lines; a revision of the document, so undo restores the previous list. */
 export const lyrics = signal<readonly LyricLine[]>(history.extras.lyrics);
-/** The project's segment windows, kept in start order like every other revision of them. */
-export const segments = signal<readonly Segment[]>(history.extras.segments);
 /** The project's audio clips; document data, so undo restores the previous list. */
 export const audioClips = signal<readonly AudioClip[]>(history.extras.audioClips ?? []);
 export const canUndo = signal(false);
 export const canRedo = signal(false);
 export const dirty = signal(false);
 export const fileName = signal<string | null>(null);
+/**
+ * The stored file the open document belongs to, `null` until it was read from or written to one.
+ *
+ * It belongs to the document, not to a tab strip: loading another document forgets the previous
+ * file, and the storage door in `app/store/documents.ts` points it at a row again.
+ */
+export const storedId = signal<string | null>(null);
 
 function sync(): void {
 	const revision = history.document;
 	song.value = revision.song;
 	lyrics.value = revision.extras.lyrics;
-	segments.value = revision.extras.segments;
 	audioClips.value = revision.extras.audioClips ?? [];
 	canUndo.value = history.canUndo;
 	canRedo.value = history.canRedo;
@@ -70,7 +75,10 @@ export function loadDocument(next: Song, extras: EditExtras, name: string | null
 	history.reset({ song: next, extras });
 	dirty.value = false;
 	fileName.value = name;
+	// The document on screen is no longer the stored revision the last file held.
+	storedId.value = null;
 	sync();
+	setPage('nbs');
 }
 
 /** Replaces a document that carries no extras, as opening a `.nbs`, a MIDI file or a new song does. */
@@ -82,6 +90,8 @@ export function loadSong(next: Song, name: string | null = null): void {
 export function markSaved(name?: string): void {
 	dirty.value = false;
 	if (name) fileName.value = name;
+	// A saved revision is no longer crash-recovery work, so the draft must not outlive it.
+	clearDraft();
 }
 
 /** Marks the revision as pending a save without adding a history step. */

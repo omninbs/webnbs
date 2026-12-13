@@ -15,22 +15,23 @@
  * with the same colours, radii and pixel arithmetic.
  */
 
-import { INSTRUMENT_COLORS, MINECRAFT_PITCH_MAX, MINECRAFT_PITCH_MIN } from './config';
+import { KEY_WINDOW } from '@/core/music/register';
 import type { PlayHighlight, Roll } from './roll';
-import type { AudioClip, SegmentLane } from './view';
+import type { AudioClip } from './view';
 
-// ============ 面板状态字段 (Roll 尚未声明) ============
-/** 按钮热区标识: 面板按钮的悬浮/按下状态按键 + 类型记录. */
+// ============ Panel state fields (not declared on Roll yet) ============
+/** Button hit identity: the hover/press state of a panel button is recorded by layer + type. */
 export interface PanelButtonHit {
 	layer: number;
 	type: string;
 }
 
 /**
- * 音轨面板需要、但 `Roll` 目前没有声明的字段.
+ * Fields the track panel needs that `Roll` does not declare yet.
  *
- * 全部可选: 缺省时面板按「无悬浮/无按下、缓存为空、下拉按钮收起」绘制. 字段名沿用 legacy,
- * 将来手势模块接管交互时直接写同一批字段即可, 不需要改本模块.
+ * All optional: when absent the panel draws with "no hover / no press, empty caches, dropdown collapsed".
+ * The names follow the legacy ones, so a gesture module taking over interaction later can write the same
+ * fields without changing this module.
  */
 export interface PanelStateFields {
 	_trackPanelHover?: PanelButtonHit | null;
@@ -42,28 +43,22 @@ export interface PanelStateFields {
 	_addEntryMenuOpen?: 'up' | 'down' | null;
 	_addEntryScale?: number;
 	_addEntryChevAngle?: number;
-	_annColorSig?: string;
 	_draggedTrackLayer?: number;
 	_dragTargetLayer?: number;
 }
 
-/** `Roll` 加上面板私有状态后的视图. */
+/** `Roll` plus the panel's private state. */
 export type PanelRoll = Roll & PanelStateFields;
 
-/** 片段轨道行: 引擎只拿到 `SegmentLane`, 颜色由应用层的轨道数据携带. */
-export interface ColorableSegmentLane extends SegmentLane {
-	color?: string;
-}
-
-/** 播放高亮实例: legacy 在触发时附带音色色 / 音调 / 音量, `Roll` 的类型只声明了时间窗. */
+/** Playback highlight instance: the legacy code attached instrument colour / pitch / volume on trigger, while `Roll`'s type only declares the time window. */
 export interface TrackHighlightEntry extends PlayHighlight {
 	color?: string;
 	key?: number;
 	volume?: number;
 }
 
-// ============ 布局 ============
-/** 一条 NBS 轨道行的按钮几何 (绘制与命中判定共用同一份数字). */
+// ============ Layout ============
+/** Button geometry of one NBS track row (the draw pass and the hit test share these numbers). */
 export interface TrackButtonLayout {
 	btnSize: number;
 	isDesktop: boolean;
@@ -84,7 +79,7 @@ export interface TrackButtonLayout {
 	crowded: boolean;
 }
 
-/** 歌词/音频轨道行的按钮几何: 只有删除与拖动手柄, 没有静音/音量/全选. */
+/** Button geometry of a lyric/audio lane row: delete and drag handle only, no mute/volume/select-all. */
 export interface LyricLaneButtonLayout {
 	btnSize: number;
 	dragX: number;
@@ -95,27 +90,25 @@ export interface LyricLaneButtonLayout {
 	nameEnd: number;
 }
 
-/** 一帧内所有行共用的绘制参数. */
+/** Draw parameters shared by every row in one frame. */
 export interface PanelFrame {
 	roll: PanelRoll;
 	ctx: CanvasRenderingContext2D;
-	/** 面板宽度. */
+	/** Panel width. */
 	pw: number;
-	/** 画布高度. */
+	/** Canvas height. */
 	h: number;
-	/** 编辑区上边界 (时间栏高度). */
+	/** Top edge of the edit area (the timeline height). */
 	top: number;
-	/** 行高 (cellH × zoomY). */
+	/** Row height (cellH × zoomY). */
 	cellH: number;
 	layout: TrackButtonLayout;
-	annColors: Record<number, string>;
-	showAnnInPanel: boolean;
 }
 
-/** 计算一条 NBS 轨道行的按钮位置 (legacy `_getTrackButtonLayout`; view.ts 不提供, 本地移植): 桌面端为名称/音量/M/全选/删除/拖动柄, 移动端收成 全选/拖动/更多. */
+/** NBS row button positions (legacy `_getTrackButtonLayout`, ported locally): name/volume/M/select-all/delete/drag on desktop, select-all/drag/more on mobile. */
 export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout {
 	const pw = roll._currentPanelWidth;
-	// 触控端按钮放大到 ≥16px, 保证手指能稳定点中 (桌面保持紧凑样式)
+	// Touch buttons grow to >=16px so a finger can hit them reliably (desktop keeps the compact styling)
 	const btnSize = roll._isDesktop
 		? Math.min(14, cellH * 0.55)
 		: Math.max(16, Math.min(22, cellH * 0.66));
@@ -126,17 +119,17 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 		const btnW = 16;
 		const btnH = Math.min(20, cellH * 0.7);
 		const dragW = 14;
-		// 音量区: 旋钮 + 数值, 宽度固定并紧贴 M 按钮左侧 (含 2px 间隙)
+		// Volume area: knob + value, fixed width, right up against the left of the M button (including a 2px gap)
 		const volAreaW = 48;
 
 		let x = pw - rightMargin;
 		const dragX = x - dragW; x -= dragW + btnGap;
 		const deleteX = x - btnW; x -= btnW + btnGap;
 		const selectX = x - btnW; x -= btnW + btnGap;
-		// 静音/独奏合并为一个圆形开关: 左键静音, 右键独奏
+		// Mute/solo are merged into one round toggle: left click mutes, right click solos
 		const muteX = x - btnW;
 		const volEnd = muteX - 2;
-		// 名称区至少保留 44px, 避免窄面板下音量区把名称挤没
+		// Keep at least 44px for the name, so the volume area cannot squeeze it out on a narrow panel
 		const volStart = Math.max(8 + 44, volEnd - volAreaW);
 
 		const nameStart = 8;
@@ -162,25 +155,25 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 	let selW = smallW;
 	const moreW = smallW;
 
-	// 从右到左排列: 更多(⋮) → 拖动手柄 → 全选
-	// M/S/音量/删除 收起在"更多"菜单中, 避免小屏幕按钮溢出
+	// Laid out right to left: more (⋮) → drag handle → select all
+	// M/S/volume/delete collapse into the "more" menu so the buttons do not overflow a small screen
 	let x = pw - 2;
 	let moreX = x - moreW; x -= moreW + gap;
-	let dragX = x - smallW; x -= smallW + gap;  // 拖动手柄
+	let dragX = x - smallW; x -= smallW + gap;  // drag handle
 	let selX = x - selW; x -= selW + gap;
 
-	// 动态拥挤度检测: 名称区域至少需要 30px 才不拥挤
+	// Dynamic crowding test: the name area needs at least 30px to count as uncrowded
 	let nameEnd = x;
 	const nameStart = 6;
 	const nameSpace = nameEnd - nameStart;
 	const crowded = nameSpace < 30;
 
-	// 仍然拥挤时隐藏全选按钮, 保留更多和拖动手柄
+	// Still crowded: hide the select-all button, keeping more and the drag handle
 	if (crowded) {
 		x = pw - 2;
 		moreX = x - moreW; x -= moreW + gap;
 		dragX = x - smallW; x -= smallW + gap;
-		selX = -1; selW = 0;  // 标记隐藏
+		selX = -1; selW = 0;  // mark as hidden
 		nameEnd = x;
 	}
 
@@ -199,7 +192,7 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 	};
 }
 
-/** 计算一条歌词/音频轨道行的按钮位置 (legacy `_getLyricLaneButtonLayout`; view.ts 不提供, 本地移植): 只有 删除 + 拖动柄, 尺寸与 NBS 轨道行一致. */
+/** Lyric/audio lane row button positions (legacy `_getLyricLaneButtonLayout`, ported locally): delete + drag handle only, sized like an NBS track row. */
 export function getLyricLaneButtonLayout(roll: Roll, cellH: number): LyricLaneButtonLayout {
 	const pw = roll._currentPanelWidth;
 	const btnH = roll._isDesktop ? Math.min(20, cellH * 0.7) : Math.min(14, cellH * 0.55);
@@ -219,8 +212,8 @@ export function getLyricLaneButtonLayout(roll: Roll, cellH: number): LyricLaneBu
 	};
 }
 
-// ============ 按钮状态 / 缓动 ============
-/** 按钮交互状态 (legacy `_trackBtnState`; view.ts 不提供, 本地移植): 0=正常, 1=悬浮, 2=按下. */
+// ============ Button state / easing ============
+/** Button interaction state (legacy `_trackBtnState`, ported locally): 0 = normal, 1 = hover, 2 = pressed. */
 export function buttonState(roll: PanelRoll, layer: number, type: string): number {
 	const pressed = roll._trackPanelPressed;
 	if (pressed && pressed.layer === layer && pressed.type === type) return 2;
@@ -229,7 +222,7 @@ export function buttonState(roll: PanelRoll, layer: number, type: string): numbe
 	return 0;
 }
 
-/** 按钮高亮缓动 (legacy `_btnGlow`; view.ts 不提供, 本地移植) 0..1: 悬浮约 0.62, 按下 1, 松开回落; 收敛前标记需要下一帧. */
+/** Button highlight easing (legacy `_btnGlow`, ported locally), 0..1: about 0.62 on hover, 1 pressed, falling back on release; asks for another frame until settled. */
 export function buttonGlow(roll: PanelRoll, layer: number, type: string): number {
 	const key = layer + ':' + type;
 	const glowMap = roll._btnGlowMap || (roll._btnGlowMap = {});
@@ -253,7 +246,7 @@ export function buttonGlow(roll: PanelRoll, layer: number, type: string): number
 	return cur;
 }
 
-/** 把上一帧残留的高亮值向目标收敛 (移出按钮后也能淡出). */
+/** Pulls the previous frame's highlight values towards their target (so they fade even after leaving a button). */
 export function settleButtonGlows(panel: PanelRoll): void {
 	const glowMap = panel._btnGlowMap;
 	if (!glowMap) return;
@@ -263,7 +256,7 @@ export function settleButtonGlows(panel: PanelRoll): void {
 	}
 }
 
-/** 按钮悬浮/按下高亮辅助 (平滑缓动, 覆盖在按钮底色上, 不遮挡文字/图标). */
+/** Button hover/press highlight helper (smoothly eased, laid over the button background without covering the text/icon). */
 export function paintButtonGlow(frame: PanelFrame, layer: number, type: string, x: number, y: number, w: number, h: number): void {
 	const glow = buttonGlow(frame.roll, layer, type);
 	if (glow <= 0.01) return;
@@ -271,7 +264,7 @@ export function paintButtonGlow(frame: PanelFrame, layer: number, type: string, 
 	frame.ctx.fillRect(x, y, w, h);
 }
 
-/** 添加按钮的按下缩放缓动: 按下缩到 0.94, 松手回弹; 菜单展开期间保持原尺寸. */
+/** Press-scale easing for the add button: shrinks to 0.94 while pressed and springs back on release; keeps its size while the menu is open. */
 export function addEntryScale(roll: PanelRoll, btnState: number, openDir: string | null): number {
 	const target = (btnState === 2 && !openDir) ? 0.94 : 1;
 	let cur = roll._addEntryScale === undefined ? 1 : roll._addEntryScale;
@@ -289,7 +282,7 @@ export function addEntryScale(roll: PanelRoll, btnState: number, openDir: string
 	return cur;
 }
 
-/** 添加按钮 chevron 的翻转缓动: 展开时转向 π (朝上), 收起时回到 0. */
+/** Chevron flip easing of the add button: turns to π (pointing up) while open, back to 0 when closed. */
 export function addEntryChevronAngle(roll: PanelRoll, openDir: string | null): number {
 	const target = openDir ? Math.PI : 0;
 	let cur = roll._addEntryChevAngle || 0;
@@ -307,44 +300,13 @@ export function addEntryChevronAngle(roll: PanelRoll, openDir: string | null): n
 	return cur;
 }
 
-// ============ 颜色 / 数据查找 ============
-/** 获取乐器颜色 (legacy `_getInstrumentColor`; Roll 不提供, 本地移植): 自定义音色优先用用户设置色 (若应用层已注入), 其余用内置色板取模. */
-export function instrumentColor(roll: PanelRoll, instrument: number): string {
-	if (instrument >= 20) {
-		const custom = roll._customColorMap;
-		if (custom && custom[instrument]) return custom[instrument];
-	}
-	return INSTRUMENT_COLORS[instrument % INSTRUMENT_COLORS.length];
-}
-
-/** 播放高亮的音量 (0..100); 旧类型不携带该字段时按满音量定位. */
+// ============ Colour / data lookups ============
+/** Volume of a playback highlight (0..100); when an older payload does not carry it, position it at full volume. */
 export function highlightVolumeOf(highlight: TrackHighlightEntry): number {
 	return typeof highlight.volume === 'number' && Number.isFinite(highlight.volume) ? highlight.volume : 100;
 }
 
-/** 层号 → 片段轨道颜色 (legacy `_getAnnColorMap` 的本地兜底: 不读应用状态, 只用注入的分组与轨道色); 无颜色归属时返回空表. */
-export function annColorMap(roll: PanelRoll): Record<number, string> {
-	const lanes = roll.segmentLanes as ColorableSegmentLane[];
-	const groups = roll._nbsLayerGroups || [];
-	let sig = roll.trackCount + '|';
-	for (const lane of lanes) sig += (lane.id || '') + ':' + (lane.color || '') + ',';
-	for (const group of groups) sig += group.lane + ':' + group.from + ':' + group.to + ',';
-	if (roll._annColorCache && roll._annColorSig === sig) return roll._annColorCache;
-
-	const map: Record<number, string> = {};
-	for (const group of groups) {
-		const lane = lanes[group.lane];
-		if (!lane || lane.special) continue;
-		const color = typeof lane.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(lane.color) ? lane.color : null;
-		if (!color) continue;
-		for (let layer = group.from; layer <= group.to; layer++) map[layer] = color;
-	}
-	roll._annColorCache = map;
-	roll._annColorSig = sig;
-	return map;
-}
-
-/** 在音频块列表里按 id 找块 (legacy `_findAudioById`; view.ts 不提供, 本地移植; 面板只用于高亮所在轨道). */
+/** Finds an audio clip by id (legacy `_findAudioById`, ported locally; the panel only uses it to highlight the owning lane). */
 export function findAudioById(roll: Roll, id: string | null): AudioClip | null {
 	if (id == null) return null;
 	for (const clip of roll.audioClips) {
@@ -353,22 +315,22 @@ export function findAudioById(roll: Roll, id: string | null): AudioClip | null {
 	return null;
 }
 
-// ============ 图形辅助 ============
-/** 音量旋钮 (legacy `_drawVolumeKnob`; view.ts 不提供, 本地移植; canvas 版, 视觉与片段模式侧栏旋钮一致): 270° 弧 + 中心圆盘 + 指针. */
+// ============ Drawing helpers ============
+/** Volume knob (legacy `_drawVolumeKnob`, ported here because view.ts does not provide it; canvas version): a 270° arc + centre disc + pointer. */
 export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: number, d: number, val: number, muted: boolean, hover: boolean): void {
 	const r = Math.max(5, d / 2);
 	const cx = x + r;
-	const start = Math.PI * 0.75;          // 左下 (对应 CSS conic 225deg)
-	const sweep = Math.PI * 1.5;           // 顺时针 270°
+	const start = Math.PI * 0.75;          // lower left (matches CSS conic 225deg)
+	const sweep = Math.PI * 1.5;           // 270° clockwise
 	const ratio = Math.max(0, Math.min(1, (val || 0) / 100));
-	// 轨道弧
+	// Track arc
 	ctx.beginPath();
 	ctx.arc(cx, cy, r - 1, start, start + sweep);
 	ctx.strokeStyle = muted ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.16)';
 	ctx.lineWidth = 2;
 	ctx.lineCap = 'round';
 	ctx.stroke();
-	// 数值弧
+	// Value arc
 	if (ratio > 0) {
 		ctx.beginPath();
 		ctx.arc(cx, cy, r - 1, start, start + sweep * ratio);
@@ -378,12 +340,12 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 		ctx.lineCap = 'round';
 		ctx.stroke();
 	}
-	// 中心圆盘
+	// Centre disc
 	ctx.beginPath();
 	ctx.arc(cx, cy, Math.max(2.5, r - 3.6), 0, Math.PI * 2);
 	ctx.fillStyle = '#262626';
 	ctx.fill();
-	// 指针
+	// Pointer
 	const ang = start + sweep * ratio;
 	ctx.beginPath();
 	ctx.moveTo(cx + Math.cos(ang) * (r * 0.35), cy + Math.sin(ang) * (r * 0.35));
@@ -395,12 +357,12 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 	ctx.lineCap = 'butt';
 }
 
-/** 轨道拖动手柄 (legacy `_drawTrackDragHandle`; view.ts 不提供, 本地移植): 桌面端淡色 6 点 grip dots; 移动端浅底 + ≡ 三横线. */
+/** Track drag handle (legacy `_drawTrackDragHandle`, ported locally): faint six-dot grip on desktop; a light pad with a ≡ glyph on mobile. */
 export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w: number, h: number, cy: number, isDesktop: boolean): void {
 	const cx = x + w / 2;
 	const gripInk = 'rgba(255, 255, 255, 0.26)';
 	if (isDesktop) {
-		// 多排点 grip dots 图标, 代表防滑/可拖拽; 收敛为背景级淡色, 不与按钮抢注意力
+		// Multi-row grip dots suggest a grabbable surface; kept at background-level opacity so they do not compete with the buttons
 		const dH = h * 0.65;
 		const colGap = 5;
 		const rowGap = dH / 2;
@@ -416,7 +378,7 @@ export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w:
 		}
 		return;
 	}
-	// ≡ 图标, 长按拖动调整顺序
+	// ≡ glyph, long press to drag into a new position
 	ctx.fillStyle = 'rgba(255,255,255,0.08)';
 	ctx.fillRect(x, cy - h / 2, h, h);
 	ctx.strokeStyle = gripInk;
@@ -433,7 +395,7 @@ export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w:
 	ctx.stroke();
 }
 
-/** 删除按钮 (✕): 淡底 + 红描边, NBS 轨道 / 歌词轨道 / 音频轨道共用. */
+/** Delete button (✕): faint fill + red outline, shared by NBS tracks / lyric lanes / audio lanes. */
 export function paintDeleteChip(frame: PanelFrame, layer: number, type: string, x: number, textY: number, w: number, h: number): void {
 	const { ctx } = frame;
 	ctx.fillStyle = 'rgba(255,255,255,0.06)';
@@ -449,7 +411,7 @@ export function paintDeleteChip(frame: PanelFrame, layer: number, type: string, 
 	ctx.fillText('✕', x + w / 2, textY);
 }
 
-/** 行分隔线 (NBS / 歌词 / 音频轨道行共用). */
+/** Row divider (shared by NBS / lyric / audio lane rows). */
 export function paintRowDivider(ctx: CanvasRenderingContext2D, pw: number, bottom: number): void {
 	ctx.strokeStyle = 'rgba(255,255,255,0.04)';
 	ctx.lineWidth = 0.5;
@@ -459,7 +421,7 @@ export function paintRowDivider(ctx: CanvasRenderingContext2D, pw: number, botto
 	ctx.stroke();
 }
 
-/** 四角独立圆角的矩形路径 (legacy `_roundRectCorners`; view.ts 不提供, 本地移植; 下拉按钮展开时, 与菜单相接的一侧变直角). */
+/** Rect path with four independent corner radii (legacy `_roundRectCorners`, ported locally; when the dropdown opens, the side touching the menu becomes square). */
 export function roundRectCorners(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, tl: number, tr: number, br: number, bl: number): void {
 	const m = Math.min(w, h) / 2;
 	const tlR = Math.max(0, Math.min(tl, m));
@@ -479,7 +441,7 @@ export function roundRectCorners(ctx: CanvasRenderingContext2D, x: number, y: nu
 	ctx.closePath();
 }
 
-/** 按可用宽度截断标签 (legacy 统一补 '..'): 歌词/音频轨道行与音轨名称共用. */
+/** Truncates a label to the available width (the legacy code always appends '..'): shared by lyric/audio lane rows and track names. */
 export function truncateLabel(ctx: CanvasRenderingContext2D, label: string, maxWidth: number): string {
 	let drawn = label;
 	if (ctx.measureText(drawn).width > maxWidth) {
@@ -491,7 +453,7 @@ export function truncateLabel(ctx: CanvasRenderingContext2D, label: string, maxW
 	return drawn;
 }
 
-/** 音轨名称截断: 结果按「名称|可用宽度|字体」缓存, 避免每帧对每个可见行逐字符 measureText. */
+/** Track name truncation: the result is cached by "name|available width|font", avoiding a per-character measureText for every visible row each frame. */
 export function truncateTrackName(roll: PanelRoll, ctx: CanvasRenderingContext2D, name: string, maxTextW: number): string {
 	let cache = roll._trackNameCache || (roll._trackNameCache = {});
 	const key = name + '|' + maxTextW + '|' + ctx.font;
@@ -499,24 +461,24 @@ export function truncateTrackName(roll: PanelRoll, ctx: CanvasRenderingContext2D
 	if (cached !== undefined) return cached;
 
 	const displayName = truncateLabel(ctx, name, maxTextW);
-	// 上限约 512 条, 超出后整体清空 (与音频块标签缓存策略一致)
+	// About 512 entries at most, cleared wholesale beyond that (the same policy as the audio clip label cache)
 	if (Object.keys(cache).length >= 512) cache = roll._trackNameCache = {};
 	cache[key] = displayName;
 	return displayName;
 }
 
-/** Minecraft 音域 F#3(33) ~ F#5(57) 映射到面板横向位置 (legacy `_pitchToPanelX`; view.ts 不提供, 本地移植); 超出音域时贴左/贴右. */
+/** Maps the Minecraft pitch range F#3(33) ~ F#5(57) to a panel x position (legacy `_pitchToPanelX`, ported locally); outside it, to the left/right edge. */
 export function pitchToPanelX(key: number | undefined, pw: number): number {
 	const pitch = Number(key);
 	if (!Number.isFinite(pitch)) return pw * 0.5;
-	const span = MINECRAFT_PITCH_MAX - MINECRAFT_PITCH_MIN;
-	let frac = (pitch - MINECRAFT_PITCH_MIN) / span;
+	const span = KEY_WINDOW.high - KEY_WINDOW.low;
+	let frac = (pitch - KEY_WINDOW.low) / span;
 	if (frac < 0) frac = 0;
 	if (frac > 1) frac = 1;
 	return pw * frac;
 }
 
-/** hex 颜色 + 透明度 → rgba 字符串 (legacy `_colorWithAlpha`; view.ts 不提供, 本地移植, 用于渐变淡出). */
+/** hex colour + alpha → rgba string (legacy `_colorWithAlpha`, ported locally; used for the fade-out gradient). */
 export function colorWithAlpha(color: string, alpha: number): string {
 	const src = String(color || '#6fa9e6').trim();
 	if (src.charAt(0) === '#') {

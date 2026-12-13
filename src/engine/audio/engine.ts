@@ -16,15 +16,15 @@
  * vanilla instrument.
  */
 
-import { INSTRUMENT_GAIN } from '@/core/song/palette';
-
 import {
 	createCustomInstrumentBank,
 	customPlaybackRate,
 	isCustomInstrument,
-	noteBlockPitch,
 	type InstrumentTuning,
 } from './instruments';
+import { clampRate, keyOf, pitchRate } from '@/core/music/register';
+import limiterUrl from './limiter-worklet.ts?worker&url';
+import { panPosition } from './pan';
 import { SAMPLE_URLS, sampleNameFor } from './samples';
 
 /** One note to sound. Angles and ranges follow the document model. */
@@ -75,8 +75,16 @@ export interface AudioEngine {
 /** Voices above this ceiling are stolen oldest-first so a dense passage cannot exhaust the graph. */
 const VOICE_LIMIT = 96;
 
-/** Gain for an instrument missing from the palette table. */
-const FALLBACK_GAIN = 0.75;
+/**
+ * Level a note sounds at, in sample amplitude.
+ *
+ * The game's play call passes a volume of 3, but its engine clamps every source volume to one before
+ * it reaches the mixer, so a note block is the sample at its own level. Unity is that level.
+ */
+const NOTE_VOLUME = 1;
+
+/** A note handed to the graph later than this is dropped; collapsing it onto "now" turns a melody into a chord. */
+const LATE_LIMIT_SECONDS = 0.05;
 
 interface Voice {
 	source: AudioBufferSourceNode;
@@ -116,14 +124,18 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		source.playbackRate.value = sample.rate;
 		const gain = ctx.createGain();
 		const layerVolume = Math.max(0, Math.min(1, note.volume ?? 1));
-		gain.gain.value = sample.gain * (velocity / 100) * layerVolume;
+		const position = panPosition(note.pan);
+		gain.gain.value = sample.gain * NOTE_VOLUME * (velocity / 100) * layerVolume;
 		const panner = ctx.createStereoPanner();
-		panner.pan.value = panPosition(note.pan);
+		panner.pan.value = position;
 		source.connect(gain).connect(panner).connect(master);
 
 		const voice: Voice = { source, gain, panner };
 		source.onended = () => releaseVoice(voice);
 		const start = startTime(ctx, when);
+		if (typeof when === 'number' && Number.isFinite(when) && when < ctx.currentTime - LATE_LIMIT_SECONDS) return;
+		// Each strike is its own source, as in the game: a re-attack leaves the previous tail to ring and
+		// the two overlap, which is what makes a run of one pitch continuous instead of chopped.
 		source.start(start);
 		voices.push(voice);
 		stealOldestVoice();
@@ -144,7 +156,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 
 	async function registerInstrument(id: number, bytes: ArrayBuffer, tuning: InstrumentTuning): Promise<void> {
 		const ctx = ensureContext();
-		if (!ctx) throw new Error('rsnbs: the audio engine is disposed');
+		if (!ctx) throw new Error('webnbs: the audio engine is disposed');
 		// Decoding first means a file that will not decode leaves the slot sounding as it did.
 		custom.register(id, await ctx.decodeAudioData(bytes.slice(0)), tuning);
 	}
@@ -162,12 +174,12 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 			return {
 				buffer: entry.buffer,
 				gain: entry.gain,
-				rate: customPlaybackRate(note.key, entry.key) * detuneRatio,
+				rate: clampRate(customPlaybackRate(note.key, entry.key) * detuneRatio),
 			};
 		}
 		const buffer = buffers.get(sampleNameFor(note.instrument));
 		if (!buffer) return null;
-		return { buffer, gain: instrumentGain(note.instrument), rate: noteBlockPitch(note.key) * detuneRatio };
+		return { buffer, gain: 1, rate: clampRate(pitchRate(keyOf(note.key)) * detuneRatio) };
 	}
 
 	function stopAll(): void {
@@ -187,6 +199,10 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 
 	function setMasterVolume(volume: number): void {
 		masterVolume = clampUnit(volume);
+		applyMasterGain();
+	}
+
+	function applyMasterGain(): void {
 		if (!master || !context) return;
 		master.gain.setTargetAtTime(masterVolume, context.currentTime, 0.01);
 	}
@@ -214,8 +230,23 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		context = new AudioContext();
 		master = context.createGain();
 		master.gain.value = masterVolume;
+		// The bus is linear: a note is the sample at its recorded level, times velocity and layer volume.
+		// The game's output limiter follows it, hosted on the audio thread; until that module is ready the
+		// bus goes straight to the device, which only matters for notes started in the first milliseconds.
 		master.connect(context.destination);
+		void attachLimiter(context, master);
 		return context;
+	}
+
+	async function attachLimiter(context: AudioContext, master: GainNode): Promise<void> {
+		try {
+			await context.audioWorklet.addModule(limiterUrl);
+			const limiter = new AudioWorkletNode(context, 'webnbs-limiter', { outputChannelCount: [2] });
+			master.disconnect();
+			master.connect(limiter).connect(context.destination);
+		} catch {
+			// Without the worklet the bus stays unlimited; playback still works.
+		}
 	}
 
 	async function decodeAllSamples(): Promise<void> {
@@ -225,7 +256,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		await Promise.all(
 			[...SAMPLE_URLS].map(async ([name, url]) => {
 				try {
-					const response = await fetch(url);
+					const response = await fetch(url, { cache: 'no-store' });
 					buffers.set(name, await ctx.decodeAudioData(await response.arrayBuffer()));
 				} catch {
 					buffers.delete(name);
@@ -279,21 +310,10 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 	};
 }
 
-function instrumentGain(instrument: number): number {
-	const gain: number | undefined = INSTRUMENT_GAIN[instrument];
-	return gain ?? FALLBACK_GAIN;
-}
-
-/** NBS pan to the stereo position `StereoPannerNode` takes, which is already equal power. */
-function panPosition(pan: number): number {
-	return Math.max(-1, Math.min(1, (pan - 100) / 100));
-}
-
 function startTime(context: AudioContext, when?: number): number {
 	if (typeof when !== 'number' || !Number.isFinite(when)) return context.currentTime;
 	return Math.max(context.currentTime, when);
 }
-
 function clampUnit(value: number): number {
 	return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 1));
 }

@@ -48,16 +48,16 @@ import {
 } from './interaction-panel';
 import type { Roll } from './roll';
 
-// ============ 常量 ============
-/** 边缘自动滚动的触发范围与速度 (px/帧). */
+// ============ Constants ============
+/** Edge auto-scroll trigger range and speed (px per frame). */
 const EDGE_SCROLL_PX = 80;
 const EDGE_SCROLL_MAX = 24;
 const EDGE_SCROLL_MIN = 1;
 
-// ============ 拖拽形状 ============
+// ============ Drag shapes ============
 type DragAnchor = { tick: number; layer: number; key: number };
 
-/** 拖动预览: 浮点位置贴住鼠标, 目标格是松手落点. */
+/** Drag preview: the float position sticks to the pointer and the target cell is where the release lands. */
 type DragPreview = {
 	anchorId: string;
 	anchorOffTick: number;
@@ -71,8 +71,8 @@ type DragPreview = {
 	moved: boolean;
 };
 
-// ============ 框选几何 ============
-/** 框选: 由固定的网格锚点与当前光标位置生成矩形, 滚动后选区不会漂移. */
+// ============ Marquee geometry ============
+/** Marquee: the rect is built from the fixed grid anchor and the current cursor position, so scrolling cannot shift the selection. */
 export function selectionRectTo(roll: Roll, x2: number, y2: number): MarqueeRect {
 	return {
 		tick1: roll._selectStartTick,
@@ -110,15 +110,15 @@ export function setMarquee(roll: Roll, rect: MarqueeRect | null): void {
 	roll._selectionRect = rect as unknown as Roll['_selectionRect'];
 }
 
-/** 框选坐标收敛到有效网格: 指针移到音轨栏/时间栏/画布外时贴到边缘. */
+/** Clamps marquee coordinates to the valid grid: a pointer over the track panel, timeline or outside the canvas sticks to the edge. */
 function clampSelTick(tick: number): number {
-	return Number.isFinite(tick) ? Math.max(0, tick) : 0;
+	return Number.isFinite(tick) ? tick : 0;
 }
 
 function clampSelLayer(roll: Roll, layer: number, y: number): number {
 	const maxLayer = Math.max(0, (roll.trackCount | 0) - 1);
 	if (!Number.isFinite(layer) || layer < 0) {
-		// 映射不到轨道行: 按上下位置贴到边缘
+		// Not mappable to a track row: stick to the edge by vertical position
 		if (roll.trackCount > 0) {
 			const lastRow = roll._rowIndexOfTrack(roll.trackCount - 1);
 			if (lastRow >= 0
@@ -131,7 +131,7 @@ function clampSelLayer(roll: Roll, layer: number, y: number): number {
 	return Math.min(maxLayer, layer);
 }
 
-/** 矩形框选: additive 为假时先清空, 覆盖到的音符全部选中 (选区未变则不上报). */
+/** Rect marquee: clears first when additive is false, then selects every covered note (nothing is reported when the selection did not change). */
 export function selectByRect(
 	roll: Roll,
 	tick1: number,
@@ -153,7 +153,7 @@ export function selectByRect(
 	}
 	const changed = !sameSelection(roll.selectedNotes, next);
 	roll.selectedNotes = next;
-	// 边缘自动滚动每帧都重算一次框选, 选区没变时不应该每帧都通知应用层
+	// Edge auto-scroll recomputes the marquee every frame, so an unchanged selection must not notify the app layer every frame
 	if (changed) notifySelection(roll, additive);
 }
 
@@ -166,8 +166,8 @@ function sameSelection(left: Record<string, boolean>, right: Record<string, bool
 	return true;
 }
 
-// ============ 音符拖拽 ============
-/** 记下每个选中音符的起始格, 拖动全程都以它为基准, 因此来回拖不会累积误差. */
+// ============ Note dragging ============
+/** Records the starting cell of every selected note; the whole drag is measured from it, so dragging back and forth cannot accumulate error. */
 export function snapDragPositions(roll: Roll): void {
 	roll._dragNoteStart = {};
 	for (const id of Object.keys(roll.selectedNotes)) {
@@ -181,10 +181,10 @@ export function snapDragPositions(roll: Roll): void {
 }
 
 /**
- * 开始拖动预览: 记下鼠标相对锚点音符的浮点偏移.
+ * Starts the drag preview: records the cursor's float offset from the anchor note.
  *
- * 抓取点因此始终贴着鼠标 (平滑 1:1 跟随), 而吸附目标是鼠标所在格, 松手就落在光标下那一格,
- * 不会出现"永远差一格".
+ * The grab point therefore stays under the pointer (smooth 1:1 follow) while the snap target is the cell
+ * under the pointer, so a release lands on the cell beneath the cursor instead of always being one cell off.
  */
 export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: string | null): void {
 	if (selectionCount(roll) === 0) {
@@ -221,7 +221,7 @@ export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: str
 	roll._dragPreview = preview;
 }
 
-/** 更新拖动预览: 浮点位置贴住鼠标, 目标格 = 鼠标所在格. */
+/** Updates the drag preview: the float position sticks to the pointer and the target cell is the one under it. */
 export function updateDragPreview(roll: Roll, x: number, y: number): void {
 	const preview = previewOf(roll);
 	if (!preview) return;
@@ -232,7 +232,7 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 	const floatLayer = (y - roll._cfg.timelineHeight + roll.scrollY) / cellH;
 	preview.previewTick = floatTick - preview.anchorOffTick;
 	preview.previewLayer = floatLayer - preview.anchorOffLayer;
-	preview.targetTick = Math.max(0, Math.floor(floatTick));
+	preview.targetTick = Math.floor(floatTick);
 	preview.targetLayer = Math.max(0, Math.min(roll.trackCount - 1, Math.floor(floatLayer)));
 	if (preview.targetTick !== preview.baseTick || preview.targetLayer !== preview.baseLayer) {
 		preview.moved = true;
@@ -240,10 +240,11 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 }
 
 /**
- * 把选中音符移动到目标格, 并把移动意图上报.
+ * Moves the selected notes to the target cells and reports the move intent.
  *
- * 视觉上一律先落到自身状态 (legacy 如此, 应用层异步回写时画面也不会跳), 权威编辑仍走
- * `onMoveNotes`, 由应用层决定是否/如何落库.
+ * Visually the state is always applied locally first (as in the legacy code, so the picture does not jump
+ * while the app layer writes back asynchronously); the authoritative edit still goes through `onMoveNotes`
+ * and the app layer decides whether and how to persist it.
  */
 export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: number): void {
 	if (tickDelta === 0 && layerDelta === 0) return;
@@ -254,19 +255,19 @@ export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: num
 		const note = roll.notes[index];
 		const start = roll._dragNoteStart[id] as DragAnchor | undefined;
 		if (!start) continue;
-		const tick = Math.max(0, start.tick + tickDelta);
+		const tick = start.tick + tickDelta;
 		const layer = Math.max(0, Math.min(roll.trackCount - 1, start.layer + layerDelta));
 		if (note.tick === tick && note.layer === layer) continue;
 		note.tick = tick;
 		note.layer = layer;
 		moves.push({ id: id, tick: tick, layer: layer });
 	}
-	// tick 变化需要重建索引
+	// A tick change requires rebuilding the index
 	if (tickDelta !== 0) roll._markNoteIndexDirty();
 	if (moves.length > 0) roll._intents?.onMoveNotes?.(moves);
 }
 
-/** 松手: 把预览目标格提交到音符, 并清掉同一格上的其他音符. */
+/** Release: commits the preview target cells to the notes and clears any other note on those cells. */
 export function finalizeDragMove(roll: Roll): void {
 	const preview = previewOf(roll);
 	if (preview?.moved) {
@@ -278,7 +279,7 @@ export function finalizeDragMove(roll: Roll): void {
 	roll._intents?.onNotesChanged?.(selectedNotesOf(roll));
 }
 
-/** 一个格子只能有一个音符: 移动后删掉被覆盖的非选中音符, 以及重叠的选中音符. */
+/** One note per cell: after a move, delete the unselected notes it covered and the selected notes that overlapped. */
 export function removeOverlappedNotes(roll: Roll): void {
 	const positions: Record<string, boolean> = {};
 	const duplicates: string[] = [];
@@ -300,12 +301,12 @@ export function removeOverlappedNotes(roll: Roll): void {
 	removeNotesByIds(roll, remove);
 }
 
-/** 拖动预览状态 (字段是 `Record<string, unknown>`, 这里给出形状). */
+/** Drag preview state (the field is typed `Record<string, unknown>`; this is its shape). */
 function previewOf(roll: Roll): DragPreview | null {
 	return roll._dragPreview as DragPreview | null;
 }
 
-// ============ 鼠标移动 ============
+// ============ Mouse move ============
 /**
  * The move pass: cursor and hover feedback first, then at most one active gesture.
  *
@@ -316,11 +317,11 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 	updateCursor(roll);
 	const { x, y } = pointOf(roll, e);
 
-	// 音量旋钮拖动: 垂直位移换算音量 (向上增大)
+	// Volume knob drag: vertical movement maps to volume (upwards increases)
 	const knob = knobDragOf(roll);
 	if (knob) {
 		if (document.pointerLockElement === roll.canvas) {
-			// 指针锁定后 clientY 冻结, 改用相对位移累计
+			// clientY freezes once the pointer is locked, so accumulate the relative movement instead
 			knob.lockAccum -= e.movementY || 0;
 			knob.lastVal = previewTrackVolume(roll, knob.layer, knob.startVal + knob.lockAccum * VOLUME_PER_PX);
 		} else {
@@ -328,7 +329,6 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 		}
 		return;
 	}
-	if (roll.segmentsEditMode) return;
 
 	roll._lastMouseX = x;
 	roll._lastMouseY = y;
@@ -338,16 +338,16 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 
 	if (!roll._mouseDown) return;
 
-	// 中键扫除: 一格一格删掉划过的音符
+	// Middle-button sweep: deletes the notes it passes cell by cell
 	if (roll._mouseButton === 1 && roll._isErasing) {
 		middleEraseAt(roll, x, y);
 		return;
 	}
-	// 歌词/音频轨道空白按下: 不做其他拖拽, 避免误触画笔/橡皮/框选
+	// Press on an empty lyric/audio lane row: no other drag runs, so the brush/eraser/marquee cannot fire by mistake
 	if (roll._lyricLaneClick || roll._audioLaneClick) return;
 
 	if (roll._isDraggingProgressBar) {
-		// 拖动导航条: 直接跟手 (不做缓动)
+		// Dragging the navigator follows the pointer directly (no easing)
 		roll._scrollFromSliderX(x, false);
 		return;
 	}
@@ -369,8 +369,9 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 	if (roll._isPanning) {
 		const dx = x - roll._dragStartX;
 		const dy = y - roll._dragStartY;
-		roll.scrollX = Math.max(0, roll.scrollX - dx);
+		roll.scrollX = roll.scrollX - dx;
 		roll.scrollY = roll.scrollY - dy;
+		roll._clampScrollX();
 		roll._clampScrollY();
 		roll._dragStartX = x;
 		roll._dragStartY = y;
@@ -415,22 +416,22 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 	}
 }
 
-/** 画笔拖动: 同一格去重, 否则鼠标停在一格里会不断重放同一笔. */
+/** Brush drag: de-duplicated per cell, otherwise resting the pointer in one cell keeps replaying the same stroke. */
 function brushDragTo(roll: Roll, x: number, y: number): void {
 	const brushTick = roll._screenToTickNearest(x);
 	const brushLayer = roll._screenToLayer(y);
 	let brushKey = selectedKey(roll);
 	if (brushKey < 0) brushKey = brushLayer;
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
-	if (brushTick < 0 || brushLayer < 0 || brushLayer >= roll.trackCount) return;
+	if (brushLayer < 0 || brushLayer >= roll.trackCount) return;
 	if (roll._lastPaintTick === brushTick && roll._lastPaintLayer === brushLayer) return;
 	roll._lastPaintTick = brushTick;
 	roll._lastPaintLayer = brushLayer;
-	// 拖动绘制: 撤销点已在按下时记过, 这里只放置
+	// Drag painting: the undo point was already recorded on press, so this only places
 	placeBrushNote(roll, brushTick, brushLayer, brushKey, false);
 }
 
-/** 光标: Space 可平移 / 各工具自身的提示. */
+/** Cursor: Space means panning, otherwise the hint of the current tool. */
 function updateCursor(roll: Roll): void {
 	const cursor = roll._spaceHeld && !roll._isPanning
 		? 'grab'
@@ -438,7 +439,7 @@ function updateCursor(roll: Roll): void {
 	if (roll.canvas.style.cursor !== cursor) roll.canvas.style.cursor = cursor;
 }
 
-/** 音轨信息栏的悬停高亮: 名称区/拖动手柄改用文本/抓取光标, 其余按钮进入按下态高亮. */
+/** Hover highlight of the track info panel: the name area / drag handle switch to text / grab cursors, the other buttons light up like a press. */
 function updatePanelHover(roll: Roll, x: number, y: number): void {
 	const pw = roll._currentPanelWidth;
 	let hit: TrackPanelHit | null = null;
@@ -460,7 +461,7 @@ function updatePanelHover(roll: Roll, x: number, y: number): void {
 	roll.requestRender();
 }
 
-// ============ 鼠标松手 ============
+// ============ Mouse release ============
 /**
  * The release pass: commit exactly one gesture, in the same order the press could have started it.
  *
@@ -468,12 +469,12 @@ function updatePanelHover(roll: Roll, x: number, y: number): void {
  * press to match is ignored, which keeps a stray window `mouseup` from cancelling a live drag.
  */
 export function mouseUp(roll: Roll, e: MouseEvent): void {
-	// 音量旋钮收口: 提交最终音量并清理状态 (含解除指针锁定)
+	// Close out the volume knob: commit the final volume and clean up (including releasing the pointer lock)
 	if (roll._volumeKnobDrag) {
 		finishKnobDrag(roll);
 		return;
 	}
-	// 右键释放不参与收口 (右键只走 contextmenu)
+	// A right-button release takes no part in this (the right button only goes through contextmenu)
 	if (e.button === 2) {
 		roll._rightDragMoved = false;
 		return;
@@ -493,7 +494,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 			roll.canvas.releasePointerCapture(pointerId);
 		}
 	} catch {
-		// 未捕获时释放会抛错, 忽略
+		// Releasing without a capture throws, so ignore it
 	}
 	if (roll._trackPanelPressed) {
 		if (roll._trackPanelPressed.type === 'addentry') roll._addEntryReleaseAt = performance.now();
@@ -501,7 +502,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 		roll._fullRedrawNeeded = true;
 		roll.render();
 	}
-	// 轨道拖拽排序: 先播归位动画, 收敛后再提交重排
+	// Track drag reorder: play the settle animation first and commit the reorder once it has converged
 	if (roll._isDraggingTrack) {
 		settleTrackDrag(roll);
 		return;
@@ -517,7 +518,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 		roll.requestRender();
 		return;
 	}
-	// 播放头拖拽结束: 停在松手的浮点位置, 不回弹也不吸附
+	// Playhead drag ended: it rests at the float position of the release, without springing back or snapping
 	if (roll._isDraggingPlayhead) {
 		roll._isDraggingPlayhead = false;
 		return;
@@ -527,7 +528,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 		endPlaybackViewHold(roll);
 		return;
 	}
-	// 选择工具框选结束: 一律增量添加 (等效一直按住 Ctrl)
+	// Select-tool marquee ended: always additive (as if Ctrl were held throughout)
 	const marquee = marqueeOf(roll);
 	if (roll.currentTool === 'select' && roll._isSelecting && marquee) {
 		stopEdgeAutoScroll(roll);
@@ -556,7 +557,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 		roll.render();
 	}
 
-	// 左键单击空白格: 放置音符
+	// Left click on an empty cell: place a note
 	if (roll._mouseButton === 0 && roll._pendingPlace && !roll._hasMoved) {
 		roll._pendingPlace = false;
 		placeNoteAt(roll, x, y);
@@ -569,7 +570,7 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 	}
 }
 
-// ============ 右键菜单 ============
+// ============ Context menu ============
 /**
  * The context-menu decision: timeline, track panel, lane rows, then a note menu.
  *
@@ -590,19 +591,19 @@ export function contextMenu(roll: Roll, e: MouseEvent): void {
 	}
 	const { x, y } = pointOf(roll, e);
 	const pw = roll._currentPanelWidth;
-	// 菜单内容由外壳的覆盖层承载: 覆盖层不存在时不绘制, 但下面"右键静音=独奏"仍生效
+	// The shell's overlay carries the menu contents: without the overlay nothing is drawn, but the "right click on mute = solo" below still applies
 	const menuReady = !!document.getElementById(ROLL_OVERLAY_IDS.contextMenu);
 
-	// 时间栏 (进度条/刻度): 区间与播放跟随菜单
+	// Timeline bar (progress bar / ruler): the region and playback-follow menu
 	const timeline = roll._timelineRect();
 	if (y >= timeline.top && y <= timeline.bottom) {
-		const tick = Math.max(0, Math.round(roll._screenToTick(x)));
+		const tick = Math.round(roll._screenToTick(x));
 		if (menuReady) roll._intents?.onTimelineContextMenu?.(e.clientX, e.clientY, tick);
 		return;
 	}
 
 	if (x < pw && y >= roll._cfg.timelineHeight) {
-		// 右键静音开关 = 独奏 (静音其他轨道), 与 FL Studio 一致
+		// Right click on the mute toggle = solo (mutes the other tracks), as in FL Studio
 		const hit = hitTestTrackPanel(roll, x, y);
 		if (hit && hit.type === 'mute') {
 			toggleTrackSolo(roll, hit.layer);
@@ -615,7 +616,7 @@ export function contextMenu(roll: Roll, e: MouseEvent): void {
 		}
 	}
 
-	// 歌词/音频轨道行: 没有可换算的 tick 时传 -1, 表示"按播放头位置"
+	// Lyric/audio lane rows: -1 when there is no convertible tick, meaning "at the playhead position"
 	const laneKind = laneAt(roll, y);
 	if (laneKind) {
 		const tick = x >= pw ? roll._screenToTick(x) : -1;
@@ -632,14 +633,14 @@ export function contextMenu(roll: Roll, e: MouseEvent): void {
 	if (menuReady) roll._intents?.onContextMenu?.(x, y, selectedIds(roll), false);
 }
 
-/** 长按/触屏收口: 先做缩小动画再弹菜单 (legacy `_showContextMenu`). */
+/** Long-press/touch close-out: shrink the animation first, then open the menu (legacy `_showContextMenu`). */
 export function showRollContextMenu(roll: Roll): void {
 	if (!document.getElementById(ROLL_OVERLAY_IDS.contextMenu)) return;
 	roll._intents?.onContextMenu?.(roll._lastMouseX, roll._lastMouseY, selectedIds(roll), true);
 }
 
-// ============ 播放头 / 视图 ============
-/** 播放头位置: 画布、覆盖层与状态栏读同一个浮点 tick. */
+// ============ Playhead / view ============
+/** Playhead position: the canvas, the overlay and the status bar all read the same float tick. */
 export function setPlayhead(roll: Roll, tick: number): void {
 	roll.playheadTick = tick;
 	roll._fullRedrawNeeded = true;
@@ -647,15 +648,16 @@ export function setPlayhead(roll: Roll, tick: number): void {
 	roll.requestRender();
 }
 
-/** 带意图的跳转: 写入播放头并上报给 transport, 由 store 回写到所有窗口. */
+/** Seek with an intent: writes the playhead and reports it to the transport, and the store writes it back to every window. */
 export function seekToTick(roll: Roll, tick: number, _immediate?: boolean): void {
-	const target = Math.max(0, Math.min(roll.totalTicks, tick));
+	// Time is fractional and signed: neither end of the document bounds the playhead.
+	const target = Math.min(roll.totalTicks, tick);
 	setPlayhead(roll, target);
 	roll.render();
 	roll._intents?.onSeek?.(target);
 }
 
-/** 标尺或播放头按下: 一个时间值跟随指针, 拖动与松手都不取整. */
+/** Ruler or playhead press: one time value follows the pointer, rounded neither while dragging nor on release. */
 export function scrubTo(roll: Roll, x: number, y?: number): void {
 	roll._isDraggingPlayhead = true;
 	roll._mouseDown = true;
@@ -663,12 +665,12 @@ export function scrubTo(roll: Roll, x: number, y?: number): void {
 		roll._dragStartX = x;
 		roll._dragStartY = y;
 	}
-	const tick = Math.max(0, roll._screenToTickFloat(x));
+	const tick = roll._screenToTickFloat(x);
 	setPlayhead(roll, tick);
 	roll._intents?.onSeek?.(tick);
 }
 
-/** 播放中拖动查看: 挂起自动翻页, 直到松手. */
+/** Dragging to look around during playback: suspends the auto-scroll until release. */
 export function beginPlaybackViewHold(roll: Roll): void {
 	if (!roll.isPlaying) return;
 	if (roll._playbackReturnRAF) {
@@ -678,7 +680,7 @@ export function beginPlaybackViewHold(roll: Roll): void {
 	roll._playbackViewHold = true;
 }
 
-/** 松手: 播放中且开启跟随时平滑回到播放头位置. */
+/** Release: when playing with follow on, glide smoothly back to the playhead position. */
 export function endPlaybackViewHold(roll: Roll): void {
 	if (roll._playbackReturnRAF) {
 		cancelAnimationFrame(roll._playbackReturnRAF);
@@ -686,14 +688,14 @@ export function endPlaybackViewHold(roll: Roll): void {
 	}
 	roll._playbackViewHold = false;
 	if (!roll.isPlaying) return;
-	// 关闭跟随时用户手动翻页的位置就是要看的位置
+	// With follow off, the page the user scrolled to is the one they want to watch
 	if (!roll._followState().enabled) return;
 	const from = roll.scrollX;
 	const start = performance.now();
 	const duration = 240;
 	const step = (): void => {
 		roll._playbackReturnRAF = null;
-		// 播放已停止或用户再次按住: 交回控制权
+		// Playback stopped or the user pressed again: hand control back
 		if (!roll.isPlaying || roll._playbackViewHold) return;
 		const t = Math.min(1, (performance.now() - start) / duration);
 		const eased = 1 - Math.pow(1 - t, 3);
@@ -705,7 +707,7 @@ export function endPlaybackViewHold(roll: Roll): void {
 	roll._playbackReturnRAF = requestAnimationFrame(step);
 }
 
-/** 跟随目标 scrollX: 居中跟随时钉住播放头, 否则按页对齐. */
+/** Follow target scrollX: centred follow pins the playhead, otherwise pages are aligned. */
 function playbackScrollTarget(roll: Roll): number {
 	const width = roll.displayWidth;
 	const originX = roll._editOriginX();
@@ -720,12 +722,13 @@ function playbackScrollTarget(roll: Roll): number {
 		: roll._pageScrollTarget(tick, width, originX, cellW);
 }
 
-// ============ 边缘自动滚动 ============
+// ============ Edge auto-scroll ============
 /**
- * 框选到画布边缘时持续翻页, 越靠边越快.
+ * Keeps paging while the marquee touches the canvas edge, faster the closer it gets.
  *
- * 选择框的锚点是网格坐标, 翻页后仍指向同一格, 所以这里每帧只重算当前角; 指针越过左边界
- * (已经进入音轨面板) 时按全速向左, 否则快速拖动会直接跳过触发窗口.
+ * The marquee anchor is a grid cell, so after a page turn it still points at the same cell and only the
+ * current corner is recomputed here each frame; past the left edge (the pointer already over the track
+ * panel) it pages left at full speed, otherwise a fast drag would skip the trigger window entirely.
  */
 export function updateEdgeAutoScroll(roll: Roll, x: number, y: number, additive: boolean): void {
 	roll._edgeCurrentX = x;
@@ -752,13 +755,14 @@ export function updateEdgeAutoScroll(roll: Roll, x: number, y: number, additive:
 	startEdgeScroll(roll);
 }
 
-/** 边缘滚动帧循环: 每帧按当前速度平移视口, 再把选择框的当前角重算到新视口下. */
+/** Edge scroll frame loop: pans the viewport at the current speed and recomputes the marquee's current corner in the new viewport. */
 function startEdgeScroll(roll: Roll): void {
 	if (roll._edgeScrollRAF) return;
 	const step = (): void => {
 		roll._edgeScrollRAF = null;
-		roll.scrollX = Math.max(0, Math.min(roll._getMaxScrollX(), roll.scrollX + roll._edgeScrollDx));
+		roll.scrollX = Math.min(roll._getMaxScrollX(), roll.scrollX + roll._edgeScrollDx);
 		roll.scrollY = roll.scrollY + roll._edgeScrollDy;
+		roll._clampScrollX();
 		roll._clampScrollY();
 		const currentX = roll._edgeCurrentX;
 		if (currentX != null && roll._isSelecting) {
@@ -768,7 +772,7 @@ function startEdgeScroll(roll: Roll): void {
 		}
 		roll._fullRedrawNeeded = true;
 		roll.render();
-		// 指针离开边缘后速度归零, 下一帧自然停住
+		// The speed drops to zero once the pointer leaves the edge, so the next frame stops by itself
 		if (roll._edgeScrollDx !== 0 || roll._edgeScrollDy !== 0) {
 			roll._edgeScrollRAF = requestAnimationFrame(step);
 		}

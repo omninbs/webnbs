@@ -4,9 +4,9 @@
  * Every transform is pure: it reads notes and returns the ops a caller commits, so a gesture can be
  * previewed, combined or dropped without touching the document or the undo stack.
  *
- * Results stay inside the model's ranges — keys within `0`–`87`, ticks at or after zero, velocity
- * within `0`–`100` — and a transform that would change nothing returns no op at all, so a click at
- * the limit of a range never becomes an undo step.
+ * Results stay inside the model's ranges — keys within `0`–`87`, velocity within `0`–`100` — and
+ * ticks keep their own scale, which runs both ways from the origin; a transform that would change
+ * nothing returns no op at all, so a click at the limit of a range never becomes an undo step.
  */
 
 import type { EditOp } from '@/core/edit/ops';
@@ -25,31 +25,35 @@ export function transpose(notes: readonly Note[], semitones: number): EditOp[] {
 }
 
 /**
- * Moves notes by ticks and semitones, keeping the group intact at the start of the song.
+ * Moves notes by ticks and semitones, keeping the group intact wherever it lands.
  *
- * A negative tick delta is reduced to whatever keeps the earliest note at tick zero, so a nudge
- * never compresses a phrase against the start of the timeline.
+ * The shift is applied whole: a nudge left past the origin is a position like any other, so the
+ * phrase keeps its own timing instead of being compressed against the start of the timeline.
  */
 export function nudge(notes: readonly Note[], deltaTick: number, deltaKey: number): EditOp[] {
 	if (notes.length === 0 || (deltaTick === 0 && deltaKey === 0)) return [];
-	const shift = Math.max(deltaTick, -earliestTick(notes));
 	return replaceOps(
 		notes,
 		notes.map((note) => {
-			const tick = note.tick + shift;
+			const tick = note.tick + deltaTick;
 			const key = clamp(note.key + deltaKey, KEY_MIN, KEY_MAX);
 			return tick === note.tick && key === note.key ? note : { ...note, tick, key };
 		}),
 	);
 }
 
-/** Snaps ticks to the nearest multiple of `step`, which is a tick count and must be positive. */
+/**
+ * Snaps ticks to the nearest multiple of `step`, which is a tick count and must be positive.
+ *
+ * Rounding is even about the origin — a negative tick snaps to the nearest grid point below zero —
+ * and a tie rounds away from zero, so the same phrase mirrors across the origin.
+ */
 export function quantise(notes: readonly Note[], step: number): EditOp[] {
 	if (notes.length === 0 || step <= 0) return [];
 	return replaceOps(
 		notes,
 		notes.map((note) => {
-			const tick = Math.max(0, Math.round(note.tick / step) * step);
+			const tick = snapToStep(note.tick, step);
 			return tick === note.tick ? note : { ...note, tick };
 		}),
 	);
@@ -90,10 +94,9 @@ function replaceOps(before: readonly Note[], after: readonly Note[]): EditOp[] {
 	return changed.length === 0 ? [] : [{ kind: 'replace-notes', notes: changed }];
 }
 
-function earliestTick(notes: readonly Note[]): number {
-	let earliest = notes[0].tick;
-	for (const note of notes) if (note.tick < earliest) earliest = note.tick;
-	return earliest;
+/** The nearest grid point on either side of the origin; a tie rounds away from zero. */
+function snapToStep(tick: number, step: number): number {
+	return Math.sign(tick) * Math.round(Math.abs(tick) / step) * step;
 }
 
 function clamp(value: number, min: number, max: number): number {

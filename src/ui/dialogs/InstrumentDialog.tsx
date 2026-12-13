@@ -16,14 +16,12 @@ import { AlertTriangle } from 'lucide-preact';
 import { t } from '@/app/i18n';
 import { addInstrument, customInstruments, removeInstrument } from '@/app/store/instruments';
 import { toast } from '@/app/store/ui';
+import { KEY_WINDOW } from '@/core/music/register';
 import { CUSTOM_INSTRUMENT_BASE } from '@/core/nbs';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import { pickFile } from '@/engine/io/files';
 import { Button, Dialog } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
-
-/** The sample is tuned to A0 unless the user says otherwise, which is the NBS default key. */
-const DEFAULT_BASE_KEY = 33;
 
 /** Highest slot the wire format can address; ids above it cannot be written back. */
 const MAX_SLOT = 235;
@@ -38,7 +36,7 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 	const registered = customInstruments.value;
 	const [slot, setSlot] = useState(() => firstFreeSlot());
 	const [name, setName] = useState('');
-	const [baseKey, setBaseKey] = useState(DEFAULT_BASE_KEY);
+	const [baseKey, setBaseKey] = useState<number>(KEY_WINDOW.low);
 	const [gain, setGain] = useState(1);
 	const [picked, setPicked] = useState<PickedAudio | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -67,10 +65,10 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 		);
 		setBusy(false);
 		if (!settled) {
-			toast(t('音色 {name} 导入失败', { name: picked.name }), 'error');
+			toast(t('toast.instrumentFailed', { name: picked.name }), 'error');
 			return;
 		}
-		toast(t('已添加音色 {name}', { name: label }), 'success');
+		toast(t('toast.instrumentAdded', { name: label }), 'success');
 		setPicked(null);
 		setName('');
 		setSlot(firstFreeSlot());
@@ -78,53 +76,53 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 
 	return (
 		<Dialog
-			title={t('自定义音色')}
+			title={t('dialog.customInstrument')}
 			icon="fa-guitar"
 			width={600}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<>
 					<Button variant="ghost" onClick={onClose}>
-						{t('关闭')}
+						{t('common.close')}
 					</Button>
 					<Button variant="primary" disabled={!picked || busy} onClick={() => void register()}>
-						{t('注册音色')}
+						{t('dialog.instrument.register')}
 					</Button>
 				</>
 			}
 		>
-			<p class="settings-hint settings-hint-block">{t('导入音频文件作为自定义音色；注册后即可在音色列表中选择它。')}</p>
+			<p class="settings-hint settings-hint-block">{t('dialog.instrument.importHint')}</p>
 
 			<div class="settings-group">
 				<div class="settings-row">
-					<span class="settings-label">{t('文件')}</span>
+					<span class="settings-label">{t('common.file')}</span>
 					<span class="settings-control settings-control-wide">
 						<button class="settings-mini-btn" type="button" onClick={() => void chooseFile()}>
-							{t('选择音频')}
+							{t('dialog.instrument.chooseAudio')}
 						</button>
 						<span class="settings-file-name">
-							{picked?.name ?? t('未选择文件')}
+							{picked?.name ?? t('dialog.instrument.noFile')}
 						</span>
 					</span>
 				</div>
 				<div class="settings-row">
 					<label class="settings-label" for="instrument-name">
-						{t('名称')}
+						{t('dialog.name')}
 					</label>
 					<span class="settings-control settings-control-wide">
 						<input
 							id="instrument-name"
 							type="text"
 							value={name}
-							placeholder={t('音色名称')}
+							placeholder={t('dialog.instrumentName')}
 							onInput={(event) => setName(event.currentTarget.value)}
 						/>
 					</span>
 				</div>
 				<div class="settings-row">
 					<label class="settings-label" for="instrument-slot">
-						{t('音色槽位')}
+						{t('dialog.instrument.slot')}
 					</label>
 					<span class="settings-control">
 						<input
@@ -144,7 +142,7 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 				</div>
 				<div class="settings-row">
 					<label class="settings-label" for="instrument-base-key">
-						{t('基础音调')}
+						{t('dialog.instrument.basePitch')}
 					</label>
 					<span class="settings-control">
 						<input
@@ -157,7 +155,7 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 							onInput={(event) => {
 								const parsed = Number.parseInt(event.currentTarget.value, 10);
 								setBaseKey(
-									Number.isFinite(parsed) ? Math.min(KEY_MAX, Math.max(KEY_MIN, parsed)) : DEFAULT_BASE_KEY,
+									Number.isFinite(parsed) ? Math.min(KEY_MAX, Math.max(KEY_MIN, parsed)) : KEY_WINDOW.low,
 								);
 							}}
 						/>
@@ -165,7 +163,7 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 				</div>
 				<div class="settings-row">
 					<label class="settings-label" for="instrument-gain">
-						{t('增益')}
+						{t('dialog.instrument.gain')}
 					</label>
 					<span class="settings-control settings-control-wide">
 						<input
@@ -183,14 +181,14 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 			</div>
 
 			<div class="settings-group">
-				<div class="settings-group-title">{t('已注册音色')}</div>
+				<div class="settings-group-title">{t('dialog.instrument.registered')}</div>
 				{registered.length === 0 ? (
-					<p class="settings-hint settings-hint-block">{t('暂无自定义音色')}</p>
+					<p class="settings-hint settings-hint-block">{t('dialog.instrument.empty')}</p>
 				) : (
 					registered.map((entry) => (
 						<div class="settings-row settings-inline-row" key={entry.id}>
 							<span class="settings-label">
-								{entry.name || t('音色')}
+								{entry.name || t('dialog.timbre')}
 								<span class="settings-hint">
 									{`#${entry.id} · key ${entry.key} · ${Math.round(entry.gain * 100)}%`}
 								</span>
@@ -200,11 +198,11 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 									<AlertTriangle
 										size={11}
 										color="var(--accent-orange)"
-										aria-label={t('解码中')}
+										aria-label={t('dialog.instrument.decoding')}
 									/>
 								)}
 								<Button size="sm" variant="ghost" onClick={() => removeInstrument(entry.id)}>
-									{t('移除')}
+									{t('dialog.instrument.remove')}
 								</Button>
 							</span>
 						</div>

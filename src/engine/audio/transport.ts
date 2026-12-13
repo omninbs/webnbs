@@ -7,11 +7,14 @@
  *
  * The transport owns the position and asks its host for the notes on every pass, so editing during
  * playback is heard without a restart, and the visual position is always derived from the clock.
+ * A tick may be negative: the anchor is an ordinary tick and the cursor is still `Math.ceil` of it, so
+ * a playhead left of zero schedules the negative notes it walks through.
  */
 
 import { DEFAULT_TEMPO, type Note } from '@/core/song/types';
 
 import type { AudioEngine } from './engine';
+import { onsetJitter } from './jitter';
 
 export interface LoopRange {
 	/** First tick of the loop, inclusive. */
@@ -43,11 +46,11 @@ export interface TransportOptions {
 }
 
 export interface Transport {
-	/** Starts playing at `fromTick`, killing anything that was still sounding. */
+	/** Starts playing at `fromTick`, killing anything that was still sounding; the tick may sit left of zero. */
 	start(fromTick: number): void;
 	/** Halts playback where it stands; `seek` is what moves the position afterwards. */
 	stop(): void;
-	/** Jumps to `tick`, whether playing or not, and silences everything already scheduled. */
+	/** Jumps to `tick`, whether playing or not, and silences everything already scheduled; the tick may sit left of zero. */
 	seek(tick: number): void;
 	setTempo(ticksPerSecond: number): void;
 	setLoop(range: LoopRange | null): void;
@@ -93,7 +96,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 
 	function start(fromTick: number): void {
 		if (playing) stop();
-		const tick = Math.max(0, fromTick);
+		const tick = Number.isFinite(fromTick) ? fromTick : 0;
 		anchor = { time: engine.currentTime(), tick };
 		// The clock is fractional; the scheduler walks whole ticks, so no onset is ever skipped.
 		cursor = Math.ceil(tick);
@@ -110,9 +113,10 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 		playing = false;
 		if (timer !== null) clearInterval(timer);
 		timer = null;
-		engine.stopAll();
+		// A strike rings to its own end: stopping the clock stops new notes, never the tail already
+		// sounding, which is how a note block behaves.
 		const now = engine.currentTime();
-		const tick = Math.max(0, positionAt(now));
+		const tick = positionAt(now);
 		anchor = { time: now, tick };
 		cursor = Math.ceil(tick);
 		pendingWraps = [];
@@ -121,8 +125,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 	}
 
 	function seek(tick: number): void {
-		const target = Math.max(0, tick);
-		engine.stopAll();
+		const target = Number.isFinite(tick) ? tick : anchor.tick;
 		anchor = { time: playing ? engine.currentTime() : 0, tick: target };
 		// Seeking into the middle of a tick spends it: the next whole tick is what still can sound.
 		cursor = Math.ceil(target);
@@ -147,7 +150,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 
 	function position(): number {
 		if (!playing) return anchor.tick;
-		return Math.max(0, positionAt(engine.currentTime()));
+		return positionAt(engine.currentTime());
 	}
 
 	function pump(): void {
@@ -201,7 +204,9 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 					layer: note.layer,
 					volume: options.getLayerVolume?.(note.layer) ?? 1,
 				},
-				when,
+				// The game's redstone clock never lands exactly on the tick; the drift is reproduced on
+				// purpose and scales with the clock, so a faster tempo jitters less.
+				when + onsetJitter(note, tempo),
 			);
 		}
 	}
@@ -229,7 +234,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 	}
 
 	function emitPosition(now: number): void {
-		const tick = Math.max(0, positionAt(now));
+		const tick = positionAt(now);
 		if (Math.abs(tick - lastEmitted) < EMIT_EPSILON) return;
 		lastEmitted = tick;
 		options.onPositionChange?.(tick);
@@ -259,6 +264,6 @@ function clampTempo(ticksPerSecond: number): number {
 }
 
 function normalizeLoop(range: LoopRange): LoopRange {
-	const from = Math.max(0, Math.round(range.from));
+	const from = Math.round(range.from);
 	return { from, to: Math.max(from, Math.round(range.to)) };
 }

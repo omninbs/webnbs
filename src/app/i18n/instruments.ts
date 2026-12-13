@@ -1,12 +1,12 @@
 /**
- * Chinese source names for the twenty vanilla instruments, as the previous editor spelled them.
+ * Localised names for the twenty vanilla instruments.
  *
- * The names double as translation keys: the locale tables map each Chinese name to the same
- * instrument in every supported language, so the interface shows 竖琴 / Harp / ハープ without a
- * second naming scheme drifting from the first.
+ * Each instrument has one id in the shared dictionary, so the interface shows the same instrument in every supported language
+ * without a second naming scheme drifting from the first. Order follows the note block instrument
+ * numbers.
  */
 
-import { t } from './index';
+import { t, type TextKey } from './index';
 import { VANILLA_INSTRUMENTS } from '@/core/song/types';
 
 /** Instrument glyph URLs, indexed by vanilla instrument number. */
@@ -26,32 +26,32 @@ export function instrumentIconUrl(id: number): string {
 	return ICON_URLS[((id % 20) + 20) % 20] ?? '';
 }
 
-const SOURCE_NAMES = [
-	'竖琴',
-	'低音提琴',
-	'大鼓',
-	'小鼓',
-	'击打声',
-	'吉他',
-	'长笛',
-	'钟琴',
-	'风铃',
-	'木琴',
-	'铁木琴',
-	'牛铃',
-	'迪吉里杜管',
-	'芯片音',
-	'班卓琴',
-	'电钢琴',
-	'铜号角',
-	'斑驳的铜号角',
-	'锈蚀的铜号角',
-	'氧化的铜号角',
-] as const;
+const SOURCE_NAMES: readonly TextKey[] = [
+	'inst.harp',
+	'inst.doubleBass',
+	'inst.bassDrum',
+	'inst.snareDrum',
+	'inst.click',
+	'inst.guitar',
+	'inst.flute',
+	'inst.bell',
+	'inst.chime',
+	'inst.xylophone',
+	'inst.ironXylophone',
+	'inst.cowBell',
+	'inst.didgeridoo',
+	'inst.bit',
+	'inst.banjo',
+	'inst.pling',
+	'inst.horn',
+	'inst.exposedHorn',
+	'inst.weatheredHorn',
+	'inst.oxidizedHorn',
+];
 
 /** The localised name of a vanilla instrument; a custom slot is the caller's own label. */
 export function vanillaInstrumentLabel(id: number): string {
-	const source = SOURCE_NAMES[id];
-	if (!source) return VANILLA_INSTRUMENTS[id] ?? '';
-	return t(source);
+	const key = SOURCE_NAMES[id];
+	if (!key) return VANILLA_INSTRUMENTS[id] ?? '';
+	return t(key);
 }

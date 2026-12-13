@@ -13,7 +13,7 @@ import { signal } from '@preact/signals';
 import type { EditOp, NotePatch } from '@/core/edit/ops';
 import { KEY_MAX, KEY_MIN, VELOCITY_MAX, type Note, type Song } from '@/core/song/types';
 import { Roll } from '@/engine/roll/roll';
-import { holdFollow } from '../follow';
+import { revealPlayhead } from '../follow';
 import { seekTo } from '../playback';
 import { commit, song } from '../store/document';
 import { selectOnly, setSelection } from '../store/selection';
@@ -123,8 +123,8 @@ export function matchingNoteIds(source: Song, query: FindQuery): number[] {
 	const instruments = new Set(query.instruments);
 	const firstKey = query.keyFrom === null ? null : query.keyFrom;
 	const lastKey = query.keyTo === null ? null : query.keyTo;
-	const firstTick = query.tickFrom === null ? null : Math.max(0, query.tickFrom);
-	const lastTick = query.tickTo === null ? null : query.tickTo;
+	const firstTick = query.tickFrom;
+	const lastTick = query.tickTo;
 	const firstVelocity = Math.min(query.velocityFrom, query.velocityTo);
 	const lastVelocity = Math.max(query.velocityFrom, query.velocityTo);
 	const matched: number[] = [];
@@ -165,8 +165,8 @@ function revealCurrent(): void {
 	if (id === null) return;
 	const note = noteWithId(id);
 	if (!note) return;
-	holdFollow();
 	seekTo(note.tick);
+	revealPlayhead();
 	selectOnly(id);
 }
 
@@ -282,18 +282,18 @@ export function registerFindCommands(): void {
 	defineCommands([
 		{
 			id: 'find.open',
-			labelKey: '查找与替换',
+			labelKey: 'dialog.find.title',
 			run: () => openFindDialog(),
 		},
 		{
 			id: 'find.next',
-			labelKey: '下一个',
+			labelKey: 'find.next',
 			run: () => stepFind(1),
 			enabled: () => song.value.notes.length > 0,
 		},
 		{
 			id: 'find.previous',
-			labelKey: '上一个',
+			labelKey: 'find.previous',
 			run: () => stepFind(-1),
 			enabled: () => song.value.notes.length > 0,
 		},

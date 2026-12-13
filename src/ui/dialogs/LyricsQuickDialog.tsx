@@ -1,5 +1,5 @@
 /**
- * 快速添加歌词: the dialog that turns a selection into timed lyric clips.
+ * Quick add lyrics: the dialog that turns a selection into timed lyric clips.
  *
  * The surface offers the two granularities the reference editor's quick-add started from: one row
  * per note of the selection, or one row per bar. Each row owns one line of words, and applying the
@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { activeLayer, selectedNotes } from '@/app/store/selection';
 import { contentLength } from '@/core/song/song';
-import { TICKS_PER_BEAT } from '@/core/song/time';
+import { barTicks } from '@/core/music';
 import { song } from '@/app/store/document';
 import {
 	addLyricLane,
@@ -62,7 +62,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 		() =>
 			lyricLanes.value.map((row, index) => ({
 				value: String(index),
-				label: row.name || `${t('歌词')} ${index + 1}`,
+				label: row.name || `${t('store.lyrics')} ${index + 1}`,
 			})),
 		[lyricLanes.value],
 	);
@@ -72,7 +72,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 	function addLane(): void {
 		const created = addLyricLane();
 		if (created < 0) {
-			toast(t('歌词轨道数量已达上限'));
+			toast(t('lyrics.lyricLaneLimitReached'));
 			return;
 		}
 		setLane(created);
@@ -95,28 +95,28 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 				: [{ lane, tick: target.tick, text, duration: target.duration }];
 		});
 		if (drafts.length === 0) {
-			toast(t('没有可写入的歌词'));
+			toast(t('dialog.noLyricsToWrite'));
 			return;
 		}
 		const written = writeQuickLyrics(drafts, writeMode);
-		toast(`${t('已写入歌词')}: ${written.length}`, 'success');
+		toast(`${t('dialog.lyricsWritten')}: ${written.length}`, 'success');
 		onClose();
 	}
 
 	return (
 		<Dialog
-			title={t('快速添加歌词')}
+			title={t('lyrics.quickAddLyrics')}
 			icon="fa-wand-magic-sparkles"
 			width={640}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<>
 					<Button variant="ghost" onClick={onClose}>
-						{t('取消')}
+						{t('common.cancel')}
 					</Button>
 					<Button variant="primary" disabled={!hasText} onClick={write}>
-						{t('写入歌词')}
+						{t('dialog.writeLyrics')}
 					</Button>
 				</>
 			}
@@ -128,24 +128,24 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 						class={`lq-tab${granularity === 'note' ? ' is-active' : ''}`}
 						onClick={() => setGranularity('note')}
 					>
-						{t('按音符')}
+						{t('dialog.lyrics.byNote')}
 					</button>
 					<button
 						type="button"
 						class={`lq-tab${granularity === 'bar' ? ' is-active' : ''}`}
 						onClick={() => setGranularity('bar')}
 					>
-						{t('按小节')}
+						{t('dialog.lyrics.byBar')}
 					</button>
 				</div>
 
 				<div class="lq-row">
 					<label class="lq-field">
-						{t('歌词轨道')}
+						{t('dialog.lyricLane')}
 						<span class="settings-control">
 							<select
 								value={String(lane)}
-								aria-label={t('歌词轨道')}
+								aria-label={t('dialog.lyricLane')}
 								onChange={(event) => setLane(Number(event.currentTarget.value))}
 							>
 								{laneOptions.length === 0 ? (
@@ -164,50 +164,50 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 					</label>
 					<button type="button" class="lq-btn" onClick={addLane}>
 						<i class="fa-solid fa-plus" />
-						{t('添加歌词轨道')}
+						{t('lyrics.addLyricLane')}
 					</button>
 					<span class="lq-spacer" />
 					<label class="lq-field">
-						{t('写入歌词')}
+						{t('dialog.writeLyrics')}
 						<span class="settings-control">
 							<select
 								value={writeMode}
-								aria-label={t('写入歌词')}
+								aria-label={t('dialog.writeLyrics')}
 								onChange={(event) =>
 									setWriteMode(event.currentTarget.value === 'replace' ? 'replace' : 'append')
 								}
 							>
-								<option value="append">{t('追加')}</option>
-								<option value="replace">{t('覆盖')}</option>
+								<option value="append">{t('dialog.append')}</option>
+								<option value="replace">{t('dialog.lyrics.replaceMode')}</option>
 							</select>
 						</span>
 					</label>
 				</div>
 
 				<div class="lq-hint">
-					{t('按音符时每行的文字会在该音符处生成一条歌词；按小节时每行占满一个小节。')}
+					{t('dialog.lyrics.modeHint')}
 				</div>
 
 				<textarea
 					class="lq-textarea"
 					style="min-height:76px;max-height:120px;white-space:pre-wrap;"
 					value={bulk}
-					placeholder={t('每行一句，按顺序填入')}
+					placeholder={t('dialog.lyrics.orderHint')}
 					onInput={(event) => setBulk(event.currentTarget.value)}
 				/>
 				<div class="lq-row">
 					<button type="button" class="lq-btn" onClick={fillFromBulk}>
 						<i class="fa-solid fa-arrow-down" />
-						{t('填入')}
+						{t('dialog.lyrics.fill')}
 					</button>
 					<span class="lq-stat-inline">
-						{t('共 {count} 行', { count: noteCount })}
+						{t('dialog.lyrics.lineCount', { count: noteCount })}
 					</span>
 				</div>
 
 				<div class="lq-list">
 					{targets.length === 0 ? (
-						<div class="lq-list-empty">{t('没有可用音符')}</div>
+						<div class="lq-list-empty">{t('dialog.lyrics.noNotes')}</div>
 					) : (
 						targets.map((target, index) => (
 							<div class="lq-item" key={target.key}>
@@ -217,8 +217,8 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 									class="lq-line-input"
 									style="flex:1;min-width:0;"
 									value={texts[index] ?? ''}
-									placeholder={t('歌词文字')}
-									aria-label={t('歌词文字')}
+									placeholder={t('dialog.lyricText')}
+									aria-label={t('dialog.lyricText')}
 									onInput={(event) => {
 										const value = event.currentTarget.value;
 										setTexts((current) =>
@@ -277,16 +277,16 @@ function barTargets(): QuickTarget[] {
 	const range = selectionRange();
 	const start = range?.start ?? 0;
 	const end = range?.end ?? contentLength(song.value);
-	const barTicks = Math.max(1, song.value.timeSignature) * TICKS_PER_BEAT;
-	const firstBar = Math.floor(start / barTicks);
-	const lastBar = Math.max(firstBar, Math.ceil(Math.max(end, start + 1) / barTicks) - 1);
+	const barLength = barTicks(song.value.timeSignature);
+	const firstBar = Math.floor(start / barLength);
+	const lastBar = Math.max(firstBar, Math.ceil(Math.max(end, start + 1) / barLength) - 1);
 	const rows: QuickTarget[] = [];
 	for (let bar = firstBar; bar <= lastBar; bar += 1) {
-		const tick = bar * barTicks;
+		const tick = bar * barLength;
 		rows.push({
 			key: `bar-${bar}`,
 			tick,
-			duration: barTicks,
+			duration: barLength,
 			label: `#${bar + 1} · tick ${tick}`,
 		});
 	}

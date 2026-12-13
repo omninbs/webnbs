@@ -75,7 +75,7 @@ function oneLine(text: string): string {
 	return text.replace(/\s+/g, ' ');
 }
 
-/** A position is a whole tick from the song start; anything else lands on the nearest one. */
+/** A position is a whole tick, positive or negative; anything else lands on the nearest one. */
 function settleTick(tick: number): number {
-	return Number.isFinite(tick) ? Math.max(0, Math.round(tick)) : 0;
+	return Number.isFinite(tick) ? Math.round(tick) : 0;
 }

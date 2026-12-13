@@ -98,7 +98,7 @@ console.log(`${out}  ${info.size} bytes  ${width}x${height}  ${songArg === 'none
  * first until it exits without writing a frame. Stale locks expire so a crash cannot wedge the tool.
  */
 async function acquireLock() {
-	const lock = join(tmpdir(), 'rsnbs-shot.lock');
+	const lock = join(tmpdir(), 'webnbs-shot.lock');
 	for (let waited = 0; waited < 300000; waited += 500) {
 		try {
 			await mkdir(lock);
@@ -158,7 +158,7 @@ function probeSong() {
 
 function seedPage({ song }) {
 	const draft = JSON.stringify({ version: 1, savedAt: Date.now(), song });
-	const script = `localStorage.setItem('rsnbs.draft', ${JSON.stringify(draft)});location.replace('/');`;
+	const script = `localStorage.setItem('webnbs.draft', ${JSON.stringify(draft)});location.replace('/');`;
 	return `<!doctype html><meta charset="utf-8"><title>seed</title><script>${script}</script>`;
 }
 

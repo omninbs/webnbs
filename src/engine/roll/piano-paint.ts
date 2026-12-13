@@ -11,15 +11,15 @@
  */
 
 import { instrumentColor } from '@/core/song/palette';
-import { contentLength } from '@/core/song/song';
-import { TICKS_PER_BEAT } from '@/core/song/time';
+import { contentLength, contentStart } from '@/core/song/song';
+import { TICKS_PER_BEAT } from '@/core/music';
+import type { Timebase } from '@/core/music';
+import { registerOf, rowOf } from '@/core/music/register';
 import { KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
-import { MINECRAFT_PITCH_MAX, MINECRAFT_PITCH_MIN, pitchClassLabel } from './config';
+import { ORIGIN_SHADE, pitchClassLabel } from './config';
 import {
 	KEYBOARD_WIDTH,
 	RULER_HEIGHT,
-	axisOfNote,
-	barTicks,
 	blackKeyWidth,
 	clamp,
 	gridHeight,
@@ -39,14 +39,12 @@ import {
 	yToKey,
 } from './piano-layout';
 import type { AxisSpan, NoteIndex, PianoCamera, SurfaceRect, SurfaceSize } from './piano-layout';
-import { contains, focuses, scopeOf } from './piano-scope';
+import { focuses, scopeOf } from './piano-scope';
 import { envelope, spent } from './piano-light';
 import type { PianoLight } from './piano-light';
 import type {
 	PianoPlacement,
 	PianoWindowLabels,
-	PianoWindowRange,
-	PianoWindowScope,
 	PianoWindowTool,
 } from './piano-window';
 
@@ -64,6 +62,10 @@ const ROW_LINE = 'rgba(255, 255, 255, 0.05)';
 const RULER_BG = '#303030';
 const RULER_TEXT = 'rgba(242,242,242, 0.62)';
 const RULER_TICK = 'rgba(255, 255, 255, 0.22)';
+/** Fill of a note whose row is outside the register: the note itself turns red, whatever its instrument. */
+const ILLEGAL_FILL = '#8f2f2f';
+/** Label colour on an out-of-range note. */
+const ILLEGAL_TEXT = '#ffb4b4';
 const MAP_TRACK = 'rgba(255, 255, 255, 0.12)';
 const MAP_VIEW = 'rgba(111,169,230, 0.85)';
 const KEY_WHITE = '#e6e6e6';
@@ -72,19 +74,19 @@ const KEY_LINE = 'rgba(29,29,29, 0.35)';
 const KEY_TEXT = '#333333';
 const KEY_TEXT_LIGHT = 'rgba(242,242,242, 0.85)';
 /** Tint a white key takes while its note sounds; the alpha is the note's own envelope over time. */
-const KEY_LIT = '111, 169, 230';
+const KEY_LIT = '236, 110, 158';
 /**
- * How much of the key light a white key takes. A full flood turns the face into a solid blue slab
+ * How much of the key light a white key takes. A full flood turns the face into a solid pink slab
  * that competes with the notes; this share keeps it a key that is lit.
  */
 const WHITE_LIT_ALPHA = 0.62;
 /**
- * How much red a sounding black key takes: enough to read on near-black, not enough to wash the
+ * How much purple a sounding black key takes: enough to read on near-black, not enough to wash the
  * light pitch label off the face.
  */
 const BLACK_LIT_ALPHA = 0.6;
-/** The red a sounding black key takes: distinct from the blue of the white keys at a glance. */
-const BLACK_LIT = '233, 74, 74';
+/** The purple a sounding black key takes: distinct from the pink of the white keys at a glance. */
+const BLACK_LIT = '168, 85, 247';
 const PLAYHEAD = '#ed5700';
 const ACCENT = '#6fa9e6';
 const VEL_BG = '#222222';
@@ -120,15 +122,14 @@ export interface PianoPreview {
  */
 export interface PianoScene {
 	song: Song;
+	/** The bar grid the document is divided by; the ruler and the grid share it with the roll page. */
+	timebase: Timebase;
+
 	selection: ReadonlySet<number>;
 	activeLayer: number;
 	activeInstrument: number;
 	playhead: number;
 	tool: PianoWindowTool;
-	scope: PianoWindowScope;
-	range: PianoWindowRange | null;
-	/** Song layers the open clip owns; `null` means every layer of the song. */
-	layers: ReadonlySet<number> | null;
 	onlyCurrent: boolean;
 	camera: PianoCamera;
 	size: SurfaceSize;
@@ -174,7 +175,6 @@ export function createPianoPainter(
 	const velCtx: CanvasRenderingContext2D = velocityContext;
 	let velocityDirty = true;
 
-	const inClip = (note: Note): boolean => contains(scopeOf(scene), note);
 	const inFocus = (note: Note): boolean => focuses(scopeOf(scene), note);
 
 	return {
@@ -200,8 +200,8 @@ export function createPianoPainter(
 		ctx.rect(KEYBOARD_WIDTH, RULER_HEIGHT, size.width - KEYBOARD_WIDTH, gridHeight(size));
 		ctx.clip();
 		paintRows();
-		paintScope();
 		paintGrid();
+		paintOriginShade();
 		paintNotes();
 		paintPending();
 		paintMarquee();
@@ -215,15 +215,19 @@ export function createPianoPainter(
 	}
 
 	/**
-	 * Dims every row outside the song's registers, the way the editor marks the 音域.
+	 * Dims every row outside the song's registers, the way the editor marks the pitch range.
 	 *
 	 * Only the grid is dimmed: the keyboard stays its own bright reference, so a pitch name can be read
 	 * whatever register it falls in. The view itself stays free to scroll anywhere.
 	 */
 	function paintRegisterDim(): void {
-		const { camera, size, span } = scene;
-		const bandTop = clamp(keyToY(camera, span.high), RULER_HEIGHT, size.height);
-		const bandBottom = clamp(keyToY(camera, span.low) + camera.pxPerKey, RULER_HEIGHT, size.height);
+		// The band only exists while the instrument filter is on: with every instrument shown, every
+		// row is editable and nothing is dimmed. The filter is what makes a register the subject.
+		if (!scene.onlyCurrent) return;
+		const { camera, size } = scene;
+		const band = registerOf(scene.song, scene.activeInstrument).band;
+		const bandTop = clamp(keyToY(camera, band.high), RULER_HEIGHT, size.height);
+		const bandBottom = clamp(keyToY(camera, band.low) + camera.pxPerKey, RULER_HEIGHT, size.height);
 		const gridLeft = KEYBOARD_WIDTH;
 		const gridWide = size.width - gridLeft;
 		if (gridWide <= 0) return;
@@ -235,6 +239,15 @@ export function createPianoPainter(
 		if (bandTop > RULER_HEIGHT) ctx.fillRect(gridLeft, RULER_HEIGHT, gridWide, bandTop - RULER_HEIGHT);
 		if (bandBottom < size.height) ctx.fillRect(gridLeft, bandBottom, gridWide, size.height - bandBottom);
 		ctx.restore();
+	}
+
+	/** Dims the lead-in left of tick 0: grid, ruler and velocity lane mark it the same way, under the notes. */
+	function paintOriginShade(): void {
+		const { camera, size } = scene;
+		const x = tickToX(camera, 0);
+		if (x <= KEYBOARD_WIDTH) return;
+		ctx.fillStyle = ORIGIN_SHADE;
+		ctx.fillRect(KEYBOARD_WIDTH, RULER_HEIGHT, Math.min(x, size.width) - KEYBOARD_WIDTH, gridHeight(size));
 	}
 
 	/** Alternating key bands over the keyboard axis only; outside it the stage keeps its background. */
@@ -253,29 +266,6 @@ export function createPianoPainter(
 		}
 	}
 
-	/** Darkens everything outside the scoped segment while the 片段 tab is active. */
-	function paintScope(): void {
-		const { camera, size, range, scope } = scene;
-		if (scope !== 'segment' || !range) return;
-		const start = Math.max(KEYBOARD_WIDTH, tickToX(camera, range.startTick));
-		const end = Math.max(KEYBOARD_WIDTH, tickToX(camera, range.endTick));
-		const top = RULER_HEIGHT;
-		const height = gridHeight(size);
-		ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-		if (start > KEYBOARD_WIDTH) ctx.fillRect(KEYBOARD_WIDTH, top, start - KEYBOARD_WIDTH, height);
-		if (end < size.width) ctx.fillRect(end, top, size.width - end, height);
-		ctx.strokeStyle = 'rgba(111,169,230, 0.55)';
-		ctx.lineWidth = 1;
-		ctx.beginPath();
-		for (const edge of [start, end]) {
-			const x = Math.round(edge) + 0.5;
-			if (x < KEYBOARD_WIDTH || x > size.width) continue;
-			ctx.moveTo(x, top);
-			ctx.lineTo(x, top + height);
-		}
-		ctx.stroke();
-	}
-
 	/**
 	 * Three vertical weights, tick 1px, beat 2px, bar 3px, folded by pixel spacing.
 	 *
@@ -284,9 +274,9 @@ export function createPianoPainter(
 	 * so a zoomed-out grid stays legible instead of turning into a grey wash.
 	 */
 	function paintGrid(): void {
-		const { camera, size, song } = scene;
-		const ticksPerBar = barTicks(song);
-		const first = Math.max(0, Math.floor(camera.leftTick) - 1);
+		const { camera, size, timebase } = scene;
+		const ticksPerBar = timebase.ticksPerBar;
+		const first = Math.floor(camera.leftTick) - 1;
 		const last = Math.ceil(camera.leftTick + gridWidth(size) / camera.pxPerTick) + 1;
 		const fade = (step: number): number =>
 			Math.min(1, (step * camera.pxPerTick - GRID_MIN_SPACING) / GRID_MIN_SPACING);
@@ -334,7 +324,7 @@ export function createPianoPainter(
 	 */
 	function paintNotes(): void {
 		const { camera, index, size } = scene;
-		const first = Math.max(0, Math.floor(camera.leftTick) - 1);
+		const first = Math.floor(camera.leftTick) - 1;
 		const last = Math.ceil(camera.leftTick + gridWidth(size) / camera.pxPerTick) + 1;
 		const batches = new Map<string, BlockBatch>();
 		for (const tick of visibleTicks(index, first, last)) {
@@ -342,8 +332,6 @@ export function createPianoPainter(
 			if (!bucket) continue;
 			for (const note of bucket) {
 				if (scene.preview.erased.has(note.id)) continue;
-				// Notes of other clips belong to other tracks and stay out of the view.
-				if (!inClip(note)) continue;
 				paintNote(note, batches);
 			}
 		}
@@ -361,7 +349,8 @@ export function createPianoPainter(
 		const { camera, preview, selection, size } = scene;
 		const moving = preview.moveActive && selection.has(note.id);
 		const tick = note.tick + (moving ? preview.dragTick : 0);
-		const key = axisOfNote(note) + (moving ? preview.dragKey : 0);
+		const register = registerOf(scene.song, note.instrument);
+		const key = register.rowOf(note) + (moving ? preview.dragKey : 0);
 		const x = tickToX(camera, tick);
 		const y = keyToY(camera, key);
 		const width = Math.max(camera.pxPerTick, 4);
@@ -370,7 +359,10 @@ export function createPianoPainter(
 		const alpha = velocityAlpha(note.velocity) * (inFocus(note) ? 1 : 0.24);
 		const blockWidth = Math.max(3, width - 2);
 		const blockHeight = Math.max(4, camera.pxPerKey - 2);
-		if (blockWidth < 4 || blockHeight < 4) {
+		// A note outside its own register keeps its block and goes red even as a sliver, so a
+		// zoomed-out view still tells the two apart.
+		const illegal = !register.holds(rowOf(key));
+		if ((blockWidth < 4 || blockHeight < 4) && !illegal) {
 			const batchKey = `${note.instrument}:${alpha}`;
 			let batch = batches.get(batchKey);
 			if (!batch) {
@@ -402,7 +394,10 @@ export function createPianoPainter(
 		ctx.globalAlpha = alpha;
 		ctx.beginPath();
 		ctx.rect(bx, by, bw, bh);
-		ctx.fillStyle = instrumentColor(instrument);
+		// Out of range is a fill colour, not a badge: a corner dot means overlap, and a badge is lost
+		// on a two-pixel sliver while the fill never is.
+		const illegal = !registerOf(scene.song, instrument).holds(rowOf(key));
+		ctx.fillStyle = illegal ? ILLEGAL_FILL : instrumentColor(instrument);
 		ctx.fill();
 		ctx.strokeStyle = isSelected ? ACCENT : 'rgba(0, 0, 0, 0.55)';
 		ctx.lineWidth = isSelected ? 2 : 1;
@@ -412,22 +407,9 @@ export function createPianoPainter(
 		ctx.fillStyle = '#ffffff';
 		ctx.fillRect(bx + 1, by + 1, Math.max(0, bw - 2), 1);
 		ctx.globalAlpha = alpha;
-		const illegal = key < MINECRAFT_PITCH_MIN || key > MINECRAFT_PITCH_MAX;
-		// Out of range is a corner wedge, never the text colour: an orange label on a light
-		// instrument is unreadable, and real songs put most of their notes out of range.
-		if (illegal) {
-			const edge = Math.min(8, Math.round(Math.min(bw, bh) / 3));
-			ctx.fillStyle = '#ffa028';
-			ctx.beginPath();
-			ctx.moveTo(bx + bw, by);
-			ctx.lineTo(bx + bw - edge, by);
-			ctx.lineTo(bx + bw, by + edge);
-			ctx.closePath();
-			ctx.fill();
-		}
 		if (bw >= 22 && bh >= 12) {
-			const text = pitchClassLabel(key, { octave: true });
-			ctx.fillStyle = readableOn(instrumentColor(instrument));
+			const text = pitchClassLabel(rowOf(key), { octave: true });
+			ctx.fillStyle = illegal ? ILLEGAL_TEXT : readableOn(instrumentColor(instrument));
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'middle';
 			ctx.font = labelFont(ctx, text, bw - 6, bh * 0.34, 8, 16, 'bold');
@@ -443,12 +425,15 @@ export function createPianoPainter(
 			const x = tickToX(camera, placement.tick);
 			const y = keyToY(camera, placement.key);
 			const width = Math.max(camera.pxPerTick, 4);
+			// The preview carries the same verdict a committed note would: a row is out of range the
+			// moment it is under the cursor, never only after release.
+			const illegal = !registerOf(scene.song, activeInstrument).holds(rowOf(placement.key));
 			ctx.save();
 			ctx.globalAlpha = 0.5;
-			ctx.fillStyle = instrumentColor(activeInstrument);
+			ctx.fillStyle = illegal ? ILLEGAL_FILL : instrumentColor(activeInstrument);
 			ctx.fillRect(x + 1, y + 1, Math.max(1, width - 2), Math.max(1, camera.pxPerKey - 2));
 			ctx.globalAlpha = 1;
-			ctx.strokeStyle = ACCENT;
+			ctx.strokeStyle = illegal ? ILLEGAL_TEXT : ACCENT;
 			ctx.lineWidth = 1;
 			ctx.setLineDash([3, 2]);
 			ctx.strokeRect(x + 1.5, y + 1.5, Math.max(1, width - 3), Math.max(1, camera.pxPerKey - 3));
@@ -474,8 +459,8 @@ export function createPianoPainter(
 	function soundingRows(): Set<number> {
 		const rows = new Set<number>();
 		for (const note of scene.index.byTick.get(Math.floor(scene.playhead)) ?? []) {
-			if (!inClip(note) || !inFocus(note)) continue;
-			rows.add(axisOfNote(note));
+			if (!inFocus(note)) continue;
+			rows.add(registerOf(scene.song, note.instrument).rowOf(note));
 		}
 		return rows;
 	}
@@ -543,7 +528,7 @@ export function createPianoPainter(
 			if (level > 0.01) paintKeyLight(0, face.y, KEYBOARD_WIDTH, face.h, level * WHITE_LIT_ALPHA, KEY_LIT);
 			// Beyond the song's key range the row is still a key, but it has no pitch to name.
 			if (key < KEY_MIN || key > KEY_MAX) continue;
-			const text = pitchClassLabel(key, { octave: true });
+			const text = pitchClassLabel(rowOf(key), { octave: true });
 			ctx.font = `${isCKey(key) ? 'bold ' : ''}9px "Segoe UI", system-ui, sans-serif`;
 			ctx.fillStyle = KEY_TEXT;
 			ctx.fillText(text, KEYBOARD_WIDTH - 5, Math.round(face.y + face.h / 2) + 0.5);
@@ -561,7 +546,7 @@ export function createPianoPainter(
 			ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
 			ctx.fillRect(0, face.y, Math.max(0, blackWidth - 1), 1);
 			if (face.h >= 11 && key >= KEY_MIN && key <= KEY_MAX) {
-				const text = pitchClassLabel(key, { octave: true });
+				const text = pitchClassLabel(rowOf(key), { octave: true });
 				ctx.font = '9px "Segoe UI", system-ui, sans-serif';
 				ctx.fillStyle = KEY_TEXT_LIGHT;
 				ctx.fillText(text, blackWidth - 4, Math.round(face.y + face.h / 2) + 0.5);
@@ -577,13 +562,13 @@ export function createPianoPainter(
 
 	/** Measure ruler with bar numbers, the view map and the playhead marker. */
 	function paintRuler(): void {
-		const { camera, labels, playhead, range, scope, size, song } = scene;
-		const ticksPerBar = barTicks(song);
+		const { camera, labels, playhead, size, song, timebase } = scene;
+		const ticksPerBar = timebase.ticksPerBar;
 		ctx.fillStyle = RULER_BG;
 		ctx.fillRect(0, 0, size.width, RULER_HEIGHT);
 		const mapHeight = 4;
 		const mapY = RULER_HEIGHT - mapHeight - 4;
-		const first = Math.max(0, Math.floor(camera.leftTick) - 1);
+		const first = Math.floor(camera.leftTick) - 1;
 		const last = Math.ceil(camera.leftTick + gridWidth(size) / camera.pxPerTick) + 1;
 
 		ctx.strokeStyle = RULER_TICK;
@@ -609,11 +594,13 @@ export function createPianoPainter(
 			ctx.fillText(String(bar + 1), x + 3, 10);
 		}
 
-		const mapStart = scope === 'segment' && range ? range.startTick : 0;
-		const mapEnd = Math.max(
-			mapStart + 1,
-			scope === 'segment' && range ? range.endTick : contentLength(song),
-		);
+		const mapStart = Math.min(0, contentStart(song));
+		const originX = tickToX(camera, 0);
+		if (originX > KEYBOARD_WIDTH) {
+			ctx.fillStyle = ORIGIN_SHADE;
+			ctx.fillRect(KEYBOARD_WIDTH, 0, Math.min(originX, size.width) - KEYBOARD_WIDTH, mapY);
+		}
+		const mapEnd = Math.max(mapStart + 1, contentLength(song));
 		const mapWidth = Math.max(1, size.width - KEYBOARD_WIDTH);
 		ctx.fillStyle = MAP_TRACK;
 		ctx.fillRect(KEYBOARD_WIDTH, mapY, mapWidth, mapHeight);
@@ -666,6 +653,11 @@ export function createPianoPainter(
 		velCtx.clearRect(0, 0, velocitySize.width, velocitySize.height);
 		velCtx.fillStyle = VEL_BG;
 		velCtx.fillRect(0, 0, velocitySize.width, velocitySize.height);
+		const originX = tickToX(camera, 0);
+		if (originX > KEYBOARD_WIDTH) {
+			velCtx.fillStyle = ORIGIN_SHADE;
+			velCtx.fillRect(KEYBOARD_WIDTH, 0, Math.min(originX, velocitySize.width) - KEYBOARD_WIDTH, velocitySize.height);
+		}
 
 		velCtx.fillStyle = VEL_LABEL;
 		velCtx.font = '9px "Segoe UI", system-ui, sans-serif';

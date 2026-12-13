@@ -1,17 +1,17 @@
 /**
- * The Display tab: the note-display preview and the three sub-tabs that configure it.
+ * The Display tab: the note-display preview and the two sub-tabs that configure it.
  *
  * The note preview redraws whenever a display signal or the locale changes, so the sample notes
  * follow the same configuration the roll reads. Display signals are written through their store;
- * the volume opacity, segment timeline and piano-window toggles stay on the legacy keys.
+ * volume opacity is the same setting the roll painter reads.
  *
  * The expanders only group rows: they own no value, so collapsing one never changes a setting.
  * The preview is a canvas-side sample strip, never a second source of truth for the roll.
  */
 
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { locale, t } from '@/app/i18n';
+import { useEffect, useRef } from 'preact/hooks';
+import { locale, t, type TextKey } from '@/app/i18n';
 import {
 	flatNotation,
 	noteBlockNames,
@@ -27,11 +27,12 @@ import {
 	type NoteDisplayConfig,
 	type SizeStep,
 } from '@/app/store/display';
+import { setVolumeOpacity, volumeOpacity } from '@/app/store/settings';
+import { KEY_WINDOW, Register, keyOf } from '@/core/music/register';
 import { instrumentColor } from '@/core/song/palette';
 import inst0Icon from '@/assets/sprites/spr_instrumenticons/inst_0.png';
 import inst1Icon from '@/assets/sprites/spr_instrumenticons/inst_1.png';
 import inst7Icon from '@/assets/sprites/spr_instrumenticons/inst_7.png';
-import { readStored, useStoredChoice, useStoredFlag, writeStored } from './settings-appearance';
 
 /* Display ---------------------------------------------------------------- */
 
@@ -39,76 +40,23 @@ const SIZE_STEPS = ['large', 'medium', 'small'] as const;
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 
 export function SettingsDisplayTab({ active }: { active: boolean }) {
-	const [subtab, setSubtab] = useState<'note' | 'segment' | 'keys'>('note');
 	const display = noteDisplay.value;
 	const octave = octaveLabels.value;
 	const clicks = noteClicks.value;
 	const blockNames = noteBlockNames.value;
 	const flat = flatNotation.value;
 	const canvas = useRef<HTMLCanvasElement>(null);
-	const [volumeOpacity, setVolumeOpacity] = useStoredFlag('volume_opacity', true);
-	const [timelinePos, setTimelinePos] = useStoredChoice('timeline_pos_segment', 'bottom', [
-		'top',
-		'bottom',
-	]);
-	const [segmentPreview, setSegmentPreview] = useState(() => {
-		const saved =
-			readStored('noteblock.segment_preview_mode') ?? readStored('segment_preview_mode') ?? '';
-		return ['track', 'pitch', 'physical'].includes(saved) ? saved : 'physical';
-	});
-	const [spw, setSpw] = useState(readSpwSettings);
+	const volumeOpacityEnabled = volumeOpacity.value;
 
 	useEffect(() => {
-		drawNotePreview(canvas.current, display, octave, clicks, blockNames, flat, volumeOpacity);
-	}, [display, octave, clicks, blockNames, flat, volumeOpacity, locale.value]);
-
-	const setSegmentPreviewMode = (mode: string): void => {
-		setSegmentPreview(mode);
-		writeStored('noteblock.segment_preview_mode', mode);
-		writeStored('segment_preview_mode', mode);
-	};
-
-	const setSpwSetting = (key: string, value: boolean): void => {
-		const next = { ...spw, [key]: value };
-		setSpw(next);
-		writeStored('spw_settings_v1', JSON.stringify(next));
-	};
+		drawNotePreview(canvas.current, display, octave, clicks, blockNames, flat, volumeOpacityEnabled);
+	}, [display, octave, clicks, blockNames, flat, volumeOpacityEnabled, locale.value]);
 
 	return (
 		<div class={`settings-tab-panel${active ? ' active' : ''}`} id="settings-tab-display">
-			<div class="settings-subtabs">
-				<button
-					class={`settings-subtab${subtab === 'note' ? ' active' : ''}`}
-					data-display-subtab="note"
-					type="button"
-					onClick={() => setSubtab('note')}
-				>
-					{t('音符显示')}
-				</button>
-				<button
-					class={`settings-subtab${subtab === 'segment' ? ' active' : ''}`}
-					data-display-subtab="segment"
-					type="button"
-					onClick={() => setSubtab('segment')}
-				>
-					{t('片段模式')}
-				</button>
-				<button
-					class={`settings-subtab${subtab === 'keys' ? ' active' : ''}`}
-					data-display-subtab="keys"
-					type="button"
-					onClick={() => setSubtab('keys')}
-				>
-					{t('琴键')}
-				</button>
-			</div>
-
-			<div
-				class={`settings-subpanel${subtab === 'note' ? ' active' : ''}`}
-				id="settings-subpanel-note"
-			>
+			<div class="settings-subpanel active" id="settings-subpanel-note">
 				<div class="settings-group">
-					<div class="settings-group-title">{t('预览')}</div>
+					<div class="settings-group-title">{t('settings.preview')}</div>
 					<div class="settings-row">
 						<canvas
 							ref={canvas}
@@ -121,16 +69,16 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 				</div>
 
 				<div class="settings-group">
-					<div class="settings-group-title">{t('显示内容')}</div>
+					<div class="settings-group-title">{t('settings.displayContent')}</div>
 					<div class="settings-row">
 						<label class="settings-label">
 							<input
 								type="checkbox"
 								id="settings-volume-opacity"
-								checked={volumeOpacity}
+								checked={volumeOpacityEnabled}
 								onChange={(event) => setVolumeOpacity(event.currentTarget.checked)}
 							/>{' '}
-							{t('音符透明度跟随音量')}
+							{t('settings.noteOpacityFollowsVelocity')}
 						</label>
 					</div>
 					<div class="settings-row">
@@ -141,7 +89,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 								checked={octave}
 								onChange={(event) => setOctaveLabels(event.currentTarget.checked)}
 							/>{' '}
-							{t('显示八度序号')}
+							{t('settings.showOctaveNumber')}
 						</label>
 					</div>
 					<div class="settings-row">
@@ -152,7 +100,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 								checked={clicks}
 								onChange={(event) => setNoteClicks(event.currentTarget.checked)}
 							/>{' '}
-							{t('显示音符序号')}
+							{t('settings.showNoteNumber')}
 						</label>
 					</div>
 					<div class="settings-row">
@@ -163,7 +111,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 								checked={blockNames}
 								onChange={(event) => setNoteBlockNames(event.currentTarget.checked)}
 							/>{' '}
-							{t('音符显示音色方块')}
+							{t('settings.showTimbreBlockOn')}
 						</label>
 					</div>
 					<div class="settings-row">
@@ -174,15 +122,15 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 								checked={display.markOutOfRange}
 								onChange={(event) => setNoteDisplay({ markOutOfRange: event.currentTarget.checked })}
 							/>{' '}
-							{t('标记超出音域的音符')}
+							{t('settings.markNotesOutOf')}
 						</label>
 					</div>
 				</div>
 
-				<DisplayExpander title="音色图标">
+				<DisplayExpander title="settings.timbreIcon">
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-icon-size">
-							{t('大小')}
+							{t('settings.size')}
 						</label>
 						<select
 							id="settings-note-icon-size"
@@ -201,7 +149,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-icon-pos">
-							{t('位置')}
+							{t('settings.position')}
 						</label>
 						<select
 							id="settings-note-icon-pos"
@@ -220,10 +168,10 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 				</DisplayExpander>
 
-				<DisplayExpander title="音调文字">
+				<DisplayExpander title="settings.pitchText">
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-pitch-size">
-							{t('大小')}
+							{t('settings.size')}
 						</label>
 						<select
 							id="settings-note-pitch-size"
@@ -241,7 +189,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						</select>
 					</div>
 					<div class="settings-row settings-inline-row">
-						<label class="settings-label">{t('颜色')}</label>
+						<label class="settings-label">{t('settings.color')}</label>
 						<ColorButton
 							id="settings-note-pitch-color"
 							value={display.pitchColor}
@@ -250,7 +198,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-pitch-pos">
-							{t('位置')}
+							{t('settings.position')}
 						</label>
 						<select
 							id="settings-note-pitch-pos"
@@ -269,10 +217,10 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 				</DisplayExpander>
 
-				<DisplayExpander title="方块名">
+				<DisplayExpander title="settings.blockName">
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-block-size">
-							{t('大小')}
+							{t('settings.size')}
 						</label>
 						<select
 							id="settings-note-block-size"
@@ -290,7 +238,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						</select>
 					</div>
 					<div class="settings-row settings-inline-row">
-						<label class="settings-label">{t('颜色')}</label>
+						<label class="settings-label">{t('settings.color')}</label>
 						<ColorButton
 							id="settings-note-block-color"
 							value={display.blockColor}
@@ -299,7 +247,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-block-pos">
-							{t('位置')}
+							{t('settings.position')}
 						</label>
 						<select
 							id="settings-note-block-pos"
@@ -318,10 +266,10 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 				</DisplayExpander>
 
-				<DisplayExpander title="音符序号">
+				<DisplayExpander title="settings.noteNumber">
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-index-size">
-							{t('大小')}
+							{t('settings.size')}
 						</label>
 						<select
 							id="settings-note-index-size"
@@ -339,7 +287,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						</select>
 					</div>
 					<div class="settings-row settings-inline-row">
-						<label class="settings-label">{t('颜色')}</label>
+						<label class="settings-label">{t('settings.color')}</label>
 						<ColorButton
 							id="settings-note-index-color"
 							value={display.indexColor}
@@ -348,7 +296,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-index-pos">
-							{t('位置')}
+							{t('settings.position')}
 						</label>
 						<select
 							id="settings-note-index-pos"
@@ -368,87 +316,9 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 				</DisplayExpander>
 			</div>
 
-			<div
-				class={`settings-subpanel${subtab === 'segment' ? ' active' : ''}`}
-				id="settings-subpanel-segment"
-			>
+			<div class="settings-subpanel active" id="settings-subpanel-keys">
 				<div class="settings-group">
-					<div class="settings-group-title">{t('布局')}</div>
-					<div class="settings-row settings-inline-row">
-						<label class="settings-label" for="settings-timeline-pos-seg">
-							{t('时间栏位置')}
-						</label>
-						<select
-							id="settings-timeline-pos-seg"
-							class="settings-control"
-							value={timelinePos}
-							onChange={(event) => setTimelinePos(event.currentTarget.value)}
-						>
-							<option value="top">{t('顶部')}</option>
-							<option value="bottom">{t('底部')}</option>
-						</select>
-					</div>
-					<div class="settings-row settings-inline-row">
-						<label class="settings-label" for="settings-segment-preview-mode">
-							{t('片段音符预览')}
-						</label>
-						<select
-							id="settings-segment-preview-mode"
-							class="settings-control"
-							value={segmentPreview}
-							onChange={(event) => setSegmentPreviewMode(event.currentTarget.value)}
-						>
-							<option value="track">{t('根据轨道位置')}</option>
-							<option value="pitch">{t('根据音调大小')}</option>
-							<option value="physical">{t('根据物理音调')}</option>
-						</select>
-					</div>
-				</div>
-
-				<div class="settings-group">
-					<div class="settings-group-title">{t('钢琴窗')}</div>
-					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-spw-ruler"
-								checked={spw.ruler !== false}
-								onChange={(event) => setSpwSetting('ruler', event.currentTarget.checked)}
-							/>{' '}
-							{t('显示时间栏')}
-						</label>
-					</div>
-					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-spw-minimap"
-								checked={spw.minimap !== false}
-								onChange={(event) => setSpwSetting('minimap', event.currentTarget.checked)}
-							/>{' '}
-							{t('显示进度条地图')}
-						</label>
-					</div>
-					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-spw-velocity"
-								checked={spw.velocity !== false}
-								onChange={(event) => setSpwSetting('velocity', event.currentTarget.checked)}
-							/>{' '}
-							{t('显示力度控制器')}
-						</label>
-					</div>
-				</div>
-			</div>
-
-			<div
-				class={`settings-subpanel${subtab === 'keys' ? ' active' : ''}`}
-				id="settings-subpanel-keys"
-			>
-				<div class="settings-group">
-					<div class="settings-group-title">{t('琴键')}</div>
+					<div class="settings-group-title">{t('settings.keys')}</div>
 					<div class="settings-row">
 						<label class="settings-label">
 							<input
@@ -457,11 +327,11 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 								checked={flat}
 								onChange={(event) => setFlatNotation(event.currentTarget.checked)}
 							/>{' '}
-							{t('使用降调记号')}
+							{t('settings.useFlatNotation')}
 						</label>
 					</div>
 					<div class="settings-row">
-						<span class="settings-hint">{t('开启后琴键显示为 Db / Eb / Gb / Ab / Bb')}</span>
+						<span class="settings-hint">{t('dialog.flatNotationHint')}</span>
 					</div>
 				</div>
 			</div>
@@ -469,7 +339,7 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 	);
 }
 
-function DisplayExpander({ title, children }: { title: string; children: ComponentChildren }) {
+function DisplayExpander({ title, children }: { title: TextKey; children: ComponentChildren }) {
 	return (
 		<details class="settings-expander">
 			<summary class="settings-expander-head">{t(title)}</summary>
@@ -504,31 +374,17 @@ function ColorButton({
 
 /* Helpers ---------------------------------------------------------------- */
 
-function sizeName(size: SizeStep): string {
-	return size === 'large' ? '大' : size === 'medium' ? '中' : '小';
+function sizeName(size: SizeStep): TextKey {
+	if (size === 'large') return 'settings.large';
+	if (size === 'medium') return 'settings.medium';
+	return 'settings.small';
 }
 
-function cornerName(corner: Corner): string {
-	return corner === 'top-left'
-		? '左上角'
-		: corner === 'top-right'
-			? '右上角'
-			: corner === 'bottom-left'
-				? '左下角'
-				: '右下角';
-}
-
-function readSpwSettings(): Record<string, boolean> {
-	const fallback: Record<string, boolean> = { ruler: true, minimap: true, velocity: true };
-	try {
-		const raw = localStorage.getItem('spw_settings_v1');
-		if (!raw) return fallback;
-		const parsed: unknown = JSON.parse(raw);
-		if (!parsed || typeof parsed !== 'object') return fallback;
-		return { ...fallback, ...(parsed as Record<string, boolean>) };
-	} catch {
-		return fallback;
-	}
+function cornerName(corner: Corner): TextKey {
+	if (corner === 'top-left') return 'settings.corner.topLeft';
+	if (corner === 'top-right') return 'settings.corner.topRight';
+	if (corner === 'bottom-left') return 'settings.corner.bottomLeft';
+	return 'settings.corner.bottomRight';
 }
 
 /* Preview ---------------------------------------------------------------- */
@@ -541,31 +397,29 @@ const PREVIEW_ICONS: Record<number, string> = {
 	1: inst1Icon,
 	7: inst7Icon,
 };
-const PREVIEW_BLOCK_NAMES = [
-	'泥土',
-	'橡木木板',
-	'石头',
-	'沙子',
-	'玻璃',
-	'羊毛',
-	'黏土',
-	'金块',
-	'浮冰',
-	'骨头块',
-	'铁块',
-	'灵魂沙',
-	'南瓜',
-	'绿宝石块',
-	'干草块',
-	'萤石',
-	'铜块',
-	'斑驳铜块',
-	'风化铜块',
-	'氧化铜块',
-] as const;
+const PREVIEW_BLOCK_NAMES: readonly TextKey[] = [
+	'block.dirt',
+	'block.oakPlanks',
+	'block.stone',
+	'block.sand',
+	'block.glass',
+	'block.wool',
+	'block.clay',
+	'block.gold',
+	'block.packedIce',
+	'block.boneBlock',
+	'block.iron',
+	'block.soulSand',
+	'block.pumpkin',
+	'block.emerald',
+	'block.hayBale',
+	'block.glowstone',
+	'block.copper',
+	'block.exposedCopper',
+	'block.weatheredCopper',
+	'block.oxidizedCopper',
+];
 const PREVIEW_ICONS_CACHE = new Map<number, HTMLImageElement>();
-const MINECRAFT_PITCH_MIN = 33;
-const MINECRAFT_PITCH_MAX = 57;
 
 function drawNotePreview(
 	canvas: HTMLCanvasElement | null,
@@ -612,9 +466,10 @@ function drawNotePreview(
 		context.stroke();
 		context.restore();
 
-		const outOfRange =
-			config.markOutOfRange && (key < MINECRAFT_PITCH_MIN || key > MINECRAFT_PITCH_MAX);
-		const pitch = pitchLabel(key, octave, flat);
+		const register = new Register(instrument);
+		const axis = register.row(keyOf(key));
+		const outOfRange = config.markOutOfRange && !register.holds(axis);
+		const pitch = pitchLabel(axis, octave, flat);
 		drawText(
 			context,
 			pitch,
@@ -625,7 +480,8 @@ function drawNotePreview(
 		);
 
 		if (blockNames) {
-			const name = PREVIEW_BLOCK_NAMES[instrument] ?? '';
+			const name = PREVIEW_BLOCK_NAMES[instrument];
+			if (!name) return;
 			drawText(
 				context,
 				t(name),
@@ -722,7 +578,7 @@ function previewIcon(instrument: number, onLoad: () => void): HTMLImageElement |
 }
 
 function noteBlockClicks(key: number): number {
-	return (((key - MINECRAFT_PITCH_MIN) % 24) + 24) % 24;
+	return (((key - KEY_WINDOW.low) % 24) + 24) % 24;
 }
 
 function textEdge(size: SizeStep): number {

@@ -1,9 +1,9 @@
 /**
- * The rsnbs project document: the song model plus everything the `.nbs` format cannot hold.
+ * The webnbs project document: the song model plus everything the `.nbs` format cannot hold.
  *
  * A project is one versioned JSON object. `song` is the existing model written field by field, so a
  * session needs no second document model; `extras` is the open bag where later features — lyrics
- * first, segments and audio lanes after — keep their own data without touching the song.
+ * first, audio lanes after — keep their own data without touching the song.
  *
  * Reading validates every field it declares and keeps every field it does not: a wrong type rejects
  * with a `ProjectFormatError`, a missing optional field falls back to its default, and an
@@ -13,7 +13,6 @@
  * lyric list, and a lyric line without a `duration` runs to the next one.
  */
 
-import type { Segment } from '@/core/segments/types';
 import { reseedIds, takeId } from '@/core/song/song';
 import {
 	DEFAULT_TEMPO,
@@ -26,7 +25,7 @@ import {
 	type Song,
 } from '@/core/song/types';
 
-export const PROJECT_FORMAT = 'rsnbs-project';
+export const PROJECT_FORMAT = 'webnbs-project';
 export const PROJECT_VERSION = 1;
 
 /** One lyric line, sounding from `tick`; `duration` is `0` when the line runs to the next one. */
@@ -39,15 +38,12 @@ export interface LyricLine {
 /**
  * The project's data that a song does not describe.
  *
- * Lyrics and segments are the members with a shape and are typed; every other key is carried
- * through a load and a save as it arrived, so a file written by a newer build loses nothing here.
- *
- * A project written before segments existed simply has no `segments` key, which reads as absent
- * rather than as an empty list, so an older file keeps loading and a newer one keeps its windows.
+ * Lyrics are the member with a shape and are typed; every other key is carried through a load and a
+ * save as it arrived, so a file written by a newer build loses nothing here and a file written by an
+ * older one still opens with its unknown keys untouched.
  */
 export interface ProjectExtras {
 	lyrics: LyricLine[];
-	segments?: Segment[];
 	[key: string]: unknown;
 }
 
@@ -77,7 +73,7 @@ export class ProjectFormatError extends Error {
 	readonly path: string;
 
 	constructor(code: ProjectErrorCode, path: string, detail: string) {
-		super(`rsnbs project: ${path} ${detail}`);
+		super(`webnbs project: ${path} ${detail}`);
 		this.name = 'ProjectFormatError';
 		this.code = code;
 		this.path = path;
@@ -170,37 +166,22 @@ function readLyricLine(value: unknown, path: string): LyricLine {
 	};
 }
 
-function readSegment(value: unknown, path: string): Segment {
-	const raw = readRecord(value, path);
-	const segment: Segment = {
-		id: readWhole(raw['id'], `${path}.id`),
-		name: readOptionalString(raw['name'], '', `${path}.name`),
-		startTick: readWhole(raw['startTick'], `${path}.startTick`),
-		endTick: readWhole(raw['endTick'], `${path}.endTick`),
-	};
-	if (raw['color'] !== undefined) segment.color = readString(raw['color'], `${path}.color`);
-	return segment;
-}
-
-function readSegments(value: unknown, path: string): Segment[] | undefined {
-	if (value === undefined) return undefined;
-	const entries = readArray(value, path);
-	return entries.map((entry, index) => readSegment(entry, `${path}[${index}]`));
-}
-
 function readLyrics(value: unknown, path: string): LyricLine[] {
 	if (value === undefined) return [];
 	const entries = readArray(value, path);
 	return entries.map((entry, index) => readLyricLine(entry, `${path}[${index}]`));
 }
 
-/** Reads the open bag: the typed members are validated, every other key is carried through. */
+/**
+ * Reads the open bag: the typed members are validated, every other key is carried through.
+ *
+ * `segments` is a retired member: a file that still names it loads without complaint and the key is
+ * dropped, so a save writes only what this build still owns.
+ */
 function readExtras(value: unknown, warnings: string[]): ProjectExtras {
 	if (value === undefined) return { lyrics: [] };
 	const raw = readRecord(value, 'extras');
 	const extras: ProjectExtras = { lyrics: readLyrics(raw['lyrics'], 'extras.lyrics') };
-	const segments = readSegments(raw['segments'], 'extras.segments');
-	if (segments !== undefined) extras.segments = segments;
 	const kept: string[] = [];
 	for (const [key, entry] of Object.entries(raw)) {
 		if (key === 'lyrics' || key === 'segments') continue;

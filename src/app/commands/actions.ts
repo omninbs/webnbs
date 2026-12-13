@@ -7,17 +7,19 @@
  * Commands read the current state when they run; they never capture a song or a selection.
  */
 
-import { createLayer, contentLength, emptySong } from '@/core/song/song';
+import { contentLength, emptySong } from '@/core/song/song';
 import { parseNbs, serializeNbs } from '@/core/nbs';
 import { midiToSong, parseMidi, songToMidi, type MidiFile } from '@/core/midi';
 import { importMidiFile, type MidiImportOptions } from '@/core/midi/import';
 import type { Song } from '@/core/song/types';
 import { exportSongToWav, wavBlob } from '@/engine/export';
 import { downloadFile, pickFile, readFile } from '@/engine/io/files';
+import { PROJECT_EXTENSION } from '@/engine/io/project';
 import { clearDraft } from '@/engine/io/storage';
 import { addNoteAt, deleteNotes } from '../editing/notes';
 import { pausePlayback, seekTo, startPlayback, stopPlayback } from '../playback';
-import { frameSong, holdFollow } from '../follow';
+import { frameSong, revealPlayhead } from '../follow';
+import { zoomCanvasBy, fitCanvas } from '../surface';
 import {
 	canRedo,
 	canUndo,
@@ -32,11 +34,11 @@ import {
 } from '../store/document';
 import { toggleFps } from '../store/fps';
 import { saveDocumentToHistory } from '../store/documents';
-import { selectedNotes, setActiveLayer, setSelection } from '../store/selection';
+import { selectedNotes, setSelection } from '../store/selection';
 import { playing, position } from '../store/transport';
 import { toast } from '../store/ui';
-import { setCamera, camera, CAMERA_LIMITS } from '../store/viewport';
 import { defineCommands, type Command } from './index';
+import { hasDocument, hasNotes } from './availability';
 import { t } from '../i18n';
 import { openDialog } from '../store/ui';
 
@@ -52,20 +54,11 @@ export function guardDiscard(next: () => void): void {
 		return;
 	}
 	openDialog('confirm', {
-		title: t('dialog.discard.title'),
-		body: t('dialog.discard.body'),
-		confirmLabel: t('dialog.discard.confirm'),
+		title: t('menu.discardUnsavedChanges'),
+		body: t('dialog.unsavedBody'),
+		confirmLabel: t('menu.discardAndContinue'),
 		onConfirm: next,
 	});
-}
-
-function zoomBy(factor: number): void {
-	const next = Math.min(
-		CAMERA_LIMITS.maxPxPerTick,
-		Math.max(CAMERA_LIMITS.minPxPerTick, camera.value.pxPerTick * factor),
-	);
-	holdFollow();
-	setCamera({ pxPerTick: next });
 }
 
 async function openFile(): Promise<void> {
@@ -145,7 +138,7 @@ function finishMidiImport(imported: Song, name: string, warnings: readonly strin
 	loadSong(imported, name.replace(/\.(mid|midi)$/i, '.nbs'));
 	frameSong();
 	toast(t('toast.opened', { name }), 'success');
-	for (const warning of warnings.slice(0, 3)) console.info('rsnbs midi:', warning);
+	for (const warning of warnings.slice(0, 3)) console.info('webnbs midi:', warning);
 }
 
 function exportMidi(): void {
@@ -179,7 +172,7 @@ async function exportWav(): Promise<void> {
 async function saveFile(): Promise<void> {
 	const name = fileName.value ?? `${song.value.name || 'song'}.nbs`;
 	// A note the format has no slot for is dropped by the writer; the console is where it is reported.
-	const bytes = await serializeNbs(song.value, { onWarning: (message) => console.info('rsnbs nbs:', message) });
+	const bytes = await serializeNbs(song.value, { onWarning: (message) => console.info('webnbs nbs:', message) });
 	downloadFile(bytes, name.endsWith('.nbs') ? name : `${name}.nbs`);
 	// The file on disk is now the truth: the dirty mark clears and yesterday's draft stops competing.
 	markSaved(name);
@@ -197,7 +190,7 @@ export async function openDroppedFile(file: File): Promise<void> {
 		guardDiscard(() => applyMidiBytes(bytes, name));
 		return;
 	}
-	if (lower.endsWith('.rsnbs')) {
+	if (lower.endsWith(PROJECT_EXTENSION)) {
 		const { openProjectText } = await import('./project');
 		guardDiscard(() => openProjectText(new TextDecoder().decode(bytes), name));
 		return;
@@ -217,10 +210,25 @@ export function registerActions(): void {
 			},
 		},
 		{ id: 'file.open', labelKey: 'menu.file.open', run: openFile },
-		{ id: 'file.save', labelKey: 'menu.file.save', run: saveFile },
+		{
+			id: 'file.save',
+			labelKey: 'menu.file.save',
+			run: saveFile,
+			visible: () => hasDocument.value,
+		},
 		{ id: 'file.importMidi', labelKey: 'menu.file.importMidi', run: importMidi },
-		{ id: 'file.exportMidi', labelKey: 'menu.file.exportMidi', run: exportMidi },
-		{ id: 'file.exportWav', labelKey: 'menu.file.exportWav', run: exportWav },
+		{
+			id: 'file.exportMidi',
+			labelKey: 'menu.file.exportMidi',
+			run: exportMidi,
+			visible: () => hasNotes.value,
+		},
+		{
+			id: 'file.exportWav',
+			labelKey: 'menu.file.exportWav',
+			run: exportWav,
+			visible: () => hasNotes.value,
+		},
 		{
 			id: 'edit.undo',
 			labelKey: 'menu.edit.undo',
@@ -257,16 +265,16 @@ export function registerActions(): void {
 			id: 'transport.seekStart',
 			labelKey: 'transport.seekStart',
 			run() {
-				holdFollow();
 				seekTo(0);
+				revealPlayhead();
 			},
 		},
 		{
 			id: 'transport.seekEnd',
 			labelKey: 'transport.seekEnd',
 			run() {
-				holdFollow();
 				seekTo(contentLength(song.value));
+				revealPlayhead();
 			},
 		},
 		{
@@ -278,22 +286,14 @@ export function registerActions(): void {
 				commit({ kind: 'set-metadata', patch: { loop: { ...loop, enabled: !loop.enabled } } });
 			},
 		},
-		{ id: 'view.zoomIn', labelKey: 'menu.view.zoomIn', run: () => zoomBy(1.25) },
-		{ id: 'view.zoomOut', labelKey: 'menu.view.zoomOut', run: () => zoomBy(0.8) },
-		{ id: 'view.fit', labelKey: 'menu.view.fit', run: frameSong },
+		{ id: 'view.zoomIn', labelKey: 'menu.view.zoomIn', run: () => zoomCanvasBy(1.25) },
+		{ id: 'view.zoomOut', labelKey: 'menu.view.zoomOut', run: () => zoomCanvasBy(0.8) },
+		{ id: 'view.fit', labelKey: 'menu.view.fit', run: fitCanvas },
 		{ id: 'view.fps', labelKey: 'menu.view.fps', run: toggleFps },
 		{
 			id: 'note.add',
 			labelKey: 'menu.edit.addNote',
 			run: () => addNoteAt(position.value),
-		},
-		{
-			id: 'layer.add',
-			labelKey: 'panel.addLayer',
-			run() {
-				commit({ kind: 'set-layers', layers: [...song.value.layers, createLayer()] });
-				setActiveLayer(song.value.layers.length - 1);
-			},
 		},
 	];
 	defineCommands(commands);

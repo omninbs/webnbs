@@ -12,6 +12,7 @@ import { commit, song } from '../store/document';
 import { createLayer } from '@/core/song/song';
 import type { Layer } from '@/core/song/types';
 import { defineCommands } from './index';
+import { t } from '../i18n';
 
 function withLayer(index: number, patch: Partial<Layer>): Layer[] {
 	return song.value.layers.map((layer, at) => (at === index ? { ...layer, ...patch } : layer));
@@ -21,7 +22,7 @@ export function registerLayerCommands(): void {
 	defineCommands([
 		{
 			id: 'layer.add',
-			labelKey: '添加音轨',
+			labelKey: 'cmd.addTrack',
 			run: () => {
 				const layers = [...song.value.layers, createLayer(`Layer ${song.value.layers.length + 1}`)];
 				commit({ kind: 'set-layers', layers });
@@ -29,16 +30,16 @@ export function registerLayerCommands(): void {
 		},
 		{
 			id: 'layer.duplicate',
-			labelKey: '复制音轨',
+			labelKey: 'cmd.layerDuplicate',
 			run: () => {
 				const last = song.value.layers.at(-1);
 				if (!last) return;
-				commit({ kind: 'set-layers', layers: [...song.value.layers, createLayer(`${last.name} 副本`)] });
+				commit({ kind: 'set-layers', layers: [...song.value.layers, createLayer(t('roll.layerCopy', { name: last.name }))] });
 			},
 		},
 		{
 			id: 'layer.toggleMute',
-			labelKey: '静音',
+			labelKey: 'cmd.mute',
 			run: () => {
 				const index = song.value.layers.findIndex((layer) => layer.locked);
 				const at = index === -1 ? 0 : index;
@@ -47,7 +48,7 @@ export function registerLayerCommands(): void {
 		},
 		{
 			id: 'layer.removeEmpty',
-			labelKey: '清除空轨道',
+			labelKey: 'cmd.removeEmptyTracks',
 			run: () => {
 				const used = new Set(song.value.notes.map((note) => note.layer));
 				const layers = song.value.layers.filter((_, index) => used.has(index));

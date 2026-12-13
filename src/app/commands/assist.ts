@@ -26,6 +26,7 @@ import { commit, song } from '../store/document';
 import { reconcileSelection, selectedNotes } from '../store/selection';
 import { assistOpen, setAssistOpen } from '../store/assist';
 import { toast } from '../store/ui';
+import { t } from '../i18n';
 import { defineCommands } from './index';
 
 /** The four settings surfaces the panel opens. */
@@ -34,7 +35,7 @@ export type AssistDialogKind = 'sustain-fill' | 'clear-sustain' | 'pitch-shift' 
 /** Which settings dialog is open, or `null`; the panel and the dialogs are one surface. */
 export const assistDialog = signal<AssistDialogKind | null>(null);
 
-/** Closes the panel and shows one settings dialog, as every 打开设置… button did. */
+/** Closes the panel and shows one settings dialog, as every "open settings…" button did. */
 export function openAssistDialog(kind: AssistDialogKind): void {
 	assistOpen.value = false;
 	assistDialog.value = kind;
@@ -82,7 +83,7 @@ export function applySustainFill(settings: SustainFillSettings): number {
 		createNote,
 	);
 	if (result.added === 0) {
-		toast('没有添加任何音符 (可能选中区间已满)', 'info');
+		toast(t('toast.assistNoNotes'), 'info');
 		return 0;
 	}
 	commit(result.ops);
@@ -119,7 +120,7 @@ export function applyArpeggioTracks(pattern: readonly number[] | string): number
 		: pattern.map((value) => Math.round(value));
 	const positive = steps.filter((value) => Number.isFinite(value) && value > 0);
 	if (positive.length === 0) {
-		toast('规律格式错误，请使用“|”分隔正整数，例如 1|2|1|3。', 'error');
+		toast(t('toast.assistPatternInvalid'), 'error');
 		return 0;
 	}
 	const result = arpeggioOps(song.value, ids, positive, createLayer);
@@ -138,19 +139,19 @@ export function registerAssistCommands(): void {
 	defineCommands([
 		{
 			id: 'assist.open',
-			labelKey: '创作辅助',
+			labelKey: 'cmd.creationHelper',
 			run: openAssistPanel,
 		},
 		{
 			id: 'assist.close',
-			labelKey: '关闭创作辅助',
+			labelKey: 'cmd.assistClose',
 			run: closeAssistPanel,
 		},
 		{
 			id: 'assist.sustainFill',
-			labelKey: '延音填充',
+			labelKey: 'cmd.sustainFill',
 			run: () => {
-				if (requireSelection(2, '请先框选至少 2 个音符，再使用延音填充。')) {
+				if (requireSelection(2, t('assist.needSelectionSustainFill'))) {
 					openAssistDialog('sustain-fill');
 				}
 			},
@@ -158,9 +159,9 @@ export function registerAssistCommands(): void {
 		},
 		{
 			id: 'assist.clearSustain',
-			labelKey: '清除延音',
+			labelKey: 'cmd.clearSustain',
 			run: () => {
-				if (requireSelection(1, '请先框选至少 1 个音符，再使用清除延音。')) {
+				if (requireSelection(1, t('assist.needSelectionClearSustain'))) {
 					openAssistDialog('clear-sustain');
 				}
 			},
@@ -168,9 +169,9 @@ export function registerAssistCommands(): void {
 		},
 		{
 			id: 'assist.pitchShift',
-			labelKey: '音调偏移',
+			labelKey: 'cmd.pitchShift',
 			run: () => {
-				if (requireSelection(1, '请先选择要偏移的音符')) {
+				if (requireSelection(1, t('assist.needSelectionPitchShift'))) {
 					openAssistDialog('pitch-shift');
 				}
 			},
@@ -178,9 +179,9 @@ export function registerAssistCommands(): void {
 		},
 		{
 			id: 'assist.arpeggio',
-			labelKey: '上下起伏',
+			labelKey: 'cmd.arpeggioMotion',
 			run: () => {
-				if (requireSelection(1, '请先在钢琴卷帘上选择至少 1 个音符再使用上下起伏。')) {
+				if (requireSelection(1, t('assist.needSelectionArpeggio'))) {
 					openAssistDialog('arpeggio');
 				}
 			},

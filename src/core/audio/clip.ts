@@ -275,9 +275,9 @@ export function clipAt(
 	return found;
 }
 
-/** A whole tick from the song start; anything else lands on the nearest one. */
+/** A whole tick, positive or negative; anything else lands on the nearest one. */
 function settleTick(tick: number | undefined): number {
-	return tick !== undefined && Number.isFinite(tick) ? Math.max(0, Math.round(tick)) : 0;
+	return tick !== undefined && Number.isFinite(tick) ? Math.round(tick) : 0;
 }
 
 /** A length of at least one tick, capped so a bad file cannot hold a sound forever. */

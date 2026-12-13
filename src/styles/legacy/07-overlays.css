@@ -1,5 +1,5 @@
-/* 07-overlays.css — Toast、辅助面板、查找与悬浮选择窗 */
-/* ==================== Toast 通知 ==================== */
+/* 07-overlays.css — toasts, helper panels, find and floating selection popups */
+/* ==================== Toast notifications ==================== */
 #toast-container {
     position: fixed;
     bottom: 16px;
@@ -15,9 +15,7 @@
     pointer-events: auto;
     display: flex;
     align-items: center;
-    background: rgba(34,34,34, 0.95);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: #222222;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 8px;
     padding: 10px 14px;
@@ -43,7 +41,7 @@
 .toast .toast-progress {
     width: 100%;
     height: 3px;
-    background: rgba(255, 255, 255, 0.1);
+    background: #343434;
     border-radius: 2px;
     overflow: hidden;
     margin-top: 6px;
@@ -59,7 +57,7 @@
     background: #ff8500;
 }
 
-/* 屏幕顶部居中提示 (poptip) */
+/* Top-center on-screen hint (poptip) */
 .center-poptip {
     position: fixed;
     top: 16px;
@@ -70,7 +68,7 @@
     gap: 8px;
     padding: 9px 16px;
     border-radius: 999px;
-    background: rgba(22,22,22, 0.97);
+    background: #161616;
     border: 1px solid rgba(255, 255, 255, 0.12);
     color: #f2f2f2;
     font-size: 13px;
@@ -87,17 +85,17 @@
 }
 
 /* ==================================================================
-   触控屏工具切换器 (覆盖手机竖屏/横屏 + 大屏触控屏/平板)
-   - 折叠态: 单个圆形按钮 (60% 透明度), 显示当前工具图标
-     位置与 "+" 悬浮按钮的 X 中心对齐 (竖屏在其下方, 横屏在其上方)
-   - 展开态: 工具栏从按钮左侧铺开 (按钮本身不动);
-     选择工具后保持展开, 点击工具栏以外的位置才收起
-   - 显示条件: (hover:none) and (pointer:coarse)
-     即所有以触控为主输入的设备 (含大屏触控屏/平板), 不限手机尺寸
-   - 动画: 快, 三次缓入缓出 cubic-bezier
+   Touch-screen tool switcher (covers phone portrait/landscape + large touchscreens/tablets)
+   - Collapsed: a single round button (60% opacity) showing the current tool icon,
+     horizontally centered with the "+" floating button (below it in portrait, above it in landscape)
+   - Expanded: the toolbar spreads out from the left of the button (the button itself stays put);
+     it stays open after picking a tool and only collapses when tapping outside the toolbar
+   - Shown when: (hover:none) and (pointer:coarse),
+     i.e. every touch-first device (including large touchscreens/tablets), regardless of phone size
+   - Animation: fast, cubic-bezier ease-in-out
    ================================================================== */
 
-/* 默认在所有平台隐藏 */
+/* Hidden on all platforms by default */
 .mobile-tool-switcher {
     display: none;
 }
@@ -105,26 +103,26 @@
 @media (hover: none) and (pointer: coarse) {
     .mobile-tool-switcher {
         display: flex;
-        flex-direction: row; /* HTML 顺序: 先 bar 后 trigger → 按钮固定最右, 工具栏向左展开 */
+        flex-direction: row; /* DOM order: bar first, trigger last → the button stays on the far right and the toolbar expands to the left */
         align-items: center;
         gap: 8px;
         position: fixed;
-        /* X 对齐 "+" (竖屏: right:16 宽48 → 中心距右 40px; 按钮宽42 → right = 40-21 = 19px) */
+        /* Centers on "+" horizontally (portrait: right:16, width 48 → center is 40px from the right; button width 42 → right = 40-21 = 19px) */
         right: 19px;
-        /* 竖屏: 位于 "+" 正下方 (FAB bottom:80 高48), 留 4px 空隙 */
+        /* Portrait: directly below "+" (FAB bottom:80, height 48) with a 4px gap */
         bottom: 34px;
         z-index: 9996;
         user-select: none;
         -webkit-user-select: none;
     }
 
-    /* 折叠触发按钮: 当前工具图标, 60% 透明度 */
+    /* Collapse trigger button: current tool icon, 60% opacity */
     .mobile-tool-trigger {
         width: 42px;
         height: 42px;
         flex-shrink: 0;
         border-radius: 50%;
-        background: rgba(34,34,34, var(--surface-bg-alpha, 0.9));
+        background: #222222;
         border: 1px solid rgba(255, 255, 255, 0.16);
         color: var(--text-primary, #e6e6e6);
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
@@ -133,7 +131,7 @@
         justify-content: center;
         font-size: 17px;
         cursor: pointer;
-        opacity: 0.6; /* 折叠态 60% 透明, 弱化视觉以便提示可点击 */
+        opacity: 0.6; /* 60% opacity when collapsed, subdued so it still reads as tappable */
         transition: transform 0.12s cubic-bezier(0.65, 0, 0.35, 1),
                     opacity 0.14s cubic-bezier(0.65, 0, 0.35, 1),
                     box-shadow 0.12s ease;
@@ -143,38 +141,36 @@
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
 
-    /* 展开的完整工具栏: 从按钮左侧向左铺开, 默认收起 (宽度 0 + 透明 + 不可交互) */
+    /* Expanded toolbar: spreads leftwards from the button; collapsed by default (width 0 + transparent + non-interactive) */
     .mobile-tool-bar {
         display: flex;
         gap: 3px;
         padding: 4px;
         border-radius: 8px;
         border: 1px solid var(--ctrl-stroke-default);
-        background: rgba(34,34,34, var(--surface-bg-alpha, 0.9));
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        background: #222222;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        overflow: hidden;               /* 收起时隐藏溢出的工具按钮 */
+        overflow: hidden;               /* Hide overflowing tool buttons while collapsed */
         white-space: nowrap;
         max-width: 0;
         opacity: 0;
-        transform: translateX(10px);    /* 从按钮位置向左滑出 */
+        transform: translateX(10px);    /* Slides out leftwards from the button position */
         pointer-events: none;
         transition: max-width 0.14s cubic-bezier(0.65, 0, 0.35, 1),
                     opacity 0.12s cubic-bezier(0.65, 0, 0.35, 1),
                     transform 0.12s cubic-bezier(0.65, 0, 0.35, 1);
     }
     .mobile-tool-switcher.open .mobile-tool-bar {
-        max-width: 200px;               /* 5 个工具按钮 + 间隔的宽度 */
+        max-width: 200px;               /* Width of 5 tool buttons plus the gaps */
         opacity: 1;
         transform: translateX(0);
         pointer-events: auto;
     }
-    /* 展开时触发按钮回到正常透明度 */
+    /* Expanded: the trigger button returns to normal opacity */
     .mobile-tool-switcher.open .mobile-tool-trigger {
         opacity: 1;
     }
-    /* 工具按钮: 复用桌面 .tool-btn 外观, 移动端略紧凑 */
+    /* Tool buttons: reuse the desktop .tool-btn look, slightly more compact on mobile */
     .mobile-tool-bar .tool-btn {
         width: 34px;
         height: 34px;
@@ -182,12 +178,12 @@
     }
 }
 
-/* 横屏: 工具切换器移到 "+" 按钮上方
-   与 #mobile-fab-single 的横屏规则 (见下方同媒体查询) 完全对齐:
-   FAB: right = max(12px, safe-area-right), 宽 44 → 中心距右 = max(12px, safe) + 22;
-        切换器宽 42 → right = 中心距右 - 21 = max(12px, safe) + 1
-   FAB: bottom = max(var(--status-height) + 8, safe-bottom + 8), 高 44 → 顶部在
-        bottom + 44; 切换器再留 8px 空隙 → bottom = FAB_bottom_def + 44 + 8 = +52 */
+/* Landscape: the tool switcher moves above the "+" button
+   and matches the landscape rules for #mobile-fab-single exactly (same media query, below):
+   FAB: right = max(12px, safe-area-right), width 44 → center = max(12px, safe) + 22 from the right;
+        switcher width 42 → right = center - 21 = max(12px, safe) + 1
+   FAB: bottom = max(var(--status-height) + 8, safe-bottom + 8), height 44 → its top sits at
+        bottom + 44; another 8px gap for the switcher → bottom = FAB_bottom_default + 44 + 8 = +52 */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
     .mobile-tool-switcher {
         right: calc(max(12px, env(safe-area-inset-right)) + 1px);
@@ -196,7 +192,7 @@
 }
 
 /* ==================================================================
-   22. 创作辅助悬浮窗
+   22. Creative helper floating panel
    ================================================================== */
 .assist-panel {
     position: fixed;
@@ -206,9 +202,7 @@
     max-height: 70vh;
     display: flex;
     flex-direction: column;
-    background: rgba(29,29,29, 0.96);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
@@ -226,7 +220,7 @@
     flex-shrink: 0;
     font-weight: 600;
     font-size: 13px;
-    background: rgba(255, 255, 255, 0.03);
+    background: #242424;
 }
 .assist-panel-close {
     margin-left: auto;
@@ -244,7 +238,7 @@
     cursor: pointer;
 }
 .assist-panel-close:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: #343434;
     color: var(--text-primary);
 }
 .assist-panel-body {
@@ -257,7 +251,7 @@
     width: 6px;
 }
 .assist-panel-body::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: #4a4a4a;
     border-radius: 3px;
 }
 .assist-empty {
@@ -275,18 +269,18 @@
     padding: 8px 12px;
     border: 1px solid rgba(255, 255, 255, 0.15);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-primary, #e6e6e6);
     font-size: 13px;
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s;
 }
 .assist-find-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: #383838;
     border-color: rgba(255, 255, 255, 0.25);
 }
 
-/* 选择工具: 功能区块 */
+/* Select tool: feature sections */
 .assist-func-block {
     padding: 8px 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -310,7 +304,7 @@
     padding: 6px 12px;
     border: 1px solid rgba(111,169,230, 0.4);
     border-radius: 6px;
-    background: rgba(111,169,230, 0.15);
+    background: #29323b;
     color: var(--accent, #6fa9e6);
     font-size: 12px;
     font-weight: 600;
@@ -318,18 +312,18 @@
     transition: background 0.15s, border-color 0.15s;
 }
 .assist-apply-btn:hover {
-    background: rgba(111,169,230, 0.28);
+    background: #344455;
     border-color: rgba(111,169,230, 0.6);
 }
 .assist-apply-btn:active {
-    background: rgba(111,169,230, 0.35);
+    background: #3a4e63;
 }
 .assist-select {
     flex: 1;
     padding: 4px 6px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 5px;
-    background: rgba(0, 0, 0, 0.25);
+    background: #161616;
     color: var(--text-primary, #ffffff);
     font-size: 12px;
     box-sizing: border-box;
@@ -344,7 +338,7 @@
     padding: 4px 6px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 5px;
-    background: rgba(0, 0, 0, 0.25);
+    background: #161616;
     color: var(--text-primary, #ffffff);
     font-size: 12px;
     box-sizing: border-box;
@@ -355,12 +349,12 @@
     border-color: var(--accent, #6fa9e6);
 }
 
-/* Tab 按钮组 (单选模式) */
+/* Tab button group (single-select mode) */
 .assist-tabs {
     display: flex;
     gap: 2px;
     margin-bottom: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #282828;
     border-radius: 6px;
     padding: 2px;
 }
@@ -377,7 +371,7 @@
     transition: background 0.12s ease, color 0.12s ease;
 }
 .assist-tab.active {
-    background: rgba(111,169,230, 0.22);
+    background: #2f3c49;
     color: var(--accent, #6fa9e6);
     font-weight: 600;
 }
@@ -385,7 +379,7 @@
     color: var(--text-primary);
 }
 
-/* 配置行 */
+/* Config row */
 .assist-row {
     display: flex;
     align-items: center;
@@ -404,7 +398,7 @@
     padding: 4px 6px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 5px;
-    background: rgba(0, 0, 0, 0.25);
+    background: #161616;
     color: var(--text-primary, #ffffff);
     font-size: 12px;
     text-align: center;
@@ -416,13 +410,13 @@
     border-color: var(--accent, #6fa9e6);
 }
 
-/* 按钮式 Toggle (开/关) */
+/* Button-style toggle (on/off) */
 .assist-toggle {
     min-width: 44px;
     padding: 4px 10px;
     border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 14px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-secondary, #b3b3b3);
     font-size: 12px;
     cursor: pointer;
@@ -430,12 +424,12 @@
     min-height: 26px;
 }
 .assist-toggle.active {
-    background: rgba(111,169,230, 0.24);
+    background: #313f4d;
     border-color: rgba(111,169,230, 0.6);
     color: #99c6ff;
 }
 
-/* 单选/分段按钮组 */
+/* Radio / segmented button group */
 .assist-seg {
     display: flex;
     flex-wrap: wrap;
@@ -448,7 +442,7 @@
     padding: 5px 6px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.04);
+    background: #262626;
     color: var(--text-secondary, #b3b3b3);
     font-size: 11px;
     cursor: pointer;
@@ -457,22 +451,22 @@
     min-height: 26px;
 }
 .assist-seg-btn.active {
-    background: rgba(111,169,230, 0.25);
+    background: #32404f;
     border-color: rgba(111,169,230, 0.7);
     color: #99c6ff;
 }
 .assist-seg-btn:not(.active):hover {
-    background: rgba(255, 255, 255, 0.09);
+    background: #313131;
     color: var(--text-primary);
 }
 
-/* 遮罩层: 点击面板外区域关闭 */
+/* Backdrop: click outside the panel to close */
 .assist-panel-mask {
     display: none !important;
 }
 
 /* ==================================================================
-   23. 音符查找/替换浮层
+   23. Note find/replace overlay
    ================================================================== */
 .find-panel {
     position: fixed;
@@ -484,9 +478,7 @@
     max-height: min(80vh, 640px);
     display: flex;
     flex-direction: column;
-    background: rgba(29,29,29, 0.96);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 12px;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
@@ -504,7 +496,7 @@
     flex-shrink: 0;
     font-weight: 600;
     font-size: 13px;
-    background: rgba(255, 255, 255, 0.03);
+    background: #242424;
 }
 .find-panel-close {
     margin-left: auto;
@@ -522,7 +514,7 @@
     cursor: pointer;
 }
 .find-panel-close:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: #343434;
     color: var(--text-primary);
 }
 .find-panel-icon {
@@ -530,7 +522,7 @@
     font-size: 12px;
     color: var(--accent, #6fa9e6);
 }
-/* 模式切换并入标题栏, 省掉一整行 */
+/* Mode switch merged into the title bar, saving an entire row */
 .find-panel-header .find-modes {
     margin: 0 8px 0 auto;
     width: 132px;
@@ -546,12 +538,12 @@
     overscroll-behavior: contain;
 }
 
-/* 查找/替换模式切换 */
+/* Find/replace mode switch */
 .find-modes {
     display: flex;
     gap: 2px;
     margin-bottom: 10px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #282828;
     border-radius: 6px;
     padding: 2px;
 }
@@ -566,12 +558,12 @@
     cursor: pointer;
 }
 .find-mode.active {
-    background: rgba(111,169,230, 0.22);
+    background: #2f3c49;
     color: var(--accent, #6fa9e6);
     font-weight: 600;
 }
 
-/* 分区标题 */
+/* Section heading */
 .find-sec-title {
     font-size: 11px;
     font-weight: 600;
@@ -585,7 +577,7 @@
     border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-/* 条件行: 标签 + 控件 + 摘要 */
+/* Condition row: label + control + summary */
 .find-row {
     display: flex;
     align-items: center;
@@ -604,7 +596,7 @@
     font-size: 12px;
 }
 
-/* 「选择X」按钮: 点击打开悬浮选择窗 */
+/* "Select X" button: click to open the floating selection popup */
 .find-pick-btn {
     flex: 0 0 auto;
     display: inline-flex;
@@ -613,7 +605,7 @@
     padding: 5px 10px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-primary, #e6e6e6);
     font-size: 12px;
     cursor: pointer;
@@ -625,14 +617,14 @@
     color: var(--accent, #6fa9e6);
 }
 .find-pick-btn:hover {
-    background: rgba(111,169,230, 0.16);
+    background: #2a333d;
     border-color: rgba(111,169,230, 0.5);
 }
 .find-pick-btn-sm {
     padding: 5px 8px;
 }
 
-/* 已选摘要: 过长时右侧淡出省略 */
+/* Selection summary: fades out on the right with an ellipsis when too long */
 .find-pick-sum {
     flex: 1 1 auto;
     min-width: 0;
@@ -653,7 +645,7 @@
     width: 84px;
     box-sizing: border-box;
 }
-/* 音调范围行: 起点/摘要 ~ 终点/摘要 五列网格 */
+/* Pitch range row: five-column grid of start/summary ~ end/summary */
 .find-row.find-key-range {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto minmax(0, 1fr);
@@ -668,15 +660,15 @@
     margin-left: auto;
 }
 .find-primary {
-    background: rgba(111,169,230, 0.24);
+    background: #313f4d;
     border-color: rgba(111,169,230, 0.6);
     color: #99c6ff;
 }
 .find-primary:hover {
-    background: rgba(111,169,230, 0.34);
+    background: #394d61;
 }
 
-/* ===== 悬浮选择窗 (音色 / 音调) ===== */
+/* ===== Floating selection popup (instrument / pitch) ===== */
 .find-pick-pop {
     position: fixed;
     z-index: 9600;
@@ -685,9 +677,7 @@
     min-width: 240px;
     max-width: min(340px, calc(100vw - 16px));
     max-height: min(56vh, 420px);
-    background: rgba(29,29,29, 0.98);
-    backdrop-filter: blur(20px) saturate(1.2);
-    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 10px;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
@@ -716,14 +706,14 @@
     padding: 3px 7px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-secondary, #b8b8b8);
     font-size: 11px;
     cursor: pointer;
     white-space: nowrap;
 }
 .find-pick-pop-tool:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: #3d3d3d;
     color: var(--text-primary);
 }
 .find-pick-pop-close {
@@ -742,7 +732,7 @@
     cursor: pointer;
 }
 .find-pick-pop-close:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: #383838;
     color: var(--text-primary);
 }
 .find-pick-pop-grid {
@@ -764,7 +754,7 @@
     padding: 5px 7px;
     border: 1px solid transparent;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.04);
+    background: #262626;
     color: var(--text-secondary, #cccccc);
     font-size: 12px;
     cursor: pointer;
@@ -772,11 +762,11 @@
     transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
 }
 .find-pick-cell:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: #343434;
     color: var(--text-primary);
 }
 .find-pick-cell.active {
-    background: rgba(111,169,230, 0.24);
+    background: #313f4d;
     border-color: rgba(111,169,230, 0.75);
     color: #99c6ff;
     font-weight: 600;
@@ -795,7 +785,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
 }
 .find-pick-ic img {
     width: 18px;
@@ -820,7 +810,7 @@
     padding: 4px 10px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-secondary, #b8b8b8);
     font-size: 11px;
     cursor: pointer;
@@ -829,16 +819,16 @@
     white-space: nowrap;
 }
 .find-mini-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: #383838;
     color: var(--text-primary);
 }
 
-/* 段模式切换 (音调/音量) */
+/* Segment mode switch (pitch/volume) */
 .find-seg {
     display: flex;
     gap: 2px;
     margin-bottom: 6px;
-    background: rgba(255, 255, 255, 0.05);
+    background: #282828;
     border-radius: 5px;
     padding: 2px;
 }
@@ -854,17 +844,17 @@
     min-height: 24px;
 }
 .find-seg-btn.active {
-    background: rgba(111,169,230, 0.22);
+    background: #2f3c49;
     color: var(--accent, #6fa9e6);
 }
 
-/* 分段按钮在条件行内撑满剩余宽度, 且不额外撑高行 */
+/* Segmented buttons fill the remaining width of the condition row without making it taller */
 .find-row .find-seg {
     flex: 1 1 auto;
     margin-bottom: 0;
 }
 
-/* 结果导航栏 */
+/* Result navigation bar */
 .find-result-bar {
     display: flex;
     align-items: center;
@@ -873,14 +863,14 @@
     padding: 6px 8px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.02);
+    background: #222222;
 }
 .find-nav-btn {
     width: 26px;
     height: 26px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 5px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-secondary, #b8b8b8);
     font-size: 12px;
     cursor: pointer;
@@ -889,7 +879,7 @@
     justify-content: center;
 }
 .find-nav-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.12);
+    background: #383838;
     color: var(--text-primary);
 }
 .find-nav-btn:disabled {
@@ -904,14 +894,14 @@
     color: var(--text-secondary, #b8b8b8);
 }
 
-/* 替换区 */
+/* Replace area */
 .find-replace-area {
     margin-top: 8px;
     padding-top: 8px;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* 触控端: 悬浮窗与查找浮层控件的触控尺寸 */
+/* Touch devices: touch sizes for the floating popup and find overlay controls */
 @media (hover: none) and (pointer: coarse) {
     .assist-panel {
         width: min(300px, calc(100vw - 16px));
@@ -941,7 +931,7 @@
     }
 }
 
-/* 移动端竖屏: 悬浮窗/查找浮层占满可用宽度 */
+/* Mobile portrait: the floating popup / find overlay take the full available width */
 @media (max-width: 768px) {
     .find-panel {
         top: 8px;
@@ -954,7 +944,7 @@
 }
 
 /* ==================================================================
-   自定义音色管理 / 信息设置弹窗
+   Custom instrument management / info settings popup
    ================================================================== */
 .ci-topbar {
     display: flex;
@@ -963,7 +953,7 @@
     padding: 2px 0 10px;
     flex-wrap: wrap;
 }
-/* 屏幕阅读器/程序化文件输入 (不可见但可聚焦, 供自动化与可访问性) */
+/* Screen-reader / programmatic file input (invisible but focusable, for automation and accessibility) */
 .ci-sr-file {
     position: fixed;
     left: -9999px;
@@ -998,11 +988,11 @@
     padding: 6px 8px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.045);
+    background: #272727;
     transition: background 0.12s, border-color 0.12s;
 }
 .ci-item:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: #2f2f2f;
     border-color: rgba(255, 255, 255, 0.18);
 }
 .ci-item-color {
@@ -1047,19 +1037,19 @@
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     color: var(--text-secondary, #b8b8b8);
     font-size: 12px;
     cursor: pointer;
     transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .ci-mini-btn:hover {
-    background: rgba(255, 255, 255, 0.13);
+    background: #3a3a3a;
     color: #ffffff;
     border-color: rgba(255, 255, 255, 0.28);
 }
 .ci-mini-btn.danger:hover {
-    background: rgba(240,64,64, 0.25);
+    background: #522626;
     border-color: rgba(240,64,64, 0.5);
     color: #e6d573;
 }
@@ -1193,7 +1183,7 @@
     font-family: var(--font-family-mono, Consolas, monospace);
     font-size: 12px;
     color: var(--accent, #6fa9e6);
-    background: rgba(111,169,230, 0.12);
+    background: #272e35;
     padding: 2px 8px;
     border-radius: 4px;
 }
@@ -1203,7 +1193,7 @@
 }
 
 /* ==================================================================
-   音频修正窗口
+   Audio correction window
    ================================================================== */
 .ci-fix-source {
     font-size: 11px;
@@ -1241,14 +1231,14 @@
 .ci-fix-detect {
     font-size: 12px;
     color: var(--accent, #6fa9e6);
-    background: rgba(111,169,230, 0.12);
+    background: #272e35;
     border-radius: 6px;
     padding: 6px 8px;
     line-height: 1.5;
 }
 .ci-fix-detect.muted {
     color: var(--text-secondary, #b8b8b8);
-    background: rgba(255, 255, 255, 0.05);
+    background: #282828;
 }
 .ci-fix-slider-row {
     display: flex;
@@ -1323,7 +1313,7 @@
 }
 
 /* ==================================================================
-   欢迎引导界面 (启动时显示)
+   Welcome screen (shown at startup)
    ================================================================== */
 .welcome-overlay {
     position: fixed;
@@ -1334,7 +1324,7 @@
     justify-content: center;
     padding: 16px;
     padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
-    background: rgba(0, 0, 0, 0.55);
+    background: #0d0d0d;
     animation: fadeIn 0.18s ease;
 }
 .welcome-card {
@@ -1357,7 +1347,7 @@
     align-items: center;
     padding: 30px 22px 24px;
     text-align: center;
-    background: rgba(0, 0, 0, 0.18);
+    background: #181818;
     border-right: 1px solid rgba(255, 255, 255, 0.06);
     overflow-y: auto;
 }
@@ -1395,7 +1385,7 @@
 .welcome-link {
     margin-top: 6px;
     font-size: 12px;
-    /* 欢迎界面链接不跟随个性化预设/主题色 (固定品牌色) */
+    /* Welcome screen links do not follow personalization presets/theme colors (fixed brand colors) */
     color: #6fa9e6;
     text-decoration: none;
     word-break: break-all;
@@ -1418,7 +1408,7 @@
     margin: 0;
 }
 .welcome-social-row a {
-    /* 欢迎界面链接不跟随个性化预设/主题色 (固定品牌色) */
+    /* Welcome screen links do not follow personalization presets/theme colors (fixed brand colors) */
     color: #6fa9e6;
     text-decoration: none;
 }
@@ -1462,7 +1452,7 @@
     transition: background 0.12s, border-color 0.12s;
 }
 .welcome-action:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: #2d2d2d;
     text-decoration: none;
 }
 .welcome-action i {
@@ -1500,10 +1490,10 @@
 .welcome-action-primary {
     margin-top: 6px;
     border-color: rgba(111,169,230, 0.4);
-    background: rgba(111,169,230, 0.12);
+    background: #272e35;
 }
 .welcome-action-primary:hover {
-    background: rgba(111,169,230, 0.2);
+    background: #2d3945;
 }
 .welcome-action-primary i {
     color: var(--accent, #6fa9e6);
@@ -1543,7 +1533,7 @@
     cursor: pointer;
 }
 .welcome-recent-item:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: #2d2d2d;
     color: var(--text-primary, #e6e6e6);
 }
 .welcome-recent-name {
@@ -1573,7 +1563,7 @@
 }
 
 /* ==================================================================
-   本地缓存占用清理弹窗
+   Local cache cleanup popup
    ================================================================== */
 .storage-clean-desc {
     margin: 0 0 12px;
@@ -1622,7 +1612,7 @@
     margin: 2px 0 0;
     padding: 6px 9px;
     border-radius: 6px;
-    background: rgba(255,133,0, 0.12);
+    background: #38291a;
     color: var(--accent-orange, #ff8500);
     font-size: 11.5px;
     line-height: 1.6;
@@ -1635,7 +1625,7 @@
     color: var(--text-tertiary, #838383);
     text-align: right;
 }
-/* 设置窗口「清理本地缓存」: 只读占用行 + 按时间清理工程 */
+/* Settings window "Clean local cache": read-only usage rows + clean projects by age */
 .storage-clean-row-static {
     cursor: default;
 }
@@ -1691,13 +1681,13 @@
     font-size: 12px;
     color: var(--text-secondary, #b8b8b8);
 }
-/* --- 平板 / 中等宽度: 侧栏收窄 --- */
+/* --- Tablet / medium width: narrower sidebar --- */
 @media (max-width: 900px) {
     .welcome-card { max-width: 680px; }
     .welcome-side { width: 236px; padding: 26px 18px 20px; }
 }
 
-/* --- 手机竖屏 / 小屏: 单栏堆叠 --- */
+/* --- Phone portrait / small screens: single-column stack --- */
 @media (max-width: 768px) {
     .welcome-overlay {
         padding: 12px;
@@ -1740,7 +1730,7 @@
     .welcome-action { padding: 10px; }
 }
 
-/* --- 超窄屏: 进一步压缩 --- */
+/* --- Very narrow screens: compress further --- */
 @media (max-width: 420px) {
     .welcome-logo { width: 64px; height: 64px; }
     .welcome-title { font-size: 16px; }
@@ -1751,7 +1741,7 @@
     .welcome-resume-hint { display: none; }
 }
 
-/* --- 手机横屏: 恢复紧凑两栏, 利用横向空间 --- */
+/* --- Phone landscape: return to a compact two-column layout using the horizontal space --- */
 @media (max-width: 768px) and (orientation: landscape) {
     .welcome-card {
         flex-direction: row;
@@ -1775,7 +1765,7 @@
     .welcome-resume-hint { display: none; }
 }
 
-/* --- 大屏横屏矮窗口: 压缩侧栏留出纵向空间 --- */
+/* --- Large landscape screens with a short height: shrink the sidebar to free vertical space --- */
 @media (min-width: 769px) and (orientation: landscape) and (max-height: 560px) {
     .welcome-card { max-height: 96vh; }
     .welcome-side { padding: 16px; }
@@ -1785,7 +1775,7 @@
     .welcome-recent-list { max-height: 30vh; }
 }
 
-/* --- 触屏: 放大点击目标 --- */
+/* --- Touch: enlarge tap targets --- */
 @media (pointer: coarse) {
     .welcome-action { min-height: 44px; }
     .welcome-recent-item {
@@ -1796,12 +1786,12 @@
 }
 
 /* ==================================================================
-   模态弹窗: 固定内容区高度 + 分组标题 + 移动端紧凑布局
-   (追加在文件末尾, 以覆盖上方历史规则)
+   Modal popups: fixed content-area height + group headings + compact mobile layout
+   (appended at the end of the file to override the older rules above)
    ================================================================== */
 
-/* 带标签页 / 列表的功能弹窗: 内容区高度固定, 切换标签页不再抖动, 超出部分内部滚动
-   (仅作用于「设置」与「MIDI 导入」这两个含 TAB 的弹窗, 避免影响其他自适应弹窗) */
+/* Tabbed / list-based feature popups: fixed content-area height so switching tabs no longer jitters, with the overflow scrolling inside
+   (applies only to the two tabbed popups, "Settings" and "MIDI import", so other auto-sized popups are unaffected) */
 #settings-popup { --dialog-body-h: 440px; }
 #settings-popup .settings-body {
     flex: 0 1 var(--dialog-body-h);
@@ -1810,9 +1800,9 @@
     overflow-y: auto;
     overflow-x: hidden;
 }
-/* MIDI 导入弹窗的内容区改为「按内容自适应 + 视口上限」, 见文件末尾的紧凑布局段 */
+/* The MIDI import popup content area switches to "sized by content + capped by the viewport"; see the compact layout section at the end of the file */
 
-/* 设置项分组标题 */
+/* Settings group heading */
 .settings-group { display: flex; flex-direction: column; }
 .settings-group + .settings-group { margin-top: 4px; }
 .settings-group-title {
@@ -1824,19 +1814,19 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     margin-bottom: 4px;
 }
-/* 从属于上一个开关的子选项: 缩进 + 次要文字色; 总开关关闭时整体变暗 */
+/* Sub-options belonging to the switch above: indent + secondary text color; the whole group dims when the master switch is off */
 .settings-row.settings-sub-row { padding-left: 20px; }
 .settings-row.settings-sub-row .settings-label { color: var(--text-secondary); font-weight: 400; }
 .settings-row.settings-sub-row.is-disabled { opacity: 0.45; }
 
-/* 移动端: 收紧内边距与间距, 把纵向空间还给可操作项 */
+/* Mobile: tighten padding and gaps to give vertical space back to the actionable items */
 @media (max-width: 768px) {
     #settings-popup { --dialog-body-h: min(440px, calc(100svh - 176px)); }
     .settings-header { padding: 2px 8px; gap: 5px; }
     .settings-header h4 { font-size: 12.5px; line-height: 1.2; }
     .settings-header i { font-size: 11px; }
     .settings-close-btn { width: 18px; height: 18px; font-size: 11px; }
-    /* 触屏热区补偿: 视觉仍为 18px, 伪元素扩到 18+22=40px */
+    /* Touch hit-area compensation: still 18px visually, expanded to 18+22=40px with a pseudo-element */
     .popup-content .settings-close-btn::after { inset: -11px; }
     .settings-body { padding: 6px 8px; gap: 8px; }
     .settings-tabs { padding: 0 6px; }

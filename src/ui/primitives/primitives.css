@@ -1,9 +1,9 @@
 /**
  * Styles for the primitive controls, in one sheet.
  *
- * Every colour, radius, control height and depth value comes from `styles/theme.css`; the only raw
- * numbers here are optical geometry the tokens do not own (well height, track thickness, knob size,
- * the disclosure chevron).
+ * Every colour, radius, control height and gap is a token from `styles/theme.css`; the only raw
+ * numbers below are optical geometry the tokens do not own (well height, track thickness, knob
+ * size, the disclosure chevron).
  *
  * A control is flat: one pixel of outline, a four-pixel corner and no gradient, so a toolbar, a dock
  * and a dialog all read as one desktop tool and colour is left to mean selection and state.

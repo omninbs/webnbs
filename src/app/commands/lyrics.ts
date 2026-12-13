@@ -30,7 +30,7 @@ import { defineCommands } from './index';
 
 const TEXT_ACCEPT = '.txt,text/plain';
 const TEXT_MIME = 'text/plain';
-const NAME_SUFFIX = /\.(nbs|rsnbs|json|txt)$/i;
+const NAME_SUFFIX = /\.(nbs|wnbs|json|txt)$/i;
 
 /** The export name: the open song's stem with a lyric suffix, never a doubled extension. */
 function textFileName(): string {

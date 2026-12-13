@@ -27,13 +27,13 @@ import {
 } from './interaction-notes';
 import type { Roll, TrackInfo } from './roll';
 
-// ============ 常量 ============
-/** 音量旋钮的拖动灵敏度: 0.4%/px, 与片段模式侧栏一致. */
+// ============ Constants ============
+/** Volume-knob drag sensitivity: 0.4% per pixel. */
 export const VOLUME_PER_PX = 0.4;
-/** 指针锁定期间隐藏光标的 body class. */
+/** Body class that hides the cursor while the pointer is locked. */
 const KNOB_LOCK_CLASS = 'knob-pointer-locked';
 
-// ============ 形状 ============
+// ============ Shapes ============
 type VolumeKnobDrag = {
 	layer: number;
 	startY: number;
@@ -72,11 +72,11 @@ type LaneButtonLayout = {
 	nameEnd: number;
 };
 
-// ============ 按钮布局 ============
-/** 桌面端按钮布局: 从右到左 拖动柄/删除/全选/静音, 音量区紧贴静音左侧, 名称区吃掉剩余宽度. */
+// ============ Button layout ============
+/** Desktop button layout: drag grip / delete / select-all / mute from right to left, the volume area just left of mute, and the name area taking the remaining width. */
 export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout {
 	const pw = roll._currentPanelWidth;
-	// 触控端按钮放大到 >=16px, 手指才点得中 (桌面保持紧凑)
+	// Touch buttons grow to >=16px so a finger can hit them (desktop stays compact)
 	const btnSize = roll._isDesktop
 		? Math.min(14, cellH * 0.55)
 		: Math.max(16, Math.min(22, cellH * 0.66));
@@ -98,7 +98,7 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 		x -= btnW + btnGap;
 		const muteX = x - btnW;
 		const volEnd = muteX - 2;
-		// 名称区至少留 44px, 窄面板下也不让音量区把名称挤没
+		// Keep at least 44px for the name so a narrow panel never squeezes it out
 		const volStart = Math.max(8 + 44, volEnd - volAreaW);
 		return {
 			btnSize: btnH,
@@ -133,7 +133,7 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 	const nameStart = 6;
 	let crowded = nameEnd - nameStart < 30;
 	let selW = btnSize;
-	// 仍然拥挤时隐藏全选按钮, 保留更多与拖动手柄
+	// Still crowded: hide select-all and keep more and the drag grip
 	if (crowded) {
 		x = pw - 2;
 		x -= btnSize + gap;
@@ -165,7 +165,7 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 	};
 }
 
-/** 歌词/音频行的按钮布局: 只有删除 + 拖动柄, 尺寸与 NBS 行一致. */
+/** Lyric/audio row buttons: only delete + drag grip, sized like the NBS rows. */
 export function laneButtonLayout(roll: Roll, cellH: number): LaneButtonLayout {
 	const pw = roll._currentPanelWidth;
 	const btnH = roll._isDesktop ? Math.min(20, cellH * 0.7) : Math.min(14, cellH * 0.55);
@@ -189,7 +189,7 @@ export function laneButtonLayout(roll: Roll, cellH: number): LaneButtonLayout {
 	};
 }
 
-// ============ 命中 ============
+// ============ Hit testing ============
 /**
  * Which panel control is under the pointer, or null.
  *
@@ -197,7 +197,6 @@ export function laneButtonLayout(roll: Roll, cellH: number): LaneButtonLayout {
  * click in the empty space below the last track never lands on the last track's buttons.
  */
 export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelHit | null {
-	if (roll.segmentsEditMode) return null;
 	const cfg = roll._cfg;
 	const pw = roll._currentPanelWidth;
 	if (pw <= 0) return null;
@@ -234,7 +233,7 @@ export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelH
 	const audioRows = hitTestLaneRows(roll, x, y, 'audio');
 	if (audioRows !== undefined) return audioRows;
 
-	// 「添加」按钮 (由音轨栏绘制发布命中区; 未绘制时等于不存在)
+	// The "add" button (the track panel publishes its hit rect when it paints it; absent otherwise)
 	const rect = roll._addEntryBtnRect;
 	if (rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
 		return { layer: -3, type: 'addentry' };
@@ -242,7 +241,7 @@ export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelH
 	return null;
 }
 
-/** 歌词/音频行的命中; 返回 undefined 表示指针不在这一类的行上. */
+/** Hit on a lyric/audio row; undefined means the pointer is not on a row of this kind. */
 function hitTestLaneRows(
 	roll: Roll,
 	x: number,
@@ -276,8 +275,8 @@ function hitTestLaneRows(
 	return undefined;
 }
 
-// ============ 面板动作 ============
-/** 音轨信息栏上的点击落到具体按钮: 菜单、重命名、静音、全选、删除、添加轨道. */
+// ============ Panel actions ============
+/** A click on the track panel resolves to one control: menu, rename, mute, select-all, delete, add track. */
 export function handleTrackPanelHit(
 	roll: Roll,
 	hit: TrackPanelHit,
@@ -285,7 +284,7 @@ export function handleTrackPanelHit(
 ): void {
 	const intents = roll._intents;
 	if (hit.type === 'addentry') {
-		// 「添加」下拉: 菜单在按下瞬间打开, 菜单上的 mouseup 无法复位按下态, 这里主动清掉
+		// "Add" dropdown: the menu opens on press and its mouseup cannot reset the pressed state, so clear it here
 		roll._addEntryReleaseAt = performance.now();
 		intents?.onAddTrackMenu?.(e.clientX, e.clientY);
 		window.setTimeout(() => {
@@ -311,7 +310,7 @@ export function handleTrackPanelHit(
 	}
 	if (hit.type === 'drag' || hit.type === 'lyric-drag' || hit.type === 'audio-drag') return;
 	if (hit.type === 'selectall') {
-		// 全选按钮: 追加到当前选择, 而不是替换
+		// Select-all button: appends to the current selection instead of replacing it
 		selectNotesInLayer(roll, hit.layer, true);
 		intents?.onSelectAllInLayer?.(hit.layer);
 		return;
@@ -326,7 +325,7 @@ export function handleTrackPanelHit(
 		roll.render();
 		return;
 	}
-	// 静音开关 (左键静音, 右键独奏在 contextmenu 里)
+	// Mute switch (left button mutes; right button solos through contextmenu)
 	const info = roll.getTrackInfo(hit.layer);
 	const updated: TrackInfo = {
 		name: info.name,
@@ -340,32 +339,17 @@ export function handleTrackPanelHit(
 	roll.render();
 }
 
-/** 右键静音开关 = 独奏: 应用层有回调就交给它, 否则按独奏规则切换其他轨道. */
+/**
+ * Right-click on the mute switch = solo: the intent is the only door, because solo belongs to the app.
+ *
+ * The set is session state, so the surface asks for the toggle and repaints when the app pushes the
+ * resulting rows back through `setSoloedLayers`; nothing here keeps a solo of its own.
+ */
 export function toggleTrackSolo(roll: Roll, layer: number): void {
-	if (roll._intents?.onToggleSolo) {
-		roll._intents.onToggleSolo(layer);
-		return;
-	}
-	let targetOn = false;
-	let onCount = 0;
-	for (let n = 0; n < roll.trackCount; n++) {
-		const info = roll.getTrackInfo(n);
-		if (!info.muted) onCount++;
-		if (n === layer) targetOn = !info.muted;
-	}
-	// 目标轨道还在响 = 本次要隔离它; 否则恢复全部
-	const isolate = !targetOn || onCount >= 2;
-	for (let i = 0; i < roll.trackCount; i++) {
-		const info = roll.getTrackInfo(i);
-		const muted = isolate ? i !== layer : false;
-		roll.setTrackInfo(i, { name: info.name, muted: muted, solo: false, volume: info.volume });
-		roll._intents?.onTrackChanged?.(i, roll.getTrackInfo(i));
-	}
-	roll._fullRedrawNeeded = true;
-	roll.render();
+	roll._intents?.onToggleSolo?.(layer);
 }
 
-// ============ 面板菜单 ============
+// ============ Panel menus ============
 /**
  * The "more" menu (M / S / volume knob / delete) on a touch-width panel.
  *
@@ -393,7 +377,7 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 		menu.appendChild(item);
 	};
 
-	addItem(translate(info.muted ? '取消静音' : '静音') + ' (M)', () => {
+	addItem(translate(info.muted ? 'roll.unmute' : 'roll.mute') + ' (M)', () => {
 		const next = roll.getTrackInfo(layer);
 		const updated: TrackInfo = { name: next.name, muted: !next.muted, solo: next.solo, volume: next.volume };
 		roll.setTrackInfo(layer, updated);
@@ -401,16 +385,11 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 		roll._fullRedrawNeeded = true;
 		roll.render();
 	});
-	addItem(translate(info.solo ? '取消独奏' : '独奏') + ' (S)', () => {
-		const next = roll.getTrackInfo(layer);
-		const updated: TrackInfo = { name: next.name, muted: next.muted, solo: !next.solo, volume: next.volume };
-		roll.setTrackInfo(layer, updated);
-		roll._intents?.onTrackChanged?.(layer, updated);
-		roll._fullRedrawNeeded = true;
-		roll.render();
+	addItem(translate(info.solo ? 'roll.unsolo' : 'roll.solo') + ' (S)', () => {
+		toggleTrackSolo(roll, layer);
 	});
 	menu.appendChild(buildVolumeKnobRow(roll, layer));
-	addItem(translate('删除音轨'), () => {
+	addItem(translate('roll.deleteTrack'), () => {
 		roll._intents?.onDeleteTrack?.(layer);
 		roll._fullRedrawNeeded = true;
 		roll.render();
@@ -421,13 +400,13 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 	closeOverlayOnOutsidePress(menu);
 }
 
-/** 菜单里的音量旋钮行: 拖动只改本地显示, 松手提交; 双击复位 100%. */
+/** The volume-knob row inside a menu: dragging only changes the local display, release commits; double-click resets to 100%. */
 function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 	const info = roll.getTrackInfo(layer);
 	const initial = info.volume !== undefined ? info.volume : 100;
 	const row = document.createElement('div');
 	row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;';
-	row.innerHTML = '<span style="flex:1;">' + escapeHTML(translate('音量')) + '</span>'
+	row.innerHTML = '<span style="flex:1;">' + escapeHTML(translate('roll.volume')) + '</span>'
 		+ '<div class="seg-lane-knob" style="width:24px;height:24px;--seg-v:' + initial + ';">'
 		+ '<div class="seg-lane-knob-dial" style="transform:rotate(' + (initial * 2.7 - 135) + 'deg)"></div></div>'
 		+ '<span class="seg-lane-knob-val" style="min-width:26px;text-align:right;">' + initial + '</span>';
@@ -454,7 +433,7 @@ function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 		try {
 			knob.setPointerCapture(event.pointerId);
 		} catch {
-			// 不支持捕获时仍靠 pointermove 继续
+			// Without capture the drag still continues through pointermove
 		}
 	});
 	knob.addEventListener('pointermove', (event) => {
@@ -477,8 +456,8 @@ function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 	return row;
 }
 
-// ============ 音量 ============
-/** 音量旋钮拖动只更新本地显示 (每帧写回存储会重建轨道), 松手才提交. */
+// ============ Volume ============
+/** A knob drag only updates the local display (writing the store every frame rebuilds the tracks), release commits. */
 export function previewTrackVolume(roll: Roll, layer: number, value: number): number {
 	const clamped = Math.max(0, Math.min(100, Math.round(value)));
 	const info = roll.getTrackInfo(layer);
@@ -489,16 +468,15 @@ export function previewTrackVolume(roll: Roll, layer: number, value: number): nu
 	return clamped;
 }
 
-/** 提交最终音量 (持久化交给应用层). */
+/** Commits the final volume (persistence is the app's job). */
 export function commitTrackVolume(roll: Roll, layer: number, value: number): void {
 	const clamped = Math.max(0, Math.min(100, Math.round(value)));
 	previewTrackVolume(roll, layer, clamped);
 	roll._intents?.onSetTrackVolume?.(layer, clamped);
 }
 
-/** 双击音量旋钮复位 100%; 返回是否命中旋钮. */
+/** Double-click on the volume knob resets it to 100%; returns whether the knob was hit. */
 export function tryVolumeKnobDoubleClick(roll: Roll, e: MouseEvent): boolean {
-	if (roll.segmentsEditMode) return false;
 	const { x, y } = pointOf(roll, e);
 	if (x >= roll._currentPanelWidth || y < roll._cfg.timelineHeight) return false;
 	const hit = hitTestTrackPanel(roll, x, y);
@@ -508,7 +486,7 @@ export function tryVolumeKnobDoubleClick(roll: Roll, e: MouseEvent): boolean {
 	return true;
 }
 
-// ============ 名称编辑 ============
+// ============ Name editing ============
 /**
  * The inline name editor: an input positioned over the row it renames.
  *
@@ -547,7 +525,7 @@ export function openNameEditor(roll: Roll, hit: TrackPanelHit): void {
 	const input = document.createElement('input');
 	input.type = 'text';
 	input.value = label;
-	// 触屏 16px: 避免 iOS 聚焦输入框时自动放大页面
+	// 16px on touch: keeps iOS from zooming the page when the input takes focus
 	const fontSize = !roll._isDesktop || isTouchLike() ? 16 : 11;
 	input.style.cssText = 'position:fixed;z-index:10000;background:#303030;color:#cccccc;border:1px solid #6fa9e6;'
 		+ 'border-radius:3px;padding:2px 4px;font-family:inherit;box-sizing:border-box;outline:none;'
@@ -558,7 +536,7 @@ export function openNameEditor(roll: Roll, hit: TrackPanelHit): void {
 	input.style.width = outputWidth(roll, hit, cellH) + 'px';
 	document.body.appendChild(input);
 	roll._trackNameInput = input;
-	// 输入框内的按下不能冒泡回画布: 否则会再走一次面板命中并把刚聚焦的输入框 blur 掉
+	// A press inside the input must not bubble to the canvas, or the panel hit test runs again and blurs the just-focused input
 	const stop = (event: Event): void => { event.stopPropagation(); };
 	input.addEventListener('mousedown', stop);
 	input.addEventListener('touchstart', stop, { passive: true });
@@ -591,14 +569,14 @@ export function openNameEditor(roll: Roll, hit: TrackPanelHit): void {
 	});
 }
 
-/** 名称输入框宽度: 与面板里名称区同宽, 至少 60px. */
+/** Name input width: as wide as the panel's name area, at least 60px. */
 function outputWidth(roll: Roll, hit: TrackPanelHit, cellH: number): number {
 	const layout = hit.type === 'name' ? trackButtonLayout(roll, cellH) : laneButtonLayout(roll, cellH);
 	return Math.max(60, layout.nameEnd - layout.nameStart);
 }
 
-// ============ 轨道拖拽排序 ============
-/** 拖动手柄命中 → 行号 + 轨道类型 (NBS/歌词/音频共用同一状态机). */
+// ============ Track drag reordering ============
+/** Drag-grip hit → row index + track kind (NBS/lyric/audio share one state machine). */
 export function dragRowOfHit(roll: Roll, hit: TrackPanelHit): number {
 	let row = -1;
 	if (hit.type === 'lyric-drag' && hit.lane !== undefined) {
@@ -615,10 +593,11 @@ export function dragRowOfHit(roll: Roll, hit: TrackPanelHit): number {
 }
 
 /**
- * 拖动中: 更新落点行并让其余行让位.
+ * While dragging: update the drop row and make the other rows give way.
  *
- * 被拖轨道跟手不缓动, 其余行按"让出一个格位"的位移缓动; 歌词/音频是插入式移动, 经过的每一行
- * 都要让位, NBS 轨道只在轨道行之间排序.
+ * The dragged track follows the pointer without easing while the other rows ease by "one slot";
+ * lyric/audio rows move by insertion, so every row they pass must give way, while NBS tracks only
+ * sort among track rows.
  */
 export function updateTrackDrag(roll: Roll, screenY: number): void {
 	if (!roll._isDraggingTrack || roll._draggedTrackLayer < 0) return;
@@ -636,7 +615,7 @@ export function updateTrackDrag(roll: Roll, screenY: number): void {
 	let target = Math.floor((screenY - roll._cfg.timelineHeight + roll.scrollY) / cellH);
 	if (!Number.isFinite(target)) target = 0;
 	target = Math.max(0, Math.min(rangeTo, target));
-	// NBS 轨道排序时, 落在歌词/音频行的落点吸附到最近的轨道行
+	// When sorting NBS tracks, a drop on a lyric/audio row snaps to the nearest track row
 	if (!shiftAllTypes) {
 		let up = target;
 		let down = target;
@@ -679,7 +658,7 @@ export function updateTrackDrag(roll: Roll, screenY: number): void {
 	roll.requestRender();
 }
 
-/** 松手: 让位行停在原处, 只把被拖轨道吸附到落点, 动画收敛后再提交重排. */
+/** Release: the rows that gave way stay put, only the dragged track snaps to the drop row, and the reorder commits once the animation settles. */
 export function settleTrackDrag(roll: Roll): void {
 	const from = roll._draggedTrackLayer;
 	const to = roll._dragTargetLayer;
@@ -698,7 +677,7 @@ export function settleTrackDrag(roll: Roll): void {
 	startTrackAnim(roll);
 }
 
-/** 轨道排序动画: 位移向目标缓动, 收敛后 (非拖动中) 提交一次重排. */
+/** Track reorder animation: offsets ease toward their targets and one reorder commits on settling (when not dragging). */
 export function startTrackAnim(roll: Roll): void {
 	if (roll._trackAnim.raf) return;
 	const step = (): void => {
@@ -709,7 +688,7 @@ export function startTrackAnim(roll: Roll): void {
 		for (const key of Object.keys(target)) {
 			const row = Number(key);
 			if (off[row] === undefined) off[row] = 0;
-			// 被拖轨道由跟手逻辑直接控制, 不参与缓动
+			// The dragged track is driven by the pointer-follow logic and does not ease
 			if (dragging && row === roll._draggedTrackLayer) continue;
 			off[row] += (target[row] - off[row]) * 0.28;
 			if (Math.abs(target[row] - off[row]) < 0.5) off[row] = target[row];
@@ -721,14 +700,14 @@ export function startTrackAnim(roll: Roll): void {
 			return;
 		}
 		roll._trackAnim.raf = null;
-		// 拖动中收敛只说明让位到位, 松手后的收敛才提交
+		// Settling while dragging only means the rows gave way; only the settle after release commits
 		if (!dragging) commitTrackReorderIfPending(roll);
 	};
 	roll._trackAnim.active = true;
 	roll._trackAnim.raf = requestAnimationFrame(step);
 }
 
-/** 停止循环并清空位移 (取消拖拽时调用). */
+/** Stops the loop and clears the offsets (called when a drag is cancelled). */
 export function stopTrackAnim(roll: Roll): void {
 	if (roll._trackAnim.raf) {
 		cancelAnimationFrame(roll._trackAnim.raf);
@@ -740,7 +719,7 @@ export function stopTrackAnim(roll: Roll): void {
 	roll._trackAnimPendingReorder = null;
 }
 
-/** 动画收敛: 清空位移并按需提交一次重排. */
+/** Animation settled: clear the offsets and commit one reorder when pending. */
 export function commitTrackReorderIfPending(roll: Roll): void {
 	if (roll._trackAnim.raf) {
 		cancelAnimationFrame(roll._trackAnim.raf);
@@ -756,7 +735,7 @@ export function commitTrackReorderIfPending(roll: Roll): void {
 	roll.requestRender();
 }
 
-/** 行号落点 → 目标: NBS 轨道交 layer, 歌词/音频交插入位置 after. */
+/** Drop row → target: NBS tracks hand over a layer, lyric/audio hand over an insertion position (after). */
 function commitTrackReorder(roll: Roll, from: number, to: number, kind: string): void {
 	const layout = roll._rowLayout();
 	const fromRow = layout.rows[from];
@@ -775,7 +754,7 @@ function commitTrackReorder(roll: Roll, from: number, to: number, kind: string):
 		roll._intents.onReorderTrack(fromRow.layer, toRow.layer);
 		return;
 	}
-	// 没有拖拽排序回调时退化为逐格移动
+	// Without a reorder callback, fall back to moving one row at a time
 	const dir = toRow.layer > fromRow.layer ? 1 : -1;
 	const steps = Math.abs(toRow.layer - fromRow.layer);
 	for (let step = 0; step < steps; step++) {
@@ -783,7 +762,7 @@ function commitTrackReorder(roll: Roll, from: number, to: number, kind: string):
 	}
 }
 
-/** 目标行 (含) 之前有多少条 NBS 轨道 → 插入位置 after (-1 = 最上方). */
+/** How many NBS tracks sit at or before the target row → insertion position after (-1 = above everything). */
 function countTracksBefore(rows: ReadonlyArray<{ type: string }>, limit: number): number {
 	let count = -1;
 	for (let row = 0; row <= Math.min(limit, rows.length - 1); row++) {
@@ -792,8 +771,8 @@ function countTracksBefore(rows: ReadonlyArray<{ type: string }>, limit: number)
 	return count;
 }
 
-// ============ 悬浮提示 ============
-/** 音轨信息栏的悬浮提示 (canvas title). */
+// ============ Tooltips ============
+/** Track panel tooltips (the canvas title). */
 export function updateTrackPanelTooltip(roll: Roll, x: number, y: number): void {
 	let title = '';
 	if (x < roll._currentPanelWidth && y >= roll._cfg.timelineHeight) {
@@ -811,29 +790,29 @@ function trackPanelTooltipText(roll: Roll, hit: TrackPanelHit | null): string {
 	const info = hit.layer >= 0 ? roll.getTrackInfo(hit.layer) : null;
 	switch (hit.type) {
 		case 'name':
-			return translate('点击重命名音轨');
+			return translate('roll.trackRenameHint');
 		case 'selectall':
-			return translate('选择这一轨的全部音符');
+			return translate('roll.trackSelectAllHint');
 		case 'drag':
-			return translate('拖动调整音轨顺序');
+			return translate('roll.trackReorderHint');
 		case 'delete':
-			return translate('删除这一条音轨');
+			return translate('roll.trackDeleteHint');
 		case 'volume':
-			return translate('拖动调节音量，双击复位')
+			return translate('roll.trackVolumeHint')
 				+ ' (' + (info?.volume !== undefined ? info.volume : 100) + '%)';
 		case 'mute':
-			return translate('左键静音，右键独奏');
+			return translate('roll.trackMuteHint');
 		case 'addentry':
-			return translate('添加新音轨');
+			return translate('roll.addTrackHint');
 		case 'more':
-			return translate('更多音轨操作');
+			return translate('roll.trackMoreHint');
 		default:
 			return '';
 	}
 }
 
-// ============ 指针锁定 (音量旋钮) ============
-/** 锁定指针并隐藏光标: 旋钮拖动不再受光标位置限制, 与片段模式侧栏一致. */
+// ============ Pointer lock (volume knob) ============
+/** Locks the pointer and hides the cursor so a knob drag no longer depends on where the cursor is. */
 export function lockKnobPointer(roll: Roll): void {
 	if (typeof roll.canvas.requestPointerLock !== 'function') return;
 	roll._knobPointerLocked = true;
@@ -843,12 +822,12 @@ export function lockKnobPointer(roll: Roll): void {
 		const pending = roll.canvas.requestPointerLock() as unknown as Promise<void> | void;
 		if (pending && typeof pending.catch === 'function') pending.catch(() => undefined);
 	} catch {
-		// 权限/环境不支持: 退回普通拖动
+		// Unsupported permission or environment: fall back to a plain drag
 	}
 	if (roll._knobLockBindings) return;
 	roll._knobLockBindings = true;
 	const onChange = (): void => {
-		// Esc 或浏览器解除锁定时收口, 避免光标恢复后继续用旧基准拖动
+		// Finish when Esc or the browser releases the lock, so the cursor coming back never continues from a stale base
 		if (document.pointerLockElement !== roll.canvas && roll._volumeKnobDrag) finishKnobDrag(roll);
 		if (document.pointerLockElement !== roll.canvas) {
 			document.body.classList.remove(KNOB_LOCK_CLASS);
@@ -877,12 +856,12 @@ export function unlockKnobPointer(roll: Roll): void {
 		try {
 			document.exitPointerLock();
 		} catch {
-			// 已解除
+			// Already released
 		}
 	}
 }
 
-/** 结束旋钮拖动并提交最终音量 (松手与指针解锁共用). */
+/** Ends a knob drag and commits the final volume (shared by release and pointer unlock). */
 export function finishKnobDrag(roll: Roll): void {
 	const drag = knobDragOf(roll);
 	if (!drag) return;
@@ -895,7 +874,7 @@ export function finishKnobDrag(roll: Roll): void {
 	commitTrackVolume(roll, drag.layer, finalValue);
 }
 
-/** 音量旋钮拖动状态 (字段是 `Record<string, unknown>`, 这里给出形状). */
+/** Volume-knob drag state (the field is a `Record<string, unknown>`; this gives it a shape). */
 export function knobDragOf(roll: Roll): VolumeKnobDrag | null {
 	return roll._volumeKnobDrag as VolumeKnobDrag | null;
 }

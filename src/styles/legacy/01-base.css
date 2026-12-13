@@ -1,10 +1,10 @@
-/* 01-base.css — 基础变量、重置与全局主题 */
+/* 01-base.css — base variables, reset and global theme */
 /* ================================================================
-   MiauNoteBlock - WinUI 3 / Fluent Design 风格
-   Mica 半透明 · 圆角控件 · Segoe UI 排版 · 4px 网格
+   MiauNoteBlock - WinUI 3 / Fluent Design style
+   Mica translucency · rounded controls · Segoe UI typography · 4px grid
    ================================================================ */
 
-/* ----- 重置 & CSS 变量 ----- */
+/* ----- Reset & CSS variables ----- */
 *,
 *::before,
 *::after {
@@ -14,8 +14,8 @@
 }
 
 :root {
-    /* ===== WinUI 3 / Fluent Design 设计令牌 ===== */
-    /* 中性色阶 (Fluent NeutralBaseLayer) */
+    /* ===== WinUI 3 / Fluent Design tokens ===== */
+    /* Neutral scale (Fluent NeutralBaseLayer) */
     --neutral-1: #1d1d1d;
     --neutral-2: #2a2a2a;
     --neutral-3: #393939;
@@ -29,7 +29,7 @@
     --neutral-11: #f2f2f2;
     --neutral-12: #ffffff;
 
-    /* 强调色 (Fluent Accent) - 蓝紫色系, 类似 Windows 11 */
+    /* Accent colors (Fluent Accent) - blue/purple family, similar to Windows 11 */
     --accent: #6fa9e6;
     --accent-hover: #99c6ff;
     --accent-pressed: #6fa9e6;
@@ -37,7 +37,7 @@
     --accent-tertiary: #99c6ff;
     --accent-on-accent: #ffffff;
 
-    /* 语义色 */
+    /* Semantic colors */
     --accent-teal: #6fa9e6;
     --accent-blue: #6fa9e6;
     --accent-purple: #9c73e6;
@@ -46,17 +46,17 @@
     --accent-green: #4da84d;
     --accent-yellow: #ffbe33;
 
-    /* 文字色阶 */
+    /* Text scale */
     --text-primary: rgba(255, 255, 255, 0.96);
     --text-secondary: rgba(255, 255, 255, 0.72);
     --text-tertiary: rgba(255, 255, 255, 0.52);
     --text-disabled: rgba(255, 255, 255, 0.36);
     --text-on-accent: #ffffff;
 
-    /* Fluent 控件填充 */
-    --ctrl-fill-default: rgba(255, 255, 255, 0.05);
-    --ctrl-fill-secondary: rgba(255, 255, 255, 0.09);
-    --ctrl-fill-tertiary: rgba(255, 255, 255, 0.03);
+    /* Fluent control fills */
+    --ctrl-fill-default: #292929;
+    --ctrl-fill-secondary: #2e2e2e;
+    --ctrl-fill-tertiary: #272727;
     --ctrl-fill-hover: rgba(255, 255, 255, 0.08);
     --ctrl-fill-pressed: rgba(255, 255, 255, 0.12);
     --ctrl-fill-disabled: rgba(255, 255, 255, 0.03);
@@ -64,25 +64,25 @@
     --ctrl-accent-hover: var(--accent-hover);
     --ctrl-accent-pressed: var(--accent-pressed);
 
-    /* Fluent 描边 */
-    --ctrl-stroke-default: rgba(255, 255, 255, 0.07);
-    --ctrl-stroke-secondary: rgba(255, 255, 255, 0.10);
+    /* Fluent strokes */
+    --ctrl-stroke-default: #2d2d2d;
+    --ctrl-stroke-secondary: #303030;
     --ctrl-stroke-hover: rgba(255, 255, 255, 0.12);
     --ctrl-stroke-focus: var(--accent);
     --ctrl-stroke-disabled: rgba(255, 255, 255, 0.04);
 
-    /* Mica / Acrylic 表面 (WinUI 3 招牌效果) */
-    --mica-base: rgba(34,34,34, 0.85);
-    --mica-base-alt: rgba(29,29,29, 0.85);
-    --mica-acrylic: rgba(42,42,42, 0.78);
-    --mica-acrylic-light: rgba(255,255,255, 0.65);
-    --mica-overlay: rgba(0, 0, 0, 0.45);
+    /* Mica / Acrylic surfaces (WinUI 3 signature effect) */
+    --mica-base: #222222;
+    --mica-base-alt: #1d1d1d;
+    --mica-acrylic: #2a2a2a;
+    --mica-acrylic-light: #e6e6e6;
+    --mica-overlay: #000000;
 
-    /* 应用背景 (Mica 主色) */
+    /* App background (primary Mica color) */
     --app-bg: #222222;
     --app-bg-accent: #181818;
 
-    /* 圆角 (Fluent 标准) */
+    /* Corner radii (Fluent standard) */
     --radius-xs: 4px;
     --radius-sm: 4px;
     --radius-md: 8px;
@@ -90,19 +90,19 @@
     --radius-xl: 12px;
     --radius-pill: 999px;
 
-    /* 阴影 (WinUI 3 Elevation) */
+    /* Shadows (WinUI 3 elevation) */
     --shadow-flyout: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
     --shadow-dialog: 0 32px 64px rgba(0, 0, 0, 0.45), 0 0 1px rgba(0, 0, 0, 0.16);
     --shadow-tooltip: 0 4px 8px rgba(0, 0, 0, 0.18);
     --shadow-card-rest: 0 2px 4px rgba(0, 0, 0, 0.10), 0 0 1px rgba(0, 0, 0, 0.10);
     --shadow-card-hover: 0 4px 8px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
 
-    /* 字体 (Fluent 字体栈) */
+    /* Fonts (Fluent font stack) */
     --font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     --font-family-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
     --font-family-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 
-    /* 字号 (Fluent Type Ramp) */
+    /* Font sizes (Fluent type ramp) */
     --font-size-caption: 12px;
     --font-size-body: 14px;
     --font-size-body-strong: 14px;
@@ -111,7 +111,7 @@
     --font-size-title-large: 28px;
     --font-size-display: 42px;
 
-    /* 尺寸 */
+    /* Dimensions */
     --toolbar-height: 44px;
     --status-height: 32px;
     --track-panel-width: 200px;
@@ -120,7 +120,7 @@
     --piano-key-white-height: 100px;
     --piano-key-black-height: 60px;
 
-    /* 边距 (4px 网格) */
+    /* Spacing (4px grid) */
     --space-1: 4px;
     --space-2: 8px;
     --space-3: 12px;
@@ -130,16 +130,16 @@
     --space-8: 32px;
     --space-10: 40px;
 
-    /* 动画 (Fluent Standard) */
+    /* Animations (Fluent standard) */
     --anim-fast: 100ms cubic-bezier(0, 0, 0, 1);
     --anim-normal: 200ms cubic-bezier(0, 0, 0, 1);
     --anim-slow: 300ms cubic-bezier(0, 0, 0, 1);
     --anim-control: 167ms cubic-bezier(0.16, 1, 0.3, 1);
 
-    /* 兼容旧变量名 */
+    /* Legacy variable aliases */
     --glass-bg: var(--mica-acrylic);
     --glass-bg-lighter: var(--ctrl-fill-secondary);
-    --glass-blur: blur(40px) saturate(180%);
+    --glass-blur: none;
     --glass-border: var(--ctrl-stroke-default);
     --border: var(--ctrl-stroke-default);
     --border-light: var(--ctrl-stroke-secondary);
@@ -148,18 +148,18 @@
     --bg-tertiary: var(--neutral-3);
     --accent-hover: var(--accent-hover);
 
-    /* 工具栏专用 Mica 背景 */
-    --toolbar-glass-bg: rgba(34,34,34, 0.78);
+    /* Mica background dedicated to the toolbar */
+    --toolbar-glass-bg: #222222;
 
-    /* 表面材质 (个性化): 控制工具栏/状态栏/面板的毛玻璃效果 */
-    --surface-blur: blur(24px) saturate(160%);
-    --surface-bg-alpha: 0.72;
+    /* Surface material: every panel is opaque; nothing shows through the chrome. */
+    --surface-blur: none;
+    --surface-bg-alpha: 1;
 
-    /* 网格区域材质 (个性化): 独立于工具栏材质, 控制画布容器透出背景 */
+    /* Grid-area material: the canvas container is opaque, so the page never shows through it. */
     --grid-blur: none;
-    --grid-bg-alpha: 0.5;
+    --grid-bg-alpha: 1;
 
-    /* 音色块颜色 (Minecraft Note Block Studio) */
+    /* Instrument block colors (Minecraft Note Block Studio) */
     --inst-0: #e0e0e0;
     --inst-1: #995413;
     --inst-2: #7f7f7f;
@@ -183,8 +183,8 @@
 }
 
 /* ==================================================================
-   0-1. UI 配色主题 (个性化设置): 覆盖强调色系变量, 其余令牌保持中性
-   通过 <html data-ui-theme="..."> 切换; JS 在启动与设置中调用 applyUiTheme
+   0-1. UI color theme (personalization settings): overrides the accent variables, every other token stays neutral
+   Switched via <html data-ui-theme="...">; JS calls applyUiTheme at startup and from the settings
    ================================================================== */
 :root[data-ui-theme="teal"] {
     --accent: #6fa9e6;
@@ -229,7 +229,7 @@
     --accent-tertiary: #d9d9d9;
 }
 
-/* 设置界面 - UI 配色选择网格 (预设色卡, 单行横向滚动) */
+/* Settings screen - UI color picker grid (preset swatches, single horizontally scrolling row) */
 .settings-theme-grid {
     display: grid;
     grid-auto-flow: column;
@@ -244,23 +244,23 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.26) rgba(255, 255, 255, 0.06);
     -webkit-overflow-scrolling: touch;
-    /* 横向滚动色卡, 同时允许纵向滚动设置内容 */
+    /* Horizontally scrolling swatches, while still allowing vertical scrolling of the settings content */
     touch-action: pan-x pan-y;
 }
-/* 横向滚动条: 显式补全轨道/滑块/圆角样式, 不依赖主题变量 (避免变量缺失时不可见) */
+/* Horizontal scrollbar: explicitly styles track/thumb/corners instead of relying on theme variables (so it stays visible when a variable is missing) */
 .settings-theme-grid::-webkit-scrollbar {
     height: 6px;
 }
 .settings-theme-grid::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.06);
+    background: #2b2b2b;
     border-radius: 3px;
 }
 .settings-theme-grid::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.26);
+    background: #585858;
     border-radius: 3px;
 }
 .settings-theme-grid::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.40);
+    background: #777777;
 }
 .settings-theme-grid::-webkit-scrollbar-corner {
     background: transparent;
@@ -295,7 +295,7 @@
     background: var(--theme-color, var(--accent));
     box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.22);
 }
-/* 自定义主题色卡片: 色块外圈加虚线环, 与预设区分 */
+/* Custom theme color card: dashed ring around the swatch to distinguish it from the presets */
 .settings-theme-card.settings-theme-custom .theme-swatch {
     box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.22), 0 0 0 2px var(--ctrl-stroke-hover);
 }
@@ -325,7 +325,7 @@
     }
 }
 
-/* 设置弹窗内滑块: 去掉外层容器的底色 / 描边 / 内阴影, 只保留滑块本身 */
+/* Slider inside the settings popup: drop the wrapper's background / border / inner shadow, keep only the slider itself */
 .popup-content .settings-range-wrap {
     padding: 0;
     background: transparent;
@@ -335,20 +335,20 @@
 }
 
 /* ==================================================================
-   统一取色器浮层 (iro.js) — 片段轨道颜色 / 主题自定义色
-   层级高于设置弹窗与片段右键菜单, 低于系统级 tooltip
+   Shared color picker overlay (iro.js) — clip track colors / custom theme colors
+   Stacked above the settings popup and the clip context menu, below system-level tooltips
    ================================================================== */
 .wn-cp-overlay {
     position: fixed;
     inset: 0;
     z-index: 100480;
-    background: rgba(0, 0, 0, 0.18);
+    background: #181818;
 }
 .wn-cp-overlay.is-mobile {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.45);
+    background: #101010;
 }
 .wn-cp-panel {
     position: absolute;
@@ -363,7 +363,7 @@
     flex-direction: column;
     gap: 6px;
 }
-/* 横向主体: 左列色轮, 右列数值与预设色; 操作按钮固定在面板底部 */
+/* Horizontal body: color wheel on the left, values and preset swatches on the right; action buttons pinned to the bottom of the panel */
 .wn-cp-body {
     display: flex;
     align-items: flex-start;
@@ -404,7 +404,7 @@
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
     align-items: stretch;
 }
-/* 手机端恢复竖向排列, 避免横向挤压 */
+/* Back to a vertical layout on mobile so the columns are not squeezed horizontally */
 .wn-cp-panel.is-mobile .wn-cp-body {
     flex-direction: column;
     align-items: stretch;
@@ -452,7 +452,7 @@
 .wn-cp-wheel * {
     touch-action: none;
 }
-/* 预设色板 (如片段轨道原始配色) */
+/* Preset swatches (e.g. the clip track's original colors) */
 .wn-cp-swatches {
     display: flex;
     flex-wrap: wrap;
@@ -471,7 +471,7 @@
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent);
 }
-/* 控件层禁止长按选中 / 系统菜单; 输入框保持可选可编辑 */
+/* Control layers block long-press selection / system menus; inputs stay selectable and editable */
 .wn-cp-head,
 .wn-cp-actions,
 .wn-cp-wheel {
@@ -492,8 +492,8 @@
 .wn-cp-hex-row > span {
     flex: 0 0 auto;
 }
-/* 输入框需加 .wn-cp-panel 前缀: 否则与文件后部的全局 input[type=text/number] 规则
-   特异性相同, 会被其 padding/min-height 覆盖 (导致数值被挤压截断) */
+/* Inputs need the .wn-cp-panel prefix: the global input[type=text/number] rules later
+   in this file would otherwise override their padding/min-height (squeezing and clipping the values) */
 .wn-cp-panel .wn-cp-hex {
     flex: 1 1 auto;
     min-width: 0;
@@ -544,7 +544,7 @@
     -moz-appearance: textfield;
     appearance: textfield;
 }
-/* 去掉数字微调箭头, 避免挤压数值显示 (提高特异性以覆盖全局 inner-spin-button 规则) */
+/* Hide the number spinners so they do not squeeze the value display (higher specificity to override the global inner-spin-button rules) */
 .wn-cp-panel .wn-cp-rgb input::-webkit-outer-spin-button,
 .wn-cp-panel .wn-cp-rgb input::-webkit-inner-spin-button {
     -webkit-appearance: none;
@@ -554,7 +554,7 @@
     outline: none;
     border-color: var(--accent);
 }
-/* 触屏: 文本/数值输入框抬高到 36px, 便于点按 (需放在基础高度规则之后) */
+/* Touch screens: raise text/number inputs to 36px for easier tapping (must come after the base height rules) */
 @media (pointer: coarse) {
     .wn-cp-panel .wn-cp-hex,
     .wn-cp-panel .wn-cp-rgb input {
@@ -612,7 +612,7 @@ html, body {
     font-family: var(--font-family);
     font-size: var(--font-size-body);
     line-height: 1.428;
-    /* WinUI 3 Mica 主背景: 极深的深灰 + 微弱渐变 (个性化底色可覆盖) */
+    /* WinUI 3 Mica base background: very dark gray + subtle gradient (overridable by the custom base color) */
     background: var(--page-bg-color, var(--app-bg));
     color: var(--text-primary);
     -webkit-tap-highlight-color: transparent;
@@ -625,140 +625,7 @@ html, body {
     text-rendering: optimizeLegibility;
 }
 
-/* ==================================================================
-   0a. 全网页背景层 (个性化设置, 位于最底层): 静态图片 + 动态视频
-   ================================================================== */
-#page-bg {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background-repeat: no-repeat;
-    background-position: center center;
-    background-color: transparent;
-    background-size: cover;
-    opacity: 0;
-    transition: opacity 0.25s ease;
-    will-change: opacity;
-}
-/* 背景视频层: 与图片层同级, 视频存在时优先显示 */
-#page-bg-video {
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center center;
-    pointer-events: none;
-    opacity: 0;
-    display: none;
-    transition: opacity 0.25s ease;
-    will-change: opacity;
-    background: transparent;
-}
-/* 背景不透明度由 --bg-image-opacity 变量控制 (JS 设置), 缺省为完全可见 */
-body.bg-active #page-bg {
-    opacity: var(--bg-image-opacity, 1);
-}
-body.bg-video-active #page-bg-video {
-    display: block;
-    opacity: var(--bg-image-opacity, 1);
-}
-/* 视频优先: 设置了视频时隐藏图片层, 避免两层叠加 */
-body.bg-video-active #page-bg {
-    opacity: 0 !important;
-}
-/* 填充方式 (图片): 由 body class 控制, 避免内联样式互相覆盖 */
-body.bg-mode-cover #page-bg {
-    background-size: cover;
-    background-repeat: no-repeat;
-}
-body.bg-mode-contain #page-bg,
-body.bg-mode-fit #page-bg {
-    background-size: contain;
-    background-repeat: no-repeat;
-}
-body.bg-mode-stretch #page-bg {
-    background-size: 100% 100%;
-    background-repeat: no-repeat;
-}
-body.bg-mode-tile #page-bg {
-    background-size: auto;
-    background-repeat: repeat;
-}
-body.bg-mode-center #page-bg {
-    background-size: auto;
-    background-repeat: no-repeat;
-    background-position: center center;
-}
-/* 填充方式 (视频): 平铺对视频无意义, 回退为铺满 */
-body.bg-mode-cover #page-bg-video,
-body.bg-mode-tile #page-bg-video {
-    object-fit: cover;
-}
-body.bg-mode-contain #page-bg-video,
-body.bg-mode-fit #page-bg-video {
-    object-fit: contain;
-}
-body.bg-mode-stretch #page-bg-video {
-    object-fit: fill;
-}
-body.bg-mode-center #page-bg-video {
-    object-fit: none;
-    object-position: center center;
-}
-/* 表面材质: 毛玻璃 / 亚克力 (应用于工具栏等表面, 仅控制模糊, 透明度由面板滑块控制) */
-body.material-plain {
-    --surface-blur: none;
-}
-body.material-frosted {
-    --surface-blur: blur(18px) saturate(150%);
-}
-body.material-acrylic {
-    --surface-blur: blur(40px) saturate(200%);
-}
-body.bg-active .toolbar,
-body.bg-active .status-bar,
-body.bg-active .tool-bar {
-    background-color: rgba(24,24,24, var(--surface-bg-alpha)) !important;
-    backdrop-filter: var(--surface-blur);
-    -webkit-backdrop-filter: var(--surface-blur);
-}
-/* 网格区域材质: 独立设置 (普通半透明/毛玻璃/亚克力), 控制画布容器透出背景图片 */
-body.grid-material-plain {
-    --grid-blur: none;
-    --grid-bg-alpha: 0.5;
-}
-body.grid-material-frosted {
-    --grid-blur: blur(18px) saturate(150%);
-    --grid-bg-alpha: 0.42;
-}
-body.grid-material-acrylic {
-    --grid-blur: blur(40px) saturate(200%);
-    --grid-bg-alpha: 0.35;
-}
-/* 背景激活时: 钢琴卷帘容器半透明 (透出网页背景图片), 画布本身保持透明 */
-body.bg-active #piano-roll-container {
-    background: rgba(24,24,24, var(--grid-bg-alpha));
-    backdrop-filter: var(--grid-blur);
-    -webkit-backdrop-filter: var(--grid-blur);
-}
-/* 不支持 backdrop-filter 的浏览器: 关闭模糊, 提高底色不透明度保证可读性 */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    body.bg-active .toolbar,
-    body.bg-active .status-bar,
-    body.bg-active .tool-bar,
-    body.bg-active #piano-roll-container {
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-    body.bg-active #piano-roll-container {
-        background: rgba(24,24,24, 0.72) !important;
-    }
-}
-
-/* ----- 应用容器 ----- */
+/* ----- App container ----- */
 #app {
     display: flex;
     flex-direction: column;
@@ -766,12 +633,12 @@ body.bg-active #piano-roll-container {
     height: 100dvh;
     position: relative;
     overflow: hidden;
-    /* 确保内容绘制在 #page-bg 之上 */
+    /* Ensure content paints above #page-bg */
     z-index: 1;
 }
 
 /* ==================================================================
-   0b. 自定义下拉框 (CustomDropdown) — 替代原生 select
+   0b. Custom dropdown (CustomDropdown) — replaces the native select
    ================================================================== */
 .cdd-wrap {
     position: relative;
@@ -855,14 +722,14 @@ body.bg-active #piano-roll-container {
 }
 
 /* ==================================================================
-   0c. 自定义 Tooltip — 替代原生 title 属性
+   0c. Custom tooltip — replaces the native title attribute
    ================================================================== */
 .cdd-tip {
     position: fixed;
-    /* 自定义 tooltip: 需始终位于弹窗(100200)与自定义弹窗(100400)之上 */
+    /* Custom tooltip: must always sit above popups (100200) and custom dialogs (100400) */
     z-index: 100500;
-    /* 固定暗色配色: 不随 UI 主题变化, 保证在浅色/彩色主题上依然清晰 */
-    background: rgba(22,22,22, 0.97);
+    /* Fixed dark palette: does not follow the UI theme, so it stays legible on light/colorful themes */
+    background: #161616;
     color: #f2f2f2;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 4px;
@@ -871,7 +738,7 @@ body.bg-active #piano-roll-container {
     line-height: 1.4;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     pointer-events: none;
-    /* 长提示自动换行并保留 \n 分行; 短提示仍为单行 */
+    /* Long hints wrap and keep \n line breaks; short hints stay on a single line */
     white-space: pre-line;
     word-break: break-word;
     max-width: min(280px, calc(100vw - 16px));
@@ -886,19 +753,19 @@ body.bg-active #piano-roll-container {
 }
 
 /* ==================================================================
-   0d. 数字输入框 — 统一样式 (暗色主题下的原生微调箭头)
+   0d. Number inputs — unified styling (native spinners on a dark theme)
    ================================================================== */
 input[type="number"] {
     -moz-appearance: textfield;
-    /* 声明暗色配色方案: 让原生上下微调箭头按暗色渲染,
-       避免浅色主题的亮白按钮块在深色面板上过于突兀 */
+    /* Declare a dark color scheme so the native up/down spinners render dark,
+       avoiding the bright white button blocks a light scheme puts on dark panels */
     color-scheme: dark;
 }
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: inner-spin-button;
     margin: 0;
-    /* 默认压低亮度, 仅在悬停/聚焦时轻微提亮 */
+    /* Dimmed by default, brightened slightly on hover/focus */
     opacity: 0.42;
     cursor: pointer;
 }

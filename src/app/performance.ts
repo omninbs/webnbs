@@ -13,7 +13,7 @@
 import { computed, signal } from '@preact/signals';
 import type { EditOp } from '@/core/edit/ops';
 import { createNote, noteAt, slotKey } from '@/core/song/song';
-import { TICKS_PER_BEAT } from '@/core/song/time';
+import { TICKS_PER_BEAT, beatsPerBar } from '@/core/music';
 import {
 	DEFAULT_TEMPO,
 	KEY_CENTER,
@@ -149,7 +149,7 @@ export function startPerformance(next: Partial<PerformanceSettings> = {}): void 
 	recordedNotes.value = [];
 	heldNotes.clear();
 	if (settings.layers.length === 0) {
-		toast(t('没有可用的音轨'), 'error');
+		toast(t('toast.noTracks'), 'error');
 		return;
 	}
 	pausePlayback();
@@ -179,14 +179,15 @@ export function stopPerformance(): void {
  * Captures one pressed key at the playhead, on the first armed layer whose slot is free.
  *
  * The caller has already auditioned the note; this path only book-keeps the pass, so a key held
- * down is one note and a second press on the same key does not stack copies.
+ * down is one note and a second press on the same key does not stack copies. A pass started at a
+ * negative position records there, so the capture keeps the tick the playhead reports.
  */
 export function capturePress(key: number, velocity = 100): void {
 	if (performancePhase.value !== 'recording') return;
 	const pianoKey = clampKey(key);
 	if (heldNotes.has(pianoKey)) return;
 	const settings = performanceSettings.value;
-	const rawTick = Math.max(0, Math.round(position.value));
+	const rawTick = Math.round(position.value);
 	const gridStep = settings.snapEnabled ? snapStep(settings.snapDivision) : 1;
 	const tick = settings.snapEnabled ? snapTick(rawTick, gridStep) : rawTick;
 	const note = createNote({
@@ -211,7 +212,7 @@ export function captureRelease(key: number): void {
 	heldNotes.delete(pianoKey);
 	if (!held || performancePhase.value !== 'recording') return;
 	if (!performanceSettings.value.sustainRecord) return;
-	const end = snapTick(Math.max(0, Math.round(position.value)), held.gridStep);
+	const end = snapTick(Math.round(position.value), held.gridStep);
 	const filled: Note[] = [];
 	for (let tick = held.startTick + held.gridStep; tick <= end; tick += held.gridStep) {
 		filled.push(
@@ -240,7 +241,7 @@ function tickCountdown(): void {
 		beginRecording();
 		return;
 	}
-	const downbeat = countdownIndex % beatsPerBar() === 0;
+	const downbeat = countdownIndex % countInBeats() === 0;
 	countdown.value = settings.countdownBeats - countdownIndex;
 	countdownDownbeat.value = downbeat;
 	if (settings.metronome) playClick(downbeat);
@@ -266,7 +267,7 @@ function stepRecording(): void {
 	if (performancePhase.value !== 'recording') return;
 	seekTo(position.value + 1);
 	recordTicks++;
-	const beat = beatsPerBar();
+	const beat = countInBeats();
 	if (performanceSettings.value.metronome && recordTicks % TICKS_PER_BEAT === 0) {
 		playClick((recordTicks / TICKS_PER_BEAT) % beat === 0);
 	}
@@ -290,7 +291,7 @@ function commitRecorded(): void {
 	ops.push({ kind: 'add-notes', notes: captured });
 	commit(ops);
 	recordedNotes.value = captured;
-	toast(t('已录制 {count} 个音符', { count: captured.length }), 'success');
+	toast(t('toast.performanceRecorded', { count: captured.length }), 'success');
 }
 
 /** First armed layer with no captured note on this tick, so a chord spreads across layers. */
@@ -303,10 +304,10 @@ function freeLayer(tick: number): number {
 	return free ?? layers[0] ?? Math.min(activeLayer.value, Math.max(0, song.value.layers.length - 1));
 }
 
-/** Beats in a bar: the setup's choice, or the song's own time signature when unset. */
-function beatsPerBar(): number {
+/** Beats the count-in accents: the setup's choice, or the song's own time signature when unset. */
+function countInBeats(): number {
 	const chosen = performanceSettings.value.timeSignature;
-	return chosen >= 2 ? chosen : Math.max(1, song.value.timeSignature);
+	return beatsPerBar(chosen >= 2 ? chosen : song.value.timeSignature);
 }
 
 /** Grid step in ticks for a snap division of a whole note, matching the legacy computation. */

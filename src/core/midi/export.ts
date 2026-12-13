@@ -107,7 +107,8 @@ function writeNotes(track: TrackWriter, notes: readonly Note[], channel: number)
 	for (const note of notes) {
 		const key = clamp(note.key + MIDI_KEY_OFFSET, 0, MIDI_KEY_MAX);
 		const velocity = Math.max(1, scale(note.velocity, VELOCITY_MAX, MIDI_VALUE_MAX));
-		const tick = Math.max(0, Math.round(note.tick)) * TICKS_PER_SONG_TICK;
+		const tick = Math.round(note.tick) * TICKS_PER_SONG_TICK;
+		if (tick < 0) continue;
 		events.push({ tick, rank: 1, bytes: channelEvent(0x90 | channel, key, velocity) });
 		events.push({ tick: tick + NOTE_GATE_TICKS, rank: 0, bytes: channelEvent(0x80 | channel, key, 0) });
 	}

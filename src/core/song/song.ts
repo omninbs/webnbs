@@ -69,6 +69,19 @@ export function contentLength(song: Song): number {
 }
 
 /**
+ * The first tick the document occupies: zero, or the earliest negative tick a note or a loop uses.
+ *
+ * Time runs both ways, so the extent of a song is this floor and `contentLength` above it; a surface
+ * frames the two together instead of assuming that tick 0 is the left edge of everything.
+ */
+export function contentStart(song: Song): number {
+	let start = 0;
+	for (const note of song.notes) start = Math.min(start, note.tick);
+	if (song.loop.enabled) start = Math.min(start, Math.floor(song.loop.start) || 0);
+	return start;
+}
+
+/**
  * The tick window playback repeats, or `null` when the document does not loop.
  *
  * NBS stores where a loop starts and how many times it may repeat; the window itself always runs from
@@ -78,7 +91,7 @@ export function contentLength(song: Song): number {
 export function loopWindow(song: Song): { from: number; to: number } | null {
 	if (!song.loop.enabled) return null;
 	const to = contentLength(song);
-	const from = Math.min(Math.max(0, Math.floor(song.loop.start) || 0), Math.max(0, to - 1));
+	const from = Math.min(Math.floor(song.loop.start) || 0, Math.max(0, to - 1));
 	return { from, to };
 }
 

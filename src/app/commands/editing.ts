@@ -11,7 +11,7 @@
 
 import type { EditOp } from '@/core/edit/ops';
 import type { Note, Song } from '@/core/song/types';
-import { TICKS_PER_BEAT } from '@/core/song/time';
+import { TICKS_PER_BEAT } from '@/core/music';
 import { copySelection, cutSelection, hasClipboard, pasteSelection } from '../editing/clipboard';
 import { survivingIds } from '../editing/selection';
 import { dropDuplicates, nudge, quantise, scaleVelocity, transpose } from '../editing/transform';

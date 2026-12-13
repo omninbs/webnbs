@@ -80,11 +80,6 @@ export function setNoteBlockNames(on: boolean): void {
 	writeFlag('noteblock.show_note_block', on);
 }
 
-export function setGridOpacity(value: number): void {
-	gridOpacity.value = Math.min(0.95, Math.max(0, value));
-	writeNumber('grid_opacity', gridOpacity.value);
-}
-
 export function setFlatNotation(on: boolean): void {
 	flatNotation.value = on;
 	writeFlag('noteblock.use_flat_notation', on);
@@ -131,14 +126,6 @@ function readNumber(key: string, fallback: number): number {
 		return Number.isFinite(parsed) ? parsed : fallback;
 	} catch {
 		return fallback;
-	}
-}
-
-function writeNumber(key: string, value: number): void {
-	try {
-		localStorage.setItem(key, String(value));
-	} catch {
-		// Same trade: the setting may not persist, the session keeps working.
 	}
 }
 

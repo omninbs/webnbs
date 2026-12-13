@@ -38,11 +38,12 @@ export function addNoteAt(tick: number, key = KEY_CENTER): void {
 }
 
 /**
- * Shifts notes by a tick and key delta, clamped to the grid, and sounds the first one moved.
+ * Shifts notes by a tick and key delta, clamped to the key range, and sounds the first one moved.
  *
- * A note already standing on a destination slot is replaced, and two moved notes clamped onto one
- * slot keep the first in document order there and drop the later one, because one slot holds one
- * note; both are one undo step with the move itself.
+ * Ticks are free to cross the origin: the delta lands where it lands, left of zero included. A note
+ * already standing on a destination slot is replaced, and two moved notes landing on one slot keep
+ * the first in document order there and drop the later one, because one slot holds one note; both
+ * are one undo step with the move itself.
  */
 export function moveNotes(ids: readonly number[], deltaTick: number, deltaKey: number): void {
 	if (deltaTick === 0 && deltaKey === 0) return;
@@ -54,7 +55,7 @@ export function moveNotes(ids: readonly number[], deltaTick: number, deltaKey: n
 		if (!targets.has(note.id)) continue;
 		const target = {
 			...note,
-			tick: Math.max(0, note.tick + deltaTick),
+			tick: note.tick + deltaTick,
 			key: Math.min(KEY_MAX, Math.max(KEY_MIN, note.key + deltaKey)),
 		};
 		const slot = slotKey(target.tick, target.layer);
@@ -79,7 +80,8 @@ export function moveNotes(ids: readonly number[], deltaTick: number, deltaKey: n
  *
  * A row shift rewrites the layer of every moved note, which no single patch can describe, so the
  * moved copies and the notes they displace are committed together; a note that lands on an occupied
- * slot replaces the one standing there.
+ * slot replaces the one standing there. The tick shifts both ways and the layer stays inside the
+ * document.
  */
 export function moveNotesInGrid(ids: readonly number[], deltaTick: number, deltaRow: number): void {
 	if (ids.length === 0 || (deltaTick === 0 && deltaRow === 0)) return;
@@ -93,7 +95,7 @@ export function moveNotesInGrid(ids: readonly number[], deltaTick: number, delta
 		if (!targets.has(note.id)) continue;
 		const target = {
 			...note,
-			tick: Math.max(0, note.tick + deltaTick),
+			tick: note.tick + deltaTick,
 			layer: Math.min(rowCount - 1, Math.max(0, note.layer + deltaRow)),
 		};
 		const slot = slotKey(target.tick, target.layer);

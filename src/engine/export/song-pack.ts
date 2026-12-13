@@ -2,14 +2,14 @@
  * The song pack: one archive holding a `.nbs`, the group data beside it and the samples it needs.
  *
  * A pack is what a song becomes when it has to arrive complete on someone else's machine. The `.nbs`
- * alone cannot carry a lyric track, the segment windows, an audio lane or a custom sample, so they
- * travel as members of one archive and `metadata.json` names each of them, with the SHA-256 of the
- * song so an import can tell a damaged pack from an intact one. The reference build reads and writes
- * exactly this layout, so a pack this build writes opens there.
+ * alone cannot carry a lyric track, an audio lane or a custom sample, so they travel as members of
+ * one archive and `metadata.json` names each of them, with the SHA-256 of the song so an import can
+ * tell a damaged pack from an intact one. The reference build reads and writes exactly this layout,
+ * so a pack this build writes opens there.
  *
  * The caller supplies the parts it holds and this module decides only how they are named and
  * described: a custom sample becomes `<name>.wav` beside a slot in the manifest, an audio lane's
- * buffer becomes `audio/<id>.wav` described by `audio.json`, and lyrics and segments are written by
+ * buffer becomes `audio/<id>.wav` described by `audio.json`, and lyrics are written by
  * `core/project/json-io`. Nothing here decides which of them a project has.
  *
  * The bytes are a complete zip; naming the download and writing the file stays with the app.
@@ -24,7 +24,6 @@ import {
 	type AudioJson,
 	type AudioLaneJson,
 	type LyricsJson,
-	type SegmentsJson,
 } from '@/core/project/json-io';
 import type { Song } from '@/core/song/types';
 
@@ -80,8 +79,6 @@ export interface SongPackOptions {
 	instruments?: readonly SongPackInstrument[];
 	/** Lyrics as `core/project/json-io` writes them; omitted when the project has none. */
 	lyrics?: LyricsJson | null;
-	/** Segment windows as `core/project/json-io` writes them; omitted when the song is one piece. */
-	segments?: SegmentsJson | null;
 	/** Audio lanes to carry; omitted when the project has no audio. */
 	audio?: SongPackAudio | null;
 	/** Container suffix: `.mnb` for a project, `.zip` for a plain pack. Defaults to `.mnb`. */
@@ -103,7 +100,6 @@ export interface SongPackMetadata {
 	instruments: SongPackInstrumentMeta[];
 	nbsHash?: string;
 	lyrics?: string;
-	segments?: string;
 	audio?: string;
 }
 
@@ -114,7 +110,7 @@ export interface SongPack {
 	metadata: SongPackMetadata;
 }
 
-/** Writes the pack: song, lyrics, segments, audio, samples, then the manifest that names them. */
+/** Writes the pack: song, lyrics, audio, samples, then the manifest that names them. */
 export async function exportSongPack(options: SongPackOptions): Promise<SongPack> {
 	const nbs = await serializeNbs(options.song, { onWarning: options.onWarning });
 	const entries: ZipEntry[] = [{ name: SONG_PACK_SONG_FILE, data: nbs }];
@@ -143,10 +139,6 @@ async function describePack(
 	if (options.lyrics) {
 		entries.push({ name: 'lyrics.json', data: writeJsonText(options.lyrics) });
 		metadata.lyrics = 'lyrics.json';
-	}
-	if (options.segments) {
-		entries.push({ name: 'segments.json', data: writeJsonText(options.segments) });
-		metadata.segments = 'segments.json';
 	}
 	if (options.audio) packAudio(options.audio, entries, metadata);
 	metadata.instruments = await packInstruments(options.instruments ?? [], entries);

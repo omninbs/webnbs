@@ -10,9 +10,10 @@
  */
 
 import { signal } from '@preact/signals';
+import type { TextKey } from '@/app/i18n';
 
 export interface MenuItem {
-	label: string;
+	label: TextKey | '';
 	icon: string;
 	shortcut?: string;
 	disabled?: boolean;

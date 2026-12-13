@@ -7,14 +7,12 @@
  * view shows, so the window stays the only place that knows its state.
  */
 
-import type { PianoWindowChoice, PianoWindowLabels, PianoWindowScope, PianoWindowTool } from './piano-window';
+import type { PianoWindowChoice, PianoWindowLabels, PianoWindowTool } from './piano-window';
 
 /** Chrome elements the view writes to after construction. */
 export interface PianoChromeElements {
 	root: HTMLDivElement;
 	title: HTMLElement;
-	scopeButtons: readonly HTMLButtonElement[];
-	segmentSlot: HTMLElement;
 	trackSlot: HTMLElement;
 	instrumentSlot: HTMLElement;
 	filter: HTMLButtonElement;
@@ -49,11 +47,6 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 				'<i class="fa-solid fa-arrow-left"></i></button>' +
 			'<span class="prv-name"><i class="fa-solid fa-piano-keyboard"></i>' +
 				'<span data-role="title"></span></span>' +
-			'<div class="prv-scope" role="tablist">' +
-				'<button type="button" data-scope="song" class="active" role="tab"></button>' +
-				'<button type="button" data-scope="segment" role="tab"></button>' +
-			'</div>' +
-			'<span data-role="segment-slot"></span>' +
 			'<span data-role="track-slot"></span>' +
 			'<span data-role="instrument-slot"></span>' +
 			'<button type="button" class="prv-btn prv-filter active" data-act="only-current"' +
@@ -94,8 +87,6 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 	const view: PianoChromeElements = {
 		root: rootElement,
 		title: requireElement<HTMLElement>(rootElement, '[data-role="title"]'),
-		scopeButtons: [...rootElement.querySelectorAll<HTMLButtonElement>('[data-scope]')],
-		segmentSlot: requireElement<HTMLElement>(rootElement, '[data-role="segment-slot"]'),
 		trackSlot: requireElement<HTMLElement>(rootElement, '[data-role="track-slot"]'),
 		instrumentSlot: requireElement<HTMLElement>(rootElement, '[data-role="instrument-slot"]'),
 		filter: requireElement<HTMLButtonElement>(rootElement, '[data-act="only-current"]'),
@@ -118,10 +109,6 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 	labelButton(rowOut, labels.rowShorter);
 	labelButton(rowIn, labels.rowTaller);
 	labelButton(view.filter, labels.onlyCurrent);
-	const scopeLabels = [labels.songScope, labels.segmentScope];
-	view.scopeButtons.forEach((button, index) => {
-		button.textContent = scopeLabels[index] ?? '';
-	});
 	labelButton(requireElement<HTMLButtonElement>(rootElement, '[data-act="tool-draw"]'), labels.draw);
 	labelButton(requireElement<HTMLButtonElement>(rootElement, '[data-act="tool-erase"]'), labels.erase);
 	labelButton(requireElement<HTMLButtonElement>(rootElement, '[data-act="tool-select"]'), labels.select);
@@ -131,20 +118,6 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 /** Highlights the toolbar button matching the active pointer tool. */
 export function syncToolButtons(elements: PianoChromeElements, tool: PianoWindowTool): void {
 	for (const button of elements.toolButtons) button.classList.toggle('active', button.dataset.tool === tool);
-}
-
-/** Writes the active scope tab, and disables the segment tab when the view has no segment. */
-export function syncScopeTabs(
-	elements: PianoChromeElements,
-	scope: PianoWindowScope,
-	canSegment: boolean,
-): void {
-	for (const button of elements.scopeButtons) {
-		const tab = button.dataset.scope === 'segment' ? 'segment' : 'song';
-		button.classList.toggle('active', tab === scope);
-		button.setAttribute('aria-selected', tab === scope ? 'true' : 'false');
-		if (tab === 'segment') button.disabled = !canSegment;
-	}
 }
 
 /** Repaints the filter button from the only-current state and the label it should carry. */

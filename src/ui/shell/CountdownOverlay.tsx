@@ -38,8 +38,8 @@ function CountIn() {
 			>
 				{countdown.value}
 			</div>
-			<div style="font-size:13px;color:var(--text-secondary)">{t('准备录制…')}</div>
-			<div style="font-size:11px;color:var(--text-tertiary)">{t('按 Esc 或空格取消')}</div>
+			<div style="font-size:13px;color:var(--text-secondary)">{t('shell.readyToRecord')}</div>
+			<div style="font-size:11px;color:var(--text-tertiary)">{t('shell.cancelHint')}</div>
 		</div>
 	);
 }
@@ -51,15 +51,15 @@ function RecordingStrip() {
 			aria-live="polite"
 		>
 			<i class="fa-solid fa-circle" style="font-size:9px;color:#f04040" />
-			<span>{`${t('录音中')} · ${t('音符')} ${recordedNotes.value.length}`}</span>
+			<span>{`${t('shell.recording')} · ${t('unit.note')} ${recordedNotes.value.length}`}</span>
 			<button
 				type="button"
 				style="display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid var(--ctrl-stroke-default);border-radius:4px;background:var(--ctrl-fill-default);color:var(--text-primary);font-size:11px;cursor:pointer"
-				title={t('停止录制')}
+				title={t('shell.stopRecording')}
 				onClick={stopPerformance}
 			>
 				<i class="fa-solid fa-stop" />
-				{t('停止录制')}
+				{t('shell.stopRecording')}
 			</button>
 		</div>
 	);

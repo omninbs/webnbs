@@ -1,0 +1,27 @@
+/* The NBS page on a narrow window: the command bar and the status strip keep every control
+   reachable, in two ways that do not need a second layout. */
+
+@media (max-width: 768px) {
+	.page-nbs .toolbar {
+		height: auto;
+		min-height: var(--toolbar-height);
+		flex-wrap: wrap;
+		row-gap: 2px;
+		padding: 2px var(--space-2);
+	}
+
+	/* The legacy sheets hide these on a narrow window because a drawer used to carry them; the
+	   drawer is gone, so the page keeps its own controls and wraps instead. */
+	.page-nbs .toolbar-tempo-section,
+	.page-nbs .toolbar-right {
+		display: flex !important;
+	}
+
+	.page-nbs .status-bar {
+		height: auto;
+		min-height: var(--status-height);
+		flex-wrap: wrap;
+		row-gap: 4px;
+		padding: 4px var(--space-2);
+	}
+}

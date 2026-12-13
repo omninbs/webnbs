@@ -29,22 +29,22 @@ import { paintNotes, paintPlaybackOverlay, paintPlayhead } from './paint-notes';
 import { paintTrackPanel } from './paint-panel';
 import type { NoteAnim, Roll } from './roll';
 
-/** 输入能力判定: 触屏手机横屏也要保留移动端控件, 因此看指针类型而不只看宽度. */
+/** Input capability test: a touch phone in landscape must keep the mobile controls, so look at the pointer type rather than the width alone. */
 export function detectDesktop(): boolean {
 	const coarse = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
 	return !coarse && window.innerWidth >= 769;
 }
 
 export const rollRenderMethods = {
-	// ============ Canvas 设置 ============
-	/** 按容器尺寸重建画布后备缓冲区与渲染比例; 容器不可见时保持上一次有效尺寸. */
+	// ============ Canvas setup ============
+	/** Rebuilds the canvas backing store and render scale from the container size; keeps the last valid size while the container is hidden. */
 	_setupCanvas(this: Roll): void {
 		const container = this.canvas.parentElement;
 		if (!container) return;
 		const rect = container.getBoundingClientRect();
 		const cs = window.getComputedStyle(container);
-		// 容器暂时不可见 (切换窗口/隐藏标签页) 时不重建: 否则会用兜底尺寸覆盖有效尺寸,
-		// 之后所有绘制与命中都会错位
+		// While the container is temporarily hidden (window switch / hidden tab), do not rebuild: the fallback
+		// size would overwrite the valid one and every later paint and hit test would be misaligned
 		if ((!(rect.width > 0) || !(rect.height > 0)) && this.displayWidth > 1 && this.displayHeight > 1) {
 			return;
 		}
@@ -55,8 +55,9 @@ export const rollRenderMethods = {
 		this.displayWidth = Math.max(1, (rect.width || 800) - padLeft - padRight);
 		this.displayHeight = Math.max(1, (rect.height || 400) - padTop - padBottom);
 
-		// 自适应渲染比例: 用设备像素预算替代固定 DPR 上限, 大屏/高 DPR 时自动降采样
-		// (上限仍为 min(DPR,2); 预算约 3.2e6 设备像素, 低于 1 会明显发虚, 故下限 1)
+		// Adaptive render scale: a device-pixel budget replaces a fixed DPR cap, so large screens / high DPR are downsampled
+		// (the cap stays min(DPR,2); the budget is about 3.2e6 device pixels, below 1 the output looks visibly
+		// blurry, hence the lower bound of 1)
 		let maxDpr = Math.min(window.devicePixelRatio || 1, 2);
 		const displayPx = Math.max(1, this.displayWidth * this.displayHeight);
 		if (displayPx * maxDpr * maxDpr > RENDER_PIXEL_BUDGET) {
@@ -64,12 +65,12 @@ export const rollRenderMethods = {
 			if (maxDpr < 1) maxDpr = 1;
 		}
 		this._maxRenderScale = maxDpr;
-		// 布局尺寸或 DPR 变化时重置上限: 窗口缩回后必须能恢复到原生分辨率
+		// Reset the cap when the layout size or DPR changes: shrinking the window must restore native resolution
 		const anchor = this._scaleAnchor;
 		const layoutChanged = !anchor || anchor.w !== this.displayWidth
 			|| anchor.h !== this.displayHeight || anchor.dpr !== maxDpr;
 		this._scaleAnchor = { w: this.displayWidth, h: this.displayHeight, dpr: maxDpr };
-		// 尺寸未变时保留自调优降档后的比例; 变化时回到上限重新评估
+		// Keep the self-tuned (possibly lowered) scale while the size is unchanged; on a change go back to the cap and re-evaluate
 		if (layoutChanged) this._renderScale = maxDpr;
 		if (!(this._renderScale > 0) || this._renderScale > maxDpr) this._renderScale = maxDpr;
 
@@ -89,39 +90,36 @@ export const rollRenderMethods = {
 
 		this._cfg = getConfig();
 		if (this.zoom < 0.5) this.zoom = this._cfg.defaultZoom;
-		// 高度档位/时间栏位置可能在本次重建前发生变化, 统一重算编辑区几何
-		// (getConfig 会重置 timelineHeight, 必须重新套用顶部/底部布局)
+		// The height level / timeline position may have changed before this rebuild, so recompute the edit area
+		// geometry as a whole (getConfig resets timelineHeight, so the top/bottom layout must be reapplied)
 		this.setTimelinePosition(this.timelineAtBottom ? 'bottom' : 'top');
 		this._miniMapDirty = true;
 
 		const newIsDesktop = detectDesktop();
 		if (newIsDesktop !== this._isDesktop) {
 			this._isDesktop = newIsDesktop;
-			// 片段模式的左边界是固定侧边板宽度, 不能被 NBS 音轨栏宽度覆盖
-			if (!this.segmentsEditMode) {
-				const newPanelW = newIsDesktop ? 220 : 134;
-				this._panelTargetWidth = newPanelW;
-				this._panelAnimStartWidth = newPanelW;
-				this._currentPanelWidth = newPanelW;
-			}
+			const newPanelW = this._cfg.sidePanelWidth;
+			this._panelTargetWidth = newPanelW;
+			this._panelAnimStartWidth = newPanelW;
+			this._currentPanelWidth = newPanelW;
 		}
-		if (this.segmentsEditMode) this._currentPanelWidth = this.getSegmentPanelWidth();
 
 		this._fullRedrawNeeded = true;
 	},
 
 	/**
-	 * 按当前 `_renderScale` 重建主画布与 overlay 的后备缓冲区并重设坐标缩放.
+	 * Rebuilds the main canvas and overlay backing stores at the current `_renderScale` and resets the coordinate scale.
 	 *
-	 * 自调优只走这里, 不重算布局, 避免 `_setupCanvas` 内 `setTimelinePosition` 触发 render 递归;
-	 * 调用前必须已有有效的 displayWidth/Height, 且 overlay 已创建.
+	 * Self-tuning only goes through here and never recomputes the layout, so `setTimelinePosition` inside
+	 * `_setupCanvas` cannot recurse into render; displayWidth/Height must already be valid and the overlay
+	 * must already exist.
 	 */
 	_resizeBackingStore(this: Roll): void {
 		const dpr = this._renderScale > 0 ? this._renderScale : 1;
 		const cw = Math.max(1, Math.round(this.displayWidth * dpr));
 		const ch = Math.max(1, Math.round(this.displayHeight * dpr));
-		// 仅在像素尺寸真正变化时才重设 canvas.width/height:
-		// 赋值会重建后备缓冲区 (清空 + 重新分配), 反复 resize 时是无谓开销
+		// Only reassign canvas.width/height when the pixel size really changed:
+		// an assignment rebuilds the backing store (clear + reallocate), which is wasted work on repeated resizes
 		if (this.canvas.width !== cw || this.canvas.height !== ch) {
 			this.canvas.width = cw;
 			this.canvas.height = ch;
@@ -129,7 +127,7 @@ export const rollRenderMethods = {
 		this.canvas.style.width = this.displayWidth + 'px';
 		this.canvas.style.height = this.displayHeight + 'px';
 
-		// alpha:true 透明画布, 透出容器 CSS 背景/网页背景图
+		// alpha:true keeps the canvas transparent so the container's CSS background / page background image shows through
 		const newCtx = this.canvas.getContext('2d', { alpha: true });
 		if (newCtx) this.ctx = newCtx;
 		this.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -148,15 +146,16 @@ export const rollRenderMethods = {
 				this._overlayCtx.scale(dpr, dpr);
 			}
 		}
-		// 重建冷却: 自适应调档与窗口 resize 共用, 保证最多约每 2s 重建一次
+		// Rebuild cooldown: shared by self-tuning and window resize, keeping rebuilds to at most about one per 2s
 		this._lastScaleChangeAt = performance.now();
 	},
 
 	/**
-	 * 是否处于拖拽手势 (拖拽期间禁止重建画布, 避免掉帧与指针状态错乱).
+	 * Whether a drag gesture is in progress (no canvas rebuild during a drag, to avoid dropped frames and
+	 * corrupted pointer state).
 	 *
-	 * 覆盖鼠标拖拽、框选、平移、轨道排序、歌词/音频块拖动等全部手势; 返回 true 表示本帧不可
-	 * 调整渲染比例.
+	 * Covers every gesture: mouse drag, marquee, pan, track reorder, lyric/audio block drags; true means the
+	 * render scale must not change this frame.
 	 */
 	_isDraggingGesture(this: Roll): boolean {
 		return !!(this._mouseDown || this._isDraggingNote || this._isDraggingPlayhead
@@ -166,9 +165,10 @@ export const rollRenderMethods = {
 	},
 
 	/**
-	 * 应用新的渲染比例并重建后备缓冲区 (1 为下限, `_maxRenderScale` 为上限).
+	 * Applies a new render scale and rebuilds the backing store (1 is the lower bound, `_maxRenderScale` the upper).
 	 *
-	 * 比例未变化时直接返回, 避免无谓清空画布; 切换后清空帧样本, 让下一次判断重新积累.
+	 * Returns early when the scale is unchanged, avoiding a pointless canvas clear; after a switch the frame
+	 * samples are dropped so the next decision accumulates from scratch.
 	 */
 	_setRenderScale(this: Roll, scale: number): void {
 		const maxScale = this._maxRenderScale > 0 ? this._maxRenderScale : 1;
@@ -185,17 +185,18 @@ export const rollRenderMethods = {
 	},
 
 	/**
-	 * 帧耗时自调优: 用相邻 `render()` 的 performance.now() 差值做滚动平均.
+	 * Frame-cost self-tuning: a rolling average of the performance.now() delta between consecutive `render()` calls.
 	 *
-	 * 门槛随用户帧率上限缩放: 超出预算 1.6 倍降一档, 保持在预算 1.1 倍内持续约 1.5s 升一档;
-	 * 2s 冷却 + 拖拽中冻结; 空闲/后台间隔 (>200ms) 不计入样本.
+	 * The thresholds scale with the user's frame-rate cap: past 1.6x the budget drops one step, staying under
+	 * 1.1x of it for about 1.5s raises one step; 2s cooldown plus a freeze while dragging; idle/background gaps
+	 * (>200ms) are not sampled.
 	 */
 	_trackFrameCost(this: Roll): void {
 		const now = performance.now();
 		const last = this._lastFrameSampleAt;
 		this._lastFrameSampleAt = now;
 		const samples = this._frameSamples;
-		// 动画循环固定 30fps, 会被误判为慢帧, 因此只在播放时调档
+		// The animation loop is a fixed 30fps and would be misread as a slow frame, so the scale only adapts while playing
 		if (!this.isPlaying) {
 			samples.length = 0;
 			this._fastFrameSince = 0;
@@ -222,12 +223,12 @@ export const rollRenderMethods = {
 		const fpsLimit = this.renderFpsLimit || 60;
 		const budget = 1000 / fpsLimit;
 
-		// 慢帧: 超出预算 1.6 倍, 立即降一档 (0.25), 不低于 1
+		// Slow frame: past 1.6x the budget, drop one step (0.25) at once, never below 1
 		if (avg > budget * 1.6 && cooled && !dragging && scale > 1) {
 			this._setRenderScale(Math.max(1, scale - 0.25));
 			return;
 		}
-		// 快帧: 需要持续保持在预算 1.1 倍内, 再逐步升回当前屏幕允许的上限
+		// Fast frame: hold under 1.1x the budget for a while, then step back up towards the cap the current screen allows
 		if (avg < budget * 1.1) {
 			if (!this._fastFrameSince) this._fastFrameSince = now;
 		} else {
@@ -239,8 +240,8 @@ export const rollRenderMethods = {
 		}
 	},
 
-	// ============ 动画队列 ============
-	/** 丢弃已结束的放置/删除动画. */
+	// ============ Animation queue ============
+	/** Drops place/delete animations that have finished. */
 	_processNoteAnims(this: Roll): void {
 		const now = performance.now();
 		const alive: NoteAnim[] = [];
@@ -250,20 +251,20 @@ export const rollRenderMethods = {
 		this._noteAnims = alive;
 	},
 
-	/** 是否还有未结束的高亮. */
+	/** Whether any highlight is still running. */
 	_hasActiveHighlights(this: Roll): boolean {
 		return Object.keys(this._playHighlights).length > 0
 			|| Object.keys(this._trackHighlights).length > 0;
 	},
 
-	/** 30fps 动画循环: 只在音符动画/播放高亮存活期间运行. */
+	/** 30fps animation loop: runs only while note animations / playback highlights are alive. */
 	_startAnimLoop(this: Roll): void {
 		if (this._animLoopRunning) return;
 		this._animLoopRunning = true;
 		let lastAnimFrame = 0;
 		const step = (timestamp: number): void => {
 			if (!this._animLoopRunning) return;
-			// 节流: 最多 30fps (每 33ms 渲染一次)
+			// Throttle: at most 30fps (one render every 33ms)
 			if (timestamp - lastAnimFrame < 33) {
 				this._animLoopRAF = requestAnimationFrame(step);
 				return;
@@ -283,10 +284,11 @@ export const rollRenderMethods = {
 	},
 
 	/**
-	 * 播放期间的渲染循环.
+	 * Render loop while the transport plays.
 	 *
-	 * 位置只在 tick 边界变化, 但播放头与跟随滚动必须按显示帧率插值, 否则画面会按 tempo 的
-	 * 频率一跳一跳地走. 循环只在播放时存在, 暂停即停, 因此停播后不占一帧.
+	 * Position only changes on tick boundaries, but the playhead and the follow scroll must interpolate at the
+	 * display rate, otherwise the picture steps forward at the tempo's rate. The loop exists only while
+	 * playing and stops on pause, so it costs no frame once stopped.
 	 */
 	_startPlayLoop(this: Roll): void {
 		if (this._playLoopRunning) return;
@@ -312,8 +314,8 @@ export const rollRenderMethods = {
 		}
 	},
 
-	// ============ 覆盖层 ============
-	/** 显隐播放头覆盖层; 播放中隐藏它, 把播放头画进主画布以省一层全屏合成. */
+	// ============ Overlay ============
+	/** Shows/hides the playhead overlay; it is hidden during playback and the playhead is painted into the main canvas instead, saving one full-screen composite. */
 	_setOverlayHidden(this: Roll, hidden: boolean): void {
 		const next = !!hidden;
 		if (this._overlayHidden === next) return;
@@ -324,10 +326,11 @@ export const rollRenderMethods = {
 	},
 
 	/**
-	 * 重绘播放头覆盖层.
+	 * Repaints the playhead overlay.
 	 *
-	 * 覆盖层只承载播放头与进度标记, 画法属于播放指示器绘制, 由后续绘制模块接上; 这里保持调用
-	 * 顺序与显隐约定不变.
+	 * The overlay only carries the playhead and the progress marker; drawing them belongs to the playback
+	 * indicator painters and is wired up by a later paint module. The call order and the show/hide contract
+	 * stay unchanged here.
 	 */
 	redrawPlaybackOverlay(this: Roll): void {
 		if (!this._overlayCtx) return;
@@ -340,20 +343,18 @@ export const rollRenderMethods = {
 		paintPlaybackOverlay(this);
 	},
 
-	/** 主画布上的播放头 (播放中绘制). */
+	/** Playhead on the main canvas (drawn during playback). */
 	_drawPlayhead(this: Roll): void {
 		paintPlayhead(this);
 	},
 
-	/** 片段编辑模式的多轨时间线绘制; 片段子系统未接入时保持为空实现. */
-	_renderSegmentEditor(this: Roll): void {},
-
-	// ============ 静态层 ============
+	// ============ Static layer ============
 	/**
-	 * 确保离屏静态层与当前视图一致, 返回是否可以整层贴图.
+	 * Ensures the offscreen static layer matches the current view; returns whether it can be blitted whole.
 	 *
-	 * 静态层装的是与音符无关的底图 (背景/网格/静音蒙版), 因此缓存键是滚动、缩放、行数、画布
-	 * 像素尺寸与编辑区布局; 任一项变化即重建, 音符与面板仍每帧现画.
+	 * The static layer holds the note-independent background (background/grid/mute mask), so the cache key is
+	 * scroll, zoom, row count, canvas pixel size and edit area layout; any change rebuilds it, while the notes
+	 * and the panel are still painted fresh every frame.
 	 */
 	_ensureStaticLayer(this: Roll): boolean {
 		const w = this.displayWidth;
@@ -362,7 +363,7 @@ export const rollRenderMethods = {
 		const scale = this._renderScale > 0 ? this._renderScale : 1;
 		const cw = Math.max(1, Math.round(w * scale));
 		const ch = Math.max(1, Math.round(h * scale));
-		// 缓存键必须覆盖所有影响底图布局的量: 编辑区原点, 时间栏高度/位置, 底部预留
+		// The cache key must cover everything that affects the background layout: edit area origin, timeline height/position, bottom reserve
 		const originSig = this._editOriginX() + '|' + this._editOriginY() + '|' + this._tlHeight
 			+ '|' + this._kbReserve + '|' + (this.timelineAtBottom ? 'bottom' : 'top');
 		const clean = !this._staticLayerDirty
@@ -404,50 +405,38 @@ export const rollRenderMethods = {
 		return true;
 	},
 
-	// ============ 渲染 ============
+	// ============ Render ============
 	/**
-	 * 画一帧.
+	 * Paints one frame.
 	 *
-	 * 顺序与 legacy 的 `render()` 一致: 静态层 (背景/网格/蒙版) 贴图, 音符, 再画覆盖其上的音轨
-	 * 面板; 播放指示器最后落在主画布或覆盖层上.
+	 * The order matches the legacy `render()`: blit the static layer (background/grid/mask), draw the notes,
+	 * then the track panel on top; the playback indicator lands last on the main canvas or the overlay.
 	 */
 	render(this: Roll): void {
-		// 先按上一帧的真实间隔自调优渲染比例 (可能重建后备缓冲区)
+		// Self-tune the render scale from the real gap of the previous frame first (may rebuild the backing store)
 		this._trackFrameCost();
 		const ctx = this.ctx;
 		const w = this.displayWidth;
 		const h = this.displayHeight;
 
-		// 片段编辑模式: 独立的多轨剪辑时间线 (不使用钢琴卷帘渲染)
-		if (this.segmentsEditMode) {
-			this._processNoteAnims();
-			this._applyPlaybackAutoScroll();
-			this._renderSegmentEditor();
-			if (this._overlayCanvas) {
-				this._setOverlayHidden(false);
-				this.redrawPlaybackOverlay();
-			}
-			this._lastRenderAt = performance.now();
-			return;
-		}
-
 		if (!this._animLoopRunning) {
 			this._processNoteAnims();
 			this._processPlayHighlights();
 		}
-		// 如果还有活着的动画且动画循环未运行, 启动刷新
+		// With animations still alive and no loop running, start refreshing
 		if ((this._noteAnims.length > 0 || this._hasActiveHighlights()) && !this._animLoopRunning) {
 			this._startAnimLoop();
 		}
 
-		// 播放自动翻页 (NBS 与片段模式共用同一套设置)
+		// Playback auto-scroll
 		this._applyPlaybackAutoScroll();
 
-		// 清除上一帧内容: 画布透明, 必须清空否则滑动时旧帧像素残留产生残影
+		// Clear the previous frame: the canvas is transparent, and leaving it would smear old pixels while scrolling
 		ctx.clearRect(0, 0, w, h);
 
-		// 静态层: 背景 + 网格 + 静音蒙版. 播放中每帧都在滚动, 重建离屏缓存等于把网格画两遍,
-		// 因此直接画进主画布; 停播后的第一帧再重建缓存.
+		// Static layer: background + grid + mute mask. During playback the view scrolls every frame, so
+		// rebuilding the offscreen cache would draw the grid twice; paint straight into the main canvas and
+		// rebuild the cache on the first frame after playback stops.
 		if (!this.isPlaying && this._ensureStaticLayer() && this._staticLayerCanvas) {
 			ctx.drawImage(this._staticLayerCanvas, 0, 0, w, h);
 		} else {
@@ -455,13 +444,13 @@ export const rollRenderMethods = {
 			if (this.isPlaying) this._staticLayerDirty = true;
 		}
 
-		// 动态层: 音符 → 歌词/音频块 → 时间栏 → 覆盖音符的音轨信息栏
+		// Dynamic layer: notes → lyric/audio blocks → timeline bar → track info panel covering the notes
 		paintNotes(this, ctx);
 		paintTimeline(this, ctx);
 		paintProgressBar(this, ctx);
 		paintTrackPanel(this, ctx);
 
-		// 播放中: 播放头与进度标记直接画进主画布, 并隐藏 overlay (少一层全屏合成)
+		// During playback: the playhead and progress marker go straight into the main canvas and the overlay is hidden (one full-screen composite less)
 		if (this._overlayCanvas) {
 			if (this.isPlaying) {
 				this._setOverlayHidden(true);
@@ -475,7 +464,7 @@ export const rollRenderMethods = {
 		}
 
 		this._lastRenderAt = performance.now();
-		// 按钮高亮还在缓动中: 继续下一帧
+		// Button highlight is still easing: continue with the next frame
 		if (this._btnGlowDirty && !this._reduceMotion) {
 			this._btnGlowDirty = false;
 			this.requestRender();
@@ -494,10 +483,11 @@ export const rollRenderMethods = {
 	},
 
 	/**
-	 * RAF 节流的 render: 一帧内多次调用只绘制一次.
+	 * RAF-throttled render: several calls within one frame paint once.
 	 *
-	 * rAF 在窗口失焦/被覆盖时可能被降频甚至暂停, 若长时间没有真正绘制则同步补一帧, 保证滚轮
-	 * 缩放等交互不会"没反应".
+	 * rAF can be throttled or even paused while the window is unfocused/covered, so if nothing has really been
+	 * painted for a while, paint one frame synchronously, keeping wheel zoom and friends from looking
+	 * unresponsive.
 	 */
 	requestRender(this: Roll): void {
 		if (this._surfaceCovered()) return;
@@ -513,25 +503,25 @@ export const rollRenderMethods = {
 		});
 	},
 
-	/** 请求全量重绘 (立即). */
+	/** Requests a full redraw (immediately). */
 	requestFullRedraw(this: Roll): void {
 		this._fullRedrawNeeded = true;
 		this.render();
 	},
 };
 
-/** 本模块提供的全部方法签名. */
+/** Every method signature this module provides. */
 export type RollRenderMethodSet = typeof rollRenderMethods;
 
-/** 混入 `Roll` 的画布、渲染比例与帧管线方法, 含它们读写的私有字段. */
+/** Canvas, render-scale and frame-pipeline methods mixed onto `Roll`, including the private fields they read and write. */
 export interface RollRenderMethods extends RollRenderMethodSet {}
 
-/** 把画布重建、自适应渲染比例与帧管线挂到 `Roll.prototype` 上 (由 roll.ts 调用一次). */
+/** Attaches the canvas rebuild, adaptive render scale and frame pipeline to `Roll.prototype` (called once by roll.ts). */
 export function installRenderMethods(RollCtor: { prototype: object }): void {
 	Object.assign(RollCtor.prototype, rollRenderMethods);
 }
 
 declare module './roll' {
-	/** `Roll` 拿到画布/渲染比例/帧管线方法后的实例类型. */
+	/** Instance type of `Roll` once it has the canvas/render-scale/frame-pipeline methods. */
 	interface Roll extends RollRenderMethods {}
 }

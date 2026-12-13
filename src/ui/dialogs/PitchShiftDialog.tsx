@@ -1,5 +1,5 @@
 /**
- * 音调偏移 dialog: a draggable semitone rail, an octave mode and presets.
+ * The pitch-shift dialog: a draggable semitone rail, an octave mode and presets.
  *
  * The rail is the legacy one — every cell is a semitone, black keys are darker, zero is centred —
  * and the readout spells an example pitch so the number has a sound before it is applied. Apply
@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { applyPitchShift } from '@/app/commands/assist';
+import { t } from '@/app/i18n';
 import type { PitchMode } from '@/core/edits/assist';
 
 export interface AssistDialogProps {
@@ -35,11 +36,11 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 	}, [onClose]);
 
 	const limits = mode === 'octaves' ? { min: -4, max: 4 } : { min: -24, max: 24 };
-	const unit = mode === 'octaves' ? ' 个八度' : ' 个半音';
+	const unit = mode === 'octaves' ? t('assist.pitchShift.unitOctaves') : t('assist.pitchShift.unitSemitones');
 	const delta = mode === 'octaves' ? value * 12 : value;
 	const newKey = clamp(60 + delta, 0, 87);
 	const percentage = ((value - limits.min) / (limits.max - limits.min)) * 100;
-	const example = `示例 ${noteName(60)} → ${noteName(newKey)}`;
+	const example = t('assist.pitchShift.example', { from: noteName(60), to: noteName(newKey) });
 	const presets = mode === 'octaves' ? [-2, -1, 1, 2] : [-12, -5, -2, -1, 1, 2, 5, 12];
 
 	function changeMode(next: PitchMode): void {
@@ -112,7 +113,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 			id="pitch-shift-popup"
 			role="dialog"
 			aria-modal="true"
-			aria-label="音调偏移"
+			aria-label={t('assist.pitchShift.title')}
 			onClick={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
@@ -120,18 +121,18 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 			<div class="popup-content pitch-dialog">
 				<div class="settings-header">
 					<i class="fa-solid fa-music" />
-					<h4>音调偏移</h4>
-					<button class="settings-close-btn" id="pitch-shift-close-x" title="关闭" onClick={onClose}>
+					<h4>{t('assist.pitchShift.title')}</h4>
+					<button class="settings-close-btn" id="pitch-shift-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
 					</button>
 				</div>
 				<div class="settings-body dlg-body">
-					<div class="dlg-hint" title="只改变选中音符的音高，不改变时间位置；正数升高，负数降低。">
+					<div class="dlg-hint" title={t('assist.pitchShift.hint')}>
 						<i class="fa-solid fa-circle-info" />
-						<span>只改变音高，不改变节奏</span>
+						<span>{t('assist.pitchShift.summary')}</span>
 					</div>
 					<div class="dlg-field">
-						<span class="dlg-label">偏移方式</span>
+						<span class="dlg-label">{t('assist.pitchShift.mode')}</span>
 						<div class="assist-seg" id="pitch-mode-seg" role="tablist">
 							<button
 								type="button"
@@ -139,7 +140,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 								data-mode="semitones"
 								onClick={() => changeMode('semitones')}
 							>
-								按半音
+								{t('assist.pitchShift.bySemitone')}
 							</button>
 							<button
 								type="button"
@@ -147,18 +148,18 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 								data-mode="octaves"
 								onClick={() => changeMode('octaves')}
 							>
-								按八度
+								{t('assist.pitchShift.byOctave')}
 							</button>
 						</div>
 					</div>
 					<div class="dlg-field">
-						<span class="dlg-label">拖动选择偏移量</span>
+						<span class="dlg-label">{t('assist.pitchShift.dragAmount')}</span>
 						<div
 							class="pitch-roller"
 							id="pitch-roller"
 							tabIndex={0}
 							role="slider"
-							aria-label="音调偏移量"
+							aria-label={t('assist.pitchShift.amount')}
 							aria-valuemin={limits.min}
 							aria-valuemax={limits.max}
 							aria-valuenow={value}
@@ -191,7 +192,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 							<div class="pitch-readout">
 								<span id="pitch-delta">
 									<b>{`${value > 0 ? '+' : ''}${value}`}</b>
-									{unit}
+									{' '}{unit}
 								</span>
 								<span class="pitch-example" id="pitch-example">
 									{example}
@@ -209,15 +210,15 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 								</button>
 							))}
 						</div>
-						<span class="dlg-footnote">选中的音符可直接用鼠标滚轮调整音高，按住 Alt 按八度跳</span>
+						<span class="dlg-footnote">{t('assist.pitchShift.footnote')}</span>
 					</div>
 				</div>
 				<div class="popup-actions">
 					<button class="popup-btn popup-btn-cancel" id="pitch-shift-cancel-btn" onClick={onClose}>
-						取消
+						{t('assist.cancel')}
 					</button>
 					<button class="popup-btn popup-btn-primary" id="pitch-shift-ok-btn" onClick={apply}>
-						应用
+						{t('assist.apply')}
 					</button>
 				</div>
 			</div>

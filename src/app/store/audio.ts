@@ -107,7 +107,7 @@ export const rollAudioClips = computed<RollAudioClip[]>(() => {
 			offsetSec: 0,
 			bufferId: clip.bufferId,
 			gain: clip.gain,
-			name: clip.name || entry?.name || t('音频轨道缺失音频'),
+			name: clip.name || entry?.name || t('store.missingAudio'),
 			muted: clip.muted,
 			missing: !entry,
 		};
@@ -166,7 +166,7 @@ export function registerAudioBuffer(name: string, buffer: AudioBuffer): string {
 	nextBufferId += 1;
 	const id = `ab${nextBufferId}_${Date.now().toString(36)}`;
 	const duration = Number.isFinite(buffer.duration) ? buffer.duration : 0;
-	const label = name.trim() || `${t('音频')} ${nextBufferId}`;
+	const label = name.trim() || `${t('store.audio')} ${nextBufferId}`;
 	audioBuffers.value = { ...audioBuffers.value, [id]: { name: label, buffer, duration } };
 	selectedAudioBuffer.value = id;
 	return id;
@@ -457,5 +457,5 @@ function clampLane(lane: number): number {
 
 /** A row's fallback name: the translated word and its one-based number. */
 function defaultLaneName(index: number): string {
-	return `${t('音频')} ${index + 1}`;
+	return `${t('store.audio')} ${index + 1}`;
 }

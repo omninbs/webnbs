@@ -2,7 +2,7 @@
  * Push buttons: a labelled action and its square, icon-only sibling.
  *
  * `Button` draws the previous editor's `.popup-btn` action: the neutral fill by default, the accent
- * fill for `primary`, and the cancel fill for `ghost`, which is how a dialog footer pairs 取消 with
+ * fill for `primary`, and the cancel fill for `ghost`, which is how a dialog footer pairs cancel with
  * the primary action. The legacy class names carry the metrics, so the footer of every dialog lines
  * up with the popup card that holds it. A primary button is marked so the dialog it sits in can
  * submit it from the keyboard.

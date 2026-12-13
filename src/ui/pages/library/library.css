@@ -1,0 +1,397 @@
+/* The library sheet: two lists, one hairline, no frames. */
+
+.page-library {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: auto;
+	padding: 28px 24px;
+	background: var(--bg-primary);
+	color: var(--text-primary);
+}
+
+.lb-sheet {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1.18fr);
+	justify-content: center;
+	gap: 72px;
+	align-items: stretch;
+	min-height: min(64vh, 580px);
+	width: 100%;
+	max-width: 1320px;
+	margin: auto;
+}
+
+/* With no document the right column is the application itself rather than song metadata. */
+.lb-brand-body {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 10px;
+}
+
+.lb-brand-name {
+	margin: 0;
+	font-size: 30px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 1.1;
+}
+
+.lb-brand-version {
+	margin: 0;
+	font-size: 11px;
+	font-family: var(--font-family-mono);
+	letter-spacing: 0.02em;
+	color: var(--text-tertiary);
+}
+
+.lb-brand-line {
+	margin: 10px 0 0;
+	max-width: 34ch;
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--text-secondary);
+}
+
+.lb-brand-links {
+	display: flex;
+	gap: 18px;
+	margin-top: 14px;
+	font-size: 12px;
+}
+
+.lb-brand-links a {
+	color: var(--text-tertiary);
+	text-decoration: none;
+}
+
+.lb-brand-links a:hover {
+	color: var(--accent);
+}
+
+@media (max-width: 860px) {
+	.lb-sheet {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 18px;
+		max-width: 460px;
+	}
+
+	.lb-divider {
+		display: none;
+	}
+}
+
+.lb-divider {
+	width: 1px;
+	align-self: stretch;
+	min-height: 100%;
+	background: var(--ctrl-stroke-default);
+}
+
+.lb-side {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.lb-group {
+	margin: 0;
+	padding: 22px 10px 6px;
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.11em;
+	text-transform: uppercase;
+	color: var(--text-tertiary);
+}
+
+.lb-group:first-child {
+	padding-top: 0;
+}
+
+/* One action, one row: icon, label, optional tail. No outline, no fill until hovered. */
+.lb-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 32px;
+	padding: 4px 10px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--text-primary);
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.35;
+	text-align: left;
+	cursor: pointer;
+}
+
+.lb-row:hover:not(:disabled) {
+	background: #292929;
+}
+
+.lb-row:disabled {
+	opacity: 0.36;
+	cursor: default;
+}
+
+.lb-row-icon {
+	flex: 0 0 16px;
+	width: 16px;
+	font-size: 12px;
+	text-align: center;
+	color: var(--text-secondary);
+}
+
+.lb-row:hover:not(:disabled) .lb-row-icon {
+	color: var(--accent);
+}
+
+.lb-row-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lb-row-note {
+	display: block;
+	font-size: 11px;
+	color: var(--text-tertiary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.lb-row-tail {
+	flex: 0 0 auto;
+	font-size: 11px;
+	color: var(--text-tertiary);
+	opacity: 0;
+	transition: opacity 120ms linear;
+}
+
+.lb-row:hover:not(:disabled) .lb-row-tail {
+	opacity: 1;
+}
+
+.lb-row-resume .lb-row-label {
+	font-size: 13px;
+}
+
+.lb-empty {
+	margin: 2px 0 0;
+	padding: 0 8px;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--text-tertiary);
+}
+
+.lb-recents {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lb-recent {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.lb-recent.is-missing {
+	opacity: 0.5;
+}
+
+.lb-icon-btn {
+	flex: 0 0 22px;
+	width: 22px;
+	height: 22px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--text-tertiary);
+	font-size: 11px;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms linear;
+}
+
+.lb-recent:hover .lb-icon-btn {
+	opacity: 1;
+}
+
+.lb-icon-btn:hover {
+	color: var(--accent);
+	background: #2d2d2d;
+}
+
+/* The metadata column: label, value, nothing else. */
+.lb-file-line {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin-bottom: 10px;
+	padding: 0 8px;
+	min-width: 0;
+	font-size: 13px;
+}
+
+.lb-file-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lb-dirty {
+	flex: none;
+	font-size: 10px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--accent-orange);
+}
+
+.lb-meta-row {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	min-height: 30px;
+	padding: 0 8px;
+}
+
+.lb-label {
+	font-size: 12px;
+	color: var(--text-tertiary);
+	text-align: right;
+	white-space: nowrap;
+}
+
+.lb-field {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 3px 0;
+	border: 0;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+	background: none;
+	color: var(--text-primary);
+	font: inherit;
+	font-size: 13px;
+}
+
+.lb-field::placeholder {
+	color: var(--text-tertiary);
+	opacity: 0.55;
+}
+
+.lb-field:hover {
+	border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.lb-field:focus {
+	outline: none;
+	border-bottom-color: var(--accent);
+}
+
+textarea.lb-field {
+	resize: vertical;
+	line-height: 1.5;
+	border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+/* A multi-line field is taller than its label, so both read from the same top edge. */
+.lb-meta-row.is-multiline {
+	align-items: start;
+}
+
+.lb-meta-row.is-multiline .lb-label {
+	padding-top: 5px;
+}
+
+.lb-field-num {
+	width: 72px;
+	text-align: right;
+}
+
+.lb-num {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.lb-hint {
+	font-size: 11px;
+	color: var(--text-tertiary);
+}
+
+.lb-check {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--text-secondary);
+	cursor: pointer;
+}
+
+.lb-stats {
+	display: flex;
+	gap: 22px;
+	margin-top: 12px;
+	padding: 10px 8px 0;
+	border-top: 1px solid var(--ctrl-stroke-default);
+	font-size: 11px;
+	color: var(--text-tertiary);
+}
+
+.lb-stats b {
+	margin-right: 4px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.lb-recent-input {
+	flex: 1 1 auto;
+	padding: 0;
+	font-size: 12px;
+}
+
+/* Instrument summary in the song column: a colour, a name and a note count. */
+.lb-ins {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 26px;
+	padding: 2px 10px;
+	font-size: 13px;
+	color: var(--text-secondary);
+}
+
+.lb-ins-dot {
+	flex: 0 0 8px;
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+}
+
+.lb-ins-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-primary);
+}
+
+.lb-ins-count {
+	flex: 0 0 auto;
+	font-size: 11px;
+	color: var(--text-tertiary);
+	font-variant-numeric: tabular-nums;
+}

@@ -40,21 +40,20 @@ export function isCustomInstrument(id: number): boolean {
 	return id >= CUSTOM_INSTRUMENT_BASE;
 }
 
-/** Minecraft note-block pitch law: A0 at key `33`, one octave per twelve keys. */
-export function noteBlockPitch(key: number): number {
-	return 0.5 * 2 ** ((key - PITCH_CENTRE_KEY) / 12);
-}
+import { KEY_WINDOW, keyOf, pitchRate } from '@/core/music/register';
+
+/** Minecraft note-block pitch law, owned by the register model: A0 at key `33`, one octave per twelve keys. */
 
 /** Rate that plays a sample tuned to `baseKey` at `key`; equal keys leave the sample untouched. */
 export function customPlaybackRate(key: number, baseKey: number): number {
-	return noteBlockPitch(key) / noteBlockPitch(baseKey);
+	return pitchRate(keyOf(key)) / pitchRate(keyOf(baseKey));
 }
 
 export function createCustomInstrumentBank(): CustomInstrumentBank {
 	const samples = new Map<number, InstrumentSample>();
 	return {
 		register(id, buffer, tuning) {
-			if (!isCustomInstrument(id)) throw new RangeError(`rsnbs: ${id} is a vanilla instrument slot`);
+			if (!isCustomInstrument(id)) throw new RangeError(`webnbs: ${id} is a vanilla instrument slot`);
 			samples.set(id, { buffer, key: clampKey(tuning.key), gain: clampUnit(tuning.gain) });
 		},
 		remove(id) {
@@ -64,11 +63,9 @@ export function createCustomInstrumentBank(): CustomInstrumentBank {
 	};
 }
 
-/** The sample is recorded at A0; the vanilla table transposes every other key from it. */
-const PITCH_CENTRE_KEY = 33;
-
+/** A tuning key is a format key: a non-number reads as the window floor and out-of-range keys clamp. */
 function clampKey(key: number): number {
-	if (!Number.isFinite(key)) return PITCH_CENTRE_KEY;
+	if (!Number.isFinite(key)) return KEY_WINDOW.low;
 	return Math.min(Math.max(Math.round(key), KEY_MIN), KEY_MAX);
 }
 

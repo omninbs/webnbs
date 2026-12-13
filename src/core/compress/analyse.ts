@@ -9,7 +9,7 @@
  * Every function here derives from the notes and the grid and mutates nothing.
  */
 
-import { TICKS_PER_BEAT } from '../song/time';
+import { TICKS_PER_BEAT, barTicks } from '../music';
 import type { Note, Song } from '../song/types';
 import {
 	ATONAL_ENTROPY,
@@ -75,7 +75,7 @@ export interface MaskEntry {
  */
 export function gridFor(song: Song, ticksPerBeat: number = TICKS_PER_BEAT): Grid {
 	const beat = Math.max(1, Math.round(ticksPerBeat));
-	return { ticksPerBeat: beat, ticksPerBar: beat * Math.max(1, Math.round(song.timeSignature)) };
+	return { ticksPerBeat: beat, ticksPerBar: barTicks(song.timeSignature, beat) };
 }
 
 /**

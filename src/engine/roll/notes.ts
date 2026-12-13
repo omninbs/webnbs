@@ -22,11 +22,11 @@
  * The methods are mixed onto `Roll` by `installNotesMethods`, exactly like `rollViewMethods`.
  */
 
-import { INSTRUMENT_COLORS } from './config';
+import { instrumentColor } from '@/core/song/palette';
 import type { PlayHighlight, Roll, RollNote } from './roll';
 
-// ============ 形状 ============
-/** 放置一个音符时可给的字段; 缺省值见 `addNote` (tick/layer 默认 0, 其余取自当前乐器). */
+// ============ Shapes ============
+/** Fields a placed note may carry; defaults live in `addNote` (tick/layer default to 0, the rest come from the current instrument). */
 export interface NoteDraft {
 	tick?: number;
 	layer?: number;
@@ -38,39 +38,40 @@ export interface NoteDraft {
 }
 
 /**
- * 播放触发时的一条轨道高亮.
+ * One track highlight for a playback trigger.
  *
- * 时长与颜色在触发那一刻定下, 之后只做淡出; 同一轨道允许多个实例并发叠加, 呈现彩色闪烁.
- * 除 legacy 的 `color` 外还记下 `instrument`, 自定义音色 (>= 20) 的颜色可由面板自行解析.
+ * Duration and colour are fixed at the moment of the trigger and only fade afterwards; one track may stack
+ * several instances at once, producing a colourful flicker. Besides the legacy `color` it also records
+ * `instrument`, so the panel can resolve the colour of custom instruments (>= 20) itself.
  */
 export interface TrackHighlight extends PlayHighlight {
-	/** 触发音符音色对应的颜色 (渐变淡出的基色). */
+	/** Colour of the triggering note's instrument (the base colour of the fade). */
 	color: string;
-	/** 触发音量 (0-100), 决定高亮中心位置与亮度. */
+	/** Trigger volume (0-100), which sets the highlight's centre position and brightness. */
 	volume: number;
-	/** 触发音调; 音轨栏按它定位高亮列. */
+	/** Triggered pitch; the track panel uses it to locate the highlight column. */
 	key: number;
-	/** 触发音色. */
+	/** Triggered instrument. */
 	instrument: number;
 }
 
-/** 音符播放高亮时长 (ms), 与 legacy 的 `_animDuration` 相同. */
+/** Note playback highlight duration (ms), the same as the legacy `_animDuration`. */
 const PLAY_HIGHLIGHT_MS = 1000;
-/** 轨道触发高亮时长 (ms); legacy 用 `_animDuration || 600`. */
+/** Track trigger highlight duration (ms); the legacy code used `_animDuration || 600`. */
 const TRACK_HIGHLIGHT_MS = 600;
-/** 同一轨道并发高亮上限: 密集音符下丢弃最旧实例, 避免叠加过曝与无限增长. */
+/** Cap on concurrent highlights per track: with dense notes the oldest instance is dropped, avoiding over-bright stacking and unbounded growth. */
 const MAX_TRACK_HIGHLIGHTS = 6;
-/** 超过这个数量的删除不再排队动画, 避免动画队列过重. */
+/** Beyond this many deletions the animations are no longer queued, keeping the animation queue light. */
 const MAX_DELETE_ANIMS = 30;
 
-// ============ 辅助 ============
-/** 音符 id; 缺 id 时补一个 (进入 Roll 的音符都应有 id). */
+// ============ Helpers ============
+/** Note id, assigned on demand (every note that enters the Roll should have one). */
 function idOf(roll: Roll, note: RollNote): string {
 	if (!note.id) note.id = roll._nextId();
 	return note.id;
 }
 
-/** 剪贴板里的一条音符: 只留数据字段, 不带 id. */
+/** One note in the clipboard: data fields only, no id. */
 function clipboardEntry(note: RollNote): RollNote {
 	return {
 		tick: note.tick,
@@ -83,23 +84,17 @@ function clipboardEntry(note: RollNote): RollNote {
 	};
 }
 
-/** 音色颜色: 内置 20 色循环取模, 与 legacy 的 `_getInstrumentColor` 一致. */
-function instrumentColor(instrument: number): string {
-	const index = typeof instrument === 'number' && Number.isFinite(instrument) ? instrument : 0;
-	const count = INSTRUMENT_COLORS.length;
-	return INSTRUMENT_COLORS[((index % count) + count) % count];
-}
-
 /**
- * 调用可能由其他 lane 混入的可选方法 (拖拽快照 `_snapDragPositions`、删除动画
- * `_addDeleteAnimation`); 尚未混入时静默跳过, 本模块不依赖它们存在.
+ * Calls an optional method another lane may have mixed in (the drag snapshot `_snapDragPositions`, the
+ * delete animation `_addDeleteAnimation`); silently skipped while unmixed, since this module does not
+ * require them to exist.
  */
 function callOptional(roll: Roll, name: string, args: readonly unknown[]): void {
 	const fn = (roll as unknown as Record<string, unknown>)[name];
 	if (typeof fn === 'function') (fn as (...callArgs: unknown[]) => unknown).call(roll, ...args);
 }
 
-// ============ 方法 ============
+// ============ Methods ============
 /**
  * Note, selection, clipboard and play-highlight methods of `Roll`.
  *
@@ -107,8 +102,8 @@ function callOptional(roll: Roll, name: string, args: readonly unknown[]): void 
  * body with `this._x` intact.
  */
 export const rollNotesMethods = {
-	// ============ 音符查找 ============
-	/** 屏幕坐标下的音符; 从后往前找, 与绘制顺序一致 (后画的在上). */
+	// ============ Note lookup ============
+	/** Note under a screen point; searched back to front to match the paint order (later notes are on top). */
 	_getNoteAt(this: Roll, x: number, y: number): RollNote | null {
 		const cellW = this._cfg.cellW * this._zoomX();
 		const cellH = this._cfg.cellH * this._zoomY();
@@ -121,7 +116,7 @@ export const rollNotesMethods = {
 		return null;
 	},
 
-	/** 屏幕矩形覆盖到的音符 (含边缘相接); 两个角点顺序任意. */
+	/** Notes a screen rect covers (touching edges included); the two corners may come in any order. */
 	_getNotesInRect(this: Roll, x1: number, y1: number, x2: number, y2: number): RollNote[] {
 		const minX = Math.min(x1, x2);
 		const maxX = Math.max(x1, x2);
@@ -138,7 +133,7 @@ export const rollNotesMethods = {
 		return result;
 	},
 
-	/** 音符在 `notes` 中的下标; 找不到返回 -1. */
+	/** Index of a note in `notes`; -1 when not found. */
 	_findNoteById(this: Roll, id: string): number {
 		for (let i = 0; i < this.notes.length; i++) {
 			if (this.notes[i].id === id) return i;
@@ -146,38 +141,39 @@ export const rollNotesMethods = {
 		return -1;
 	},
 
-	// ============ 选区 ============
+	// ============ Selection ============
 	/**
-	 * 选中一个音符 (`additive` 为 false 时先清空).
+	 * Selects one note (clearing first when `additive` is false).
 	 *
-	 * legacy 还会把音符记到 `_touchedNote` 并回调 `onSelectionChanged`; 新模型里选区由宿主回写
-	 * (roll-mount 的 `setSelection`), 因此这里只改本实例的选区记录.
+	 * The legacy code also stored the note in `_touchedNote` and called back `onSelectionChanged`; in the
+	 * new model the host writes the selection back (roll-mount's `setSelection`), so this only touches
+	 * the instance's selection record.
 	 */
 	_selectNote(this: Roll, note: RollNote | null | undefined, additive: boolean): void {
 		if (!additive) this.selectedNotes = {};
 		if (note) this.selectedNotes[idOf(this, note)] = true;
 	},
 
-	/** 反选一个音符 (已选则取消, 未选则加入). */
+	/** Toggles one note (deselects when already selected, adds when not). */
 	_toggleSelection(this: Roll, note: RollNote): void {
 		const id = idOf(this, note);
 		if (this.selectedNotes[id]) delete this.selectedNotes[id];
 		else this.selectedNotes[id] = true;
 	},
 
-	/** 清空选区记录 (不重绘; 需要重绘的入口用 `clearSelection`). */
+	/** Clears the selection record (no repaint; entries that need one use `clearSelection`). */
 	_clearSelection(this: Roll): void {
 		this.selectedNotes = {};
 	},
 
-	/** 清空选区并重绘. */
+	/** Clears the selection and repaints. */
 	clearSelection(this: Roll): void {
 		this._clearSelection();
 		this._fullRedrawNeeded = true;
 		this.render();
 	},
 
-	/** 全选. */
+	/** Selects everything. */
 	selectAll(this: Roll): void {
 		this.selectedNotes = {};
 		for (const note of this.notes) this.selectedNotes[idOf(this, note)] = true;
@@ -185,7 +181,7 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 选中某一轨的全部音符 (`additive` 为 false 时先清空). */
+	/** Selects every note on one track (clearing first when `additive` is false). */
 	selectNotesInLayer(this: Roll, layer: number, additive: boolean): void {
 		if (!additive) this.selectedNotes = {};
 		for (const note of this.notes) {
@@ -195,7 +191,7 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 用一组 id 替换选区; 不做存在性校验, 传入的残留 id 只会出现在 `getSelectedNoteIds` 里. */
+	/** Replaces the selection with a set of ids; there is no existence check, so stale ids only show up in `getSelectedNoteIds`. */
 	selectNotes(this: Roll, noteIds: readonly string[]): void {
 		this.selectedNotes = {};
 		for (const id of noteIds) this.selectedNotes[id] = true;
@@ -204,21 +200,22 @@ export const rollNotesMethods = {
 	},
 
 	/**
-	 * 按音色筛选当前选区: 取消选中 `ignoreInstruments` 里的音色.
+	 * Filters the current selection by instrument: deselects the instruments listed in `ignoreInstruments`.
 	 *
-	 * 当前无选择时先全选再筛选 (等价于"在全部音符里筛选"), 与 legacy 一致.
+	 * With no selection it selects everything first and then filters (equivalent to "filter across all
+	 * notes"), as in the legacy editor.
 	 */
 	filterSelectionByInstrument(this: Roll, ignoreInstruments: readonly number[]): void {
 		const ignoreSet: Record<number, boolean> = {};
 		for (const instrument of ignoreInstruments) ignoreSet[instrument] = true;
 
-		// 无选择时先全选
+		// Select everything first when nothing is selected
 		if (Object.keys(this.selectedNotes).length === 0) {
 			this.selectedNotes = {};
 			for (const note of this.notes) this.selectedNotes[idOf(this, note)] = true;
 		}
 
-		// 移除忽略音色的音符
+		// Drop the notes of the ignored instruments
 		for (const note of this.notes) {
 			if (note.id && ignoreSet[note.instrument]) delete this.selectedNotes[note.id];
 		}
@@ -227,16 +224,16 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	// ============ 数据入口 ============
+	// ============ Data entry points ============
 	/**
-	 * 整体替换音符列表.
+	 * Replaces the whole note list.
 	 *
-	 * 底层防重叠: 同一 (tick, layer) 只保留第一个音符, 从根源杜绝「一个格子多个音符」; 缺 id 的
-	 * 补一个, 并把 id 计数器重置到最大序号之后 (删除留下的 id 空洞会撞上旧 id). 选区和播放高亮
-	 * 一起作废, 因为旧 id 已经不再指向任何音符.
+	 * Overlap defence at the bottom: a (tick, layer) keeps only its first note, so "several notes in one
+	 * cell" cannot happen at all; missing ids are filled in and the id counter is reset past the highest
+	 * number (id gaps left by deletions would otherwise collide with old ids). The selection and the
+	 * playback highlights are dropped too, because the old ids no longer point at any note.
 	 */
 	setNotes(this: Roll, notes: RollNote[] | null | undefined): void {
-		this._segKeyDirty = true;
 		const src = notes || [];
 		const seen: Record<string, boolean> = {};
 		const cleaned: RollNote[] = [];
@@ -256,11 +253,11 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 放置一个音符, 返回新音符; 同格已有的音符先被删掉 (一格只能有一个音符). */
+	/** Places one note and returns it; a note already in that cell is deleted first (one note per cell). */
 	addNote(this: Roll, draft: NoteDraft): RollNote {
 		const tick = draft.tick || 0;
 		const layer = draft.layer || 0;
-		// 完全不允许同一个格子出现多个音符: 先删除该位置现有的音符
+		// Several notes in one cell are never allowed: delete whatever sits in that spot first
 		for (let i = this.notes.length - 1; i >= 0; i--) {
 			const existing = this.notes[i];
 			if (existing.tick === tick && existing.layer === layer) this.notes.splice(i, 1);
@@ -282,7 +279,7 @@ export const rollNotesMethods = {
 		return note;
 	},
 
-	/** 删除一个音符并从选区里摘掉它. */
+	/** Deletes one note and removes it from the selection. */
 	removeNote(this: Roll, noteId: string): void {
 		for (let i = this.notes.length - 1; i >= 0; i--) {
 			if (this.notes[i].id === noteId) {
@@ -296,7 +293,7 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 删除某一轨的全部音符; 一个都没删时不重绘. */
+	/** Deletes every note on one track; no repaint when nothing was removed. */
 	removeNotesInLayer(this: Roll, layer: number): void {
 		let removed = false;
 		for (let i = this.notes.length - 1; i >= 0; i--) {
@@ -313,10 +310,11 @@ export const rollNotesMethods = {
 	},
 
 	/**
-	 * 按 id 批量删除音符.
+	 * Deletes notes in bulk by id.
 	 *
-	 * 一次删除是一个撤销步: 先把要删的音符排队进删除动画 (数量少时才算), 再整体重建列表, 因此
-	 * 上层只看到一次变更. 空列表也重绘一次, 让调用方的状态与画面同步.
+	 * One deletion is one undo step: the doomed notes are queued into the delete animation first (only
+	 * while there are few of them), then the list is rebuilt in one go, so the caller sees a single
+	 * change. An empty list still repaints once, keeping the caller's state and the picture in sync.
 	 */
 	removeNotesByIds(this: Roll, noteIds: readonly string[]): void {
 		if (!noteIds || noteIds.length === 0) {
@@ -327,7 +325,7 @@ export const rollNotesMethods = {
 		const idsMap: Record<string, boolean> = {};
 		for (const id of noteIds) idsMap[id] = true;
 
-		// 找出被删的音符, 传入动画
+		// Collect the notes being deleted and hand them to the animation
 		const removed: RollNote[] = [];
 		for (const note of this.notes) {
 			if (note.id && idsMap[note.id]) removed.push(note);
@@ -336,7 +334,7 @@ export const rollNotesMethods = {
 			for (const note of removed) callOptional(this, '_addDeleteAnimation', [note]);
 		}
 
-		// 立即从主列表删除
+		// Remove them from the main list straight away
 		const kept: RollNote[] = [];
 		for (const note of this.notes) {
 			if (!note.id || !idsMap[note.id]) kept.push(note);
@@ -348,22 +346,22 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 改一个音符的字段; tick 变化时重建空间索引. */
+	/** Updates fields of one note; a tick change rebuilds the spatial index. */
 	updateNote(this: Roll, noteId: string, updates: Partial<RollNote>): void {
 		const index = this._findNoteById(noteId);
 		if (index < 0) return;
-		// 字段名是运行期才知道的, 索引签名赋值是这里唯一不需要按字段分支的写法
+		// The field names are only known at runtime, so an index-signature assignment is the only way to avoid a per-field branch
 		const target = this.notes[index] as unknown as Record<string, unknown>;
 		for (const key of Object.keys(updates)) {
 			target[key] = (updates as Record<string, unknown>)[key];
 		}
-		// tick 变化需要重建索引
+		// A tick change requires rebuilding the index
 		if (updates.tick !== undefined) this._markNoteIndexDirty();
 		this._fullRedrawNeeded = true;
 		this.render();
 	},
 
-	/** 当前选中的音符 (按 `notes` 顺序). */
+	/** Currently selected notes (in `notes` order). */
 	getSelectedNotes(this: Roll): RollNote[] {
 		const result: RollNote[] = [];
 		for (const note of this.notes) {
@@ -372,52 +370,55 @@ export const rollNotesMethods = {
 		return result;
 	},
 
-	/** 选区记录的 id 列表 (可能含已删除音符的残留 id, 与 legacy 一致). */
+	/** Ids recorded in the selection (may include stale ids of deleted notes, as in the legacy editor). */
 	getSelectedNoteIds(this: Roll): string[] {
 		return Object.keys(this.selectedNotes);
 	},
 
-	// ============ 剪贴板 ============
-	/** 删除选中的音符 (一次批量删除). */
+	// ============ Clipboard ============
+	/** Deletes the selected notes (one bulk deletion). */
 	deleteSelected(this: Roll): void {
 		const ids = Object.keys(this.selectedNotes);
 		this.removeNotesByIds(ids);
 	},
 
-	/** 把选中的音符拷进剪贴板 (只留数据字段, 不带 id). */
+	/** Copies the selected notes into the clipboard (data fields only, no ids). */
 	copySelected(this: Roll): void {
 		this.clipboard = this.getSelectedNotes().map(clipboardEntry);
 	},
 
-	/** 剪贴板里是否有内容. */
+	/** Whether the clipboard holds anything. */
 	hasClipboard(this: Roll): boolean {
 		return this.clipboard.length > 0;
 	},
 
 	/**
-	 * 粘贴剪贴板, 返回新音符并让它们成为选区.
+	 * Pastes the clipboard, returns the new notes and makes them the selection.
 	 *
-	 * 目标 layer 先夹到 [0, trackCount-1] (避免粘到屏幕外, 且不改变音调 `key`), tick 不小于 0;
-	 * 被覆盖位置上的旧音符会被删掉, 保证一格只有一个音符.
+	 * The target layer is clamped to [0, trackCount-1] first (so nothing lands off-screen and the `key`
+	 * pitch is untouched); the tick follows the offset freely, left of zero included, because the
+	 * document's negative region is ordinary time. Notes already on the target cells are deleted,
+	 * keeping one note per cell.
 	 */
 	paste(this: Roll, offsetTick?: number, offsetLayer?: number): RollNote[] {
-		// 注意: 不能用 || 默认值, offset 为 0 时会被错误替换为 1, 导致粘贴位置偏移一格
+		// Note: do not use || defaults here — an offset of 0 would be replaced by 1 and shift the paste by one
+		// cell
 		const deltaTick = typeof offsetTick === 'number' ? offsetTick : 1;
 		const deltaLayer = typeof offsetLayer === 'number' ? offsetLayer : 0;
 		const newNotes: RollNote[] = [];
-		// 收集所有新音符的目标位置, 用于检测冲突
+		// Collect the target cell of every new note, used for conflict detection
 		const newPositions: Record<string, string> = {};
 		for (const src of this.clipboard) {
-			// clamp layer 到 [0, trackCount-1], 防止粘贴到屏幕外
+			// Clamp the layer to [0, trackCount-1] so nothing is pasted off-screen
 			const newLayer = Math.max(0, Math.min(this.trackCount - 1, src.layer + deltaLayer));
-			const newTick = Math.max(0, src.tick + deltaTick);
+			const newTick = src.tick + deltaTick;
 			const id = this._nextId();
 			const note: RollNote = {
 				id,
 				tick: newTick,
 				layer: newLayer,
 				instrument: src.instrument,
-				// 保留原音符 key (音调), 不随 layer 变化
+				// Keep the source key (pitch) even when the layer changes
 				key: typeof src.key === 'number' ? src.key : newLayer,
 				velocity: src.velocity,
 				pan: src.pan,
@@ -428,29 +429,30 @@ export const rollNotesMethods = {
 			newPositions[newTick + '_' + newLayer] = id;
 		}
 
-		// 底层防重叠: 删除被新音符覆盖的旧音符 (同一 tick+layer 位置, 且不是新粘贴的)
+		// Overlap defence at the bottom: delete the old notes the new ones cover (same tick+layer, and not
+		// freshly pasted)
 		const toRemove: string[] = [];
 		for (let i = this.notes.length - 1; i >= 0; i--) {
 			const oldNote = this.notes[i];
 			const occupant = newPositions[oldNote.tick + '_' + oldNote.layer];
 			if (!occupant || !oldNote.id) continue;
-			if (occupant === oldNote.id) continue; // 跳过新音符
+			if (occupant === oldNote.id) continue; // skip the new notes
 			toRemove.push(oldNote.id);
 		}
 		if (toRemove.length > 0) this.removeNotesByIds(toRemove);
 
 		this.selectedNotes = {};
 		for (const note of newNotes) this.selectedNotes[idOf(this, note)] = true;
-		// 关键: 初始化拖拽基准, 使粘贴的音符可以立即被拖动
+		// Important: seed the drag baseline so the pasted notes can be dragged right away
 		callOptional(this, '_snapDragPositions', []);
-		// 粘贴后不自动翻页 (保持当前视图), 仅标记索引脏和重绘
+		// No auto page turn after pasting (the view stays put); only mark the index dirty and repaint
 		this._markNoteIndexDirty();
 		this._fullRedrawNeeded = true;
 		this.render();
 		return newNotes;
 	},
 
-	/** 复制选中音符并立即向后错一拍粘贴 (返回新音符). */
+	/** Copies the selected notes and pastes them one tick later (returns the new notes). */
 	duplicateSelected(this: Roll): RollNote[] {
 		const selected = this.getSelectedNotes();
 		if (selected.length === 0) return [];
@@ -458,28 +460,29 @@ export const rollNotesMethods = {
 		return this.paste(1, 0);
 	},
 
-	// ============ 当前值 ============
-	/** 设置当前乐器; 之后放置的音符默认用它. */
+	// ============ Current values ============
+	/** Sets the current instrument; notes placed from now on default to it. */
 	setInstrument(this: Roll, instrument: number): void {
 		this.currentInstrument = instrument;
 	},
 
-	/** 设置当前选中的音调 (来自钢琴键盘); 未设置时为 undefined, 与 legacy 一致. */
+	/** Sets the selected pitch (from the piano keyboard); undefined when unset, as in the legacy editor. */
 	setSelectedKey(this: Roll, key: number): void {
 		this._selectedKey = Number.isFinite(key) ? key : -1;
 	},
 
-	/** 当前选中的音调; 未设置过时返回 undefined. */
+	/** Currently selected pitch; undefined when none was ever set. */
 	getSelectedKey(this: Roll): number | undefined {
 		const key = this._selectedKey;
 		return typeof key === 'number' && key >= 0 ? key : undefined;
 	},
 
-	// ============ 播放高亮 ============
+	// ============ Playback highlights ============
 	/**
-	 * 点亮这一批刚被播放的音符 (按 id 记 1s 的播放高亮).
+	 * Lights the batch of notes the transport just played (a 1s playback highlight keyed by note id).
 	 *
-	 * 只在动画循环没跑时补一次清理与启动, 避免每批音符都重入循环.
+	 * Pruning and restarting are only done once while the animation loop is idle, so every batch of notes
+	 * does not re-enter the loop.
 	 */
 	highlightPlayingNotes(this: Roll, noteArray: readonly RollNote[] | null | undefined): void {
 		if (!noteArray || noteArray.length === 0) return;
@@ -495,18 +498,18 @@ export const rollNotesMethods = {
 		}
 	},
 
-	/** 清掉所有播放高亮 (音符与轨道). */
+	/** Clears all playback highlights (notes and tracks). */
 	clearPlayHighlights(this: Roll): void {
 		this._playHighlights = {};
 		this.clearTrackHighlights();
 	},
 
 	/**
-	 * 丢弃已结束的播放高亮, 并链上轨道高亮的清理.
+	 * Drops finished playback highlights and chains the track highlight pruning.
 	 *
-	 * 这个版本替换 `roll.ts` 里的占位实现: 那里的版本只清音符高亮, 轨道高亮会永不过期
-	 * (`_hasActiveHighlights` 一直为真, 30fps 动画循环也停不下来), legacy 在同一个位置链了
-	 * `_processTrackHighlights`.
+	 * This version replaces the placeholder in `roll.ts`: that one only cleared note highlights, so track
+	 * highlights never expired (`_hasActiveHighlights` stayed true and the 30fps animation loop could not
+	 * stop), whereas the legacy code chained `_processTrackHighlights` in the same place.
 	 */
 	_processPlayHighlights(this: Roll): void {
 		const now = performance.now();
@@ -517,7 +520,7 @@ export const rollNotesMethods = {
 		this._processTrackHighlights();
 	},
 
-	/** 开关音符触发时的轨道高亮; 关闭时立刻清掉现有高亮. */
+	/** Enables/disables track highlights on note triggers; disabling clears the existing ones at once. */
 	setTrackHighlightEnabled(this: Roll, enabled: boolean): void {
 		this.trackHighlightEnabled = !!enabled;
 		if (!this.trackHighlightEnabled) this._trackHighlights = {};
@@ -525,16 +528,17 @@ export const rollNotesMethods = {
 		this.render();
 	},
 
-	/** 清掉所有轨道高亮 (不影响播放高亮的生命周期). */
+	/** Clears all track highlights (the note highlight lifetimes are unaffected). */
 	clearTrackHighlights(this: Roll): void {
 		this._trackHighlights = {};
 	},
 
 	/**
-	 * 播放到某个 tick 时调用: 记录该 tick 触发音符所在轨道的高亮.
+	 * Called when playback reaches a tick: records a highlight for the tracks of the notes triggered there.
 	 *
-	 * 同一轨道允许多个高亮实例并发叠加 (短时间内重复触发时不互相阻塞, 呈现彩色闪烁效果); 同一批
-	 * 音符中同一轨道有多个音符时保留音量最大者, 由它决定高亮中心位置与颜色.
+	 * One track may stack several highlight instances at once (repeated triggers in quick succession do
+	 * not block each other, giving a colourful flicker); when one batch has several notes on the same
+	 * track, the loudest wins and sets the highlight's centre position and colour.
 	 */
 	highlightTriggeredTracks(this: Roll, noteArray: readonly RollNote[] | null | undefined): void {
 		if (!this.trackHighlightEnabled || !noteArray || noteArray.length === 0) return;
@@ -565,13 +569,13 @@ export const rollNotesMethods = {
 				key: winner.key,
 				instrument: winner.instrument,
 			});
-			// 并发上限: 密集音符下丢弃最旧实例, 避免叠加过曝与无限增长
+			// Concurrency cap: with dense notes drop the oldest instance, avoiding over-bright stacking and unbounded growth
 			if (list.length > MAX_TRACK_HIGHLIGHTS) list.splice(0, list.length - MAX_TRACK_HIGHLIGHTS);
 		}
 		if (!this.isPlaying && !this._animLoopRunning) this._startAnimLoop();
 	},
 
-	/** 丢弃已淡出的轨道高亮实例, 列表空了连键一起删掉. */
+	/** Drops faded track highlight instances, deleting the key itself once the list is empty. */
 	_processTrackHighlights(this: Roll): void {
 		const now = performance.now();
 		const highlights = this._trackHighlights as Record<string, TrackHighlight[]>;
@@ -589,27 +593,29 @@ export const rollNotesMethods = {
 	},
 };
 
-/** 本模块提供的全部方法签名. */
+/** Every method signature this module provides. */
 export type RollNotesMethodSet = typeof rollNotesMethods;
 
 /**
- * 混入 `Roll` 的音符方法, 含它们读写的私有字段.
+ * Note methods mixed onto `Roll`, including the private fields they read and write.
  *
- * 方法以对象形式混入 `Roll.prototype`; 本模块内部互调通过 `this: Roll` 的显式签名解析.
+ * The methods are mixed into `Roll.prototype` as an object; calls within this module resolve through the
+ * explicit `this: Roll` signature.
  */
 export interface RollNotesMethods extends RollNotesMethodSet {}
 
 /**
- * 把音符/选区/剪贴板方法与播放高亮挂到 `Roll.prototype` 上.
+ * Attaches the note/selection/clipboard methods and the playback highlights to `Roll.prototype`.
  *
- * 由 `roll.ts` 在混入相机方法之后调用一次; 收构造器而不是实例, 因为这些方法只存在于原型上.
+ * Called once by `roll.ts` after the camera methods are mixed in; it takes the constructor rather than an
+ * instance because these methods only exist on the prototype.
  */
 export function installNotesMethods(RollCtor: { prototype: object }): void {
 	Object.assign(RollCtor.prototype, rollNotesMethods);
 }
 
 declare module './roll' {
-	/** `Roll` 拿到音符/选区方法后的实例类型. */
+	/** Instance type of `Roll` once it has the note/selection methods. */
 	interface Roll extends RollNotesMethods {}
 }
 

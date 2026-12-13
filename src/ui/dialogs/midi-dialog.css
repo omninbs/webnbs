@@ -98,7 +98,7 @@
 }
 
 .midi-import-table tbody tr.excluded td {
-	background: rgba(0, 0, 0, 0.45);
+	background: #101010;
 }
 
 .midi-import-table tbody tr.excluded .midi-control,

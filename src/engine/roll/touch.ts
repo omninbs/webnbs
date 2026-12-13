@@ -10,9 +10,8 @@
  *
  * Edits and menus leave through `RollIntents` (the mouse layer's table); note selection, dragging,
  * painting and the track panel are the methods the interaction layer installs, so `bindTouchEvents`
- * must run after `bindRollEvents`. Two legacy branches have no owner in the current tree and are
- * routed instead of reimplemented: lyric/audio blocks report the press through `onLanePress`, and
- * the segment timeline scrolls or seeks (its block dragging/box selecting has no model yet).
+ * must run after `bindRollEvents`. One legacy branch has no owner in the current tree and is routed
+ * instead of reimplemented: lyric/audio blocks report the press through `onLanePress`.
  */
 
 import type { Roll } from './roll';
@@ -22,11 +21,8 @@ import {
 	initTouchState,
 	makeSelectionRect,
 	scrubTo,
-	segmentAreaContains,
 	selectionRect,
 	selectionRectTo,
-	segSeekToX,
-	setSegmentScrollY,
 	setSelectionRect,
 	volumeKnobDrag,
 	_cancelLongPress,
@@ -39,17 +35,17 @@ import {
 } from './touch-support';
 import { _paintStroke } from './wheel';
 
-/** 音轨拖拽手柄的等待时长 (ms). */
+/** Wait (ms) before a track drag handle starts dragging. */
 const TRACK_DRAG_DELAY = 250;
 
-// ============ 触摸开始 ============
+// ============ Touch start ============
 export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
-	// 全局标记: 刚关闭弹窗, 这次 touchstart 不应触发任何交互; 进度条/时间轴拖动不受此限制
+	// Global flag: a popup was just closed, so this touchstart must not trigger any interaction; progress bar / timeline drags are exempt
 	let isProgressBarArea = false;
 	if (e.touches.length === 1) {
 		const rect0 = roll.canvas.getBoundingClientRect();
 		const ty0 = e.touches[0].clientY - rect0.top;
-		// 时间栏区域 (顶部/底部布局通用) 通过统一分区判定
+		// The timeline bar region (top and bottom layouts alike) is decided by the shared zone lookup
 		if (roll._timelineZoneAt(ty0) !== null) isProgressBarArea = true;
 	}
 	if (roll._suppressNextClick && !isProgressBarArea) {
@@ -68,7 +64,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		const pinchDx = t1.clientX - t2.clientX;
 		const pinchDy = t1.clientY - t2.clientY;
 		roll._pinchDist = Math.sqrt(pinchDx * pinchDx + pinchDy * pinchDy);
-		// 自由缩放: 同时记录横/纵间距, 移动时两个方向各自按比例缩放 (无主轴锁定)
+		// Free zoom: record both spacings, then scale each direction by its own ratio while moving (no dominant-axis lock)
 		roll._pinchDX0 = Math.max(1, Math.abs(pinchDx));
 		roll._pinchDY0 = Math.max(1, Math.abs(pinchDy));
 		roll._pinchLastDX = roll._pinchDX0;
@@ -81,7 +77,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 只读模式: 单指仅平移/拖动时间栏, 不放置或修改音符
+	// Read-only mode: one finger only pans / drags the timeline bar, never placing or editing notes
 	if (e.touches.length === 1 && roll.isReadOnlyMode?.() === true) {
 		const roTouch = e.touches[0];
 		const roRect = roll.canvas.getBoundingClientRect();
@@ -115,25 +111,14 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 	const x = touch.clientX - rect.left;
 	const y = touch.clientY - rect.top;
 
-	// 片段编辑模式: 片段区只有空白滑动/拖动播放头, 块交互尚无模型
-	if (roll.segmentsEditMode && segmentAreaContains(roll, y)) {
-		roll._touchStartX = x;
-		roll._touchStartY = y;
-		roll._lastTouchX = x;
-		roll._lastTouchY = y;
-		roll._touchMoved = false;
-		roll._segBlankAxis = null;
-		roll._touchMode = 'seg-blank';
-		return;
-	}
-	// 同步 _lastMouseX/Y, 使粘贴与长按菜单可以使用最后触摸位置
+	// Sync _lastMouseX/Y so paste and the long-press menu can use the last touch position
 	roll._lastMouseX = x;
 	roll._lastMouseY = y;
 	const pw = roll._currentPanelWidth;
 
-	// 时间栏分区判定: 'progress' 进度条 / 'ruler' 刻度标尺 / null 编辑区
+	// Timeline zone test: 'progress' progress bar / 'ruler' time ruler / null edit area
 	const tlZone = roll._timelineZoneAt(y);
-	// 滑动条: 左右翻页 (拖动滚动视图, 不跳播放头), 顶部/底部布局通用
+	// Slider: pages left/right (dragging scrolls the view without moving the playhead), in both top and bottom layouts
 	if (tlZone === 'progress') {
 		roll._isDraggingProgressBar = true;
 		roll._touchMode = 'progress-drag';
@@ -145,7 +130,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 歌词轨道行: 块交互由轨道子系统接管, 本层只报文并保留滑动
+	// Lyric track rows: block interaction belongs to the track subsystem, this layer only reports the press and keeps panning
 	const lyricTouchLane = roll._lyricLaneAtY(y);
 	if (lyricTouchLane >= 0 && x >= pw) {
 		roll._touchStartX = x;
@@ -160,7 +145,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 音频轨道行: 同上, 按下报文, 滑动由本层负责
+	// Audio track rows: same as above, the press is reported and this layer handles the pan
 	const audioTouchLane = roll._audioLaneAtY(y);
 	if (audioTouchLane >= 0 && x >= pw) {
 		roll._touchStartX = x;
@@ -175,7 +160,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 时间轴标尺: 拖动时时间直接跟随手指 (像素级, 不吸附网格)
+	// Time ruler: while dragging, time follows the finger directly (pixel level, no grid snapping)
 	if (tlZone === 'ruler' && x >= pw) {
 		roll._isTimelineDrag = true;
 		roll._touchMode = 'timeline-drag';
@@ -189,7 +174,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 播放头拖拽: 触摸编辑区内播放头红线附近 (移动端增大触控宽度到16px)
+	// Playhead drag: touch near the red playhead line inside the edit area (the touch width is widened to 16px on mobile)
 	if (y >= roll._cfg.timelineHeight && x >= pw) {
 		const tphTick = roll.playheadTick ?? 0;
 		const tphX = roll._tickToScreen(tphTick);
@@ -205,11 +190,11 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		}
 	}
 
-	// 检查是否点击了左侧音轨信息区的按钮
-	if (!roll.segmentsEditMode && x < pw && y >= roll._cfg.timelineHeight) {
+	// Check whether a button in the left track info panel was hit
+	if (x < pw && y >= roll._cfg.timelineHeight) {
 		const hitResult = roll._hitTestTrackPanel?.(x, y) ?? null;
 		if (hitResult) {
-			// 音量旋钮: 按下即进入垂直拖动 (无需长按), 与桌面/片段模式手感一致
+			// Volume knob: the press starts a vertical drag straight away (no long press needed)
 			if (hitResult.type === 'volume') {
 				const tvInfo = roll.getTrackInfo(hitResult.layer);
 				roll._volumeKnobDrag = {
@@ -226,7 +211,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 				roll._lastTouchY = y;
 				return;
 			}
-			// 拖动手柄: 长按后进入拖拽模式 (NBS/歌词/音频轨道同一套流程)
+			// Drag handle: a long press enters drag mode (the same flow for NBS, lyric and audio tracks)
 			if (hitResult.type === 'drag' || hitResult.type === 'lyric-drag' || hitResult.type === 'audio-drag') {
 				const touchDragRow = roll._dragRowOfHit(hitResult);
 				roll._touchMode = 'track-drag-pending';
@@ -237,19 +222,19 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 				roll._draggedTrackLayer = touchDragRow;
 				roll._dragTargetLayer = touchDragRow;
 				roll._trackDragStartY = y;
-				// 长按后进入拖拽模式
+				// Enter drag mode after the long press
 				roll._trackDragTimer = window.setTimeout(() => {
 					roll._touchMode = 'track-drag';
 					roll._isDraggingTrack = true;
 					roll._trackDragGrabY = roll._lastTouchY;
-					// 清空上一次残留的位移; 若上一次排序动画尚未提交, 先立即提交, 避免丢失
+					// Clear the offset left over from last time; if the previous reorder animation has not been committed yet, commit it now so nothing is lost
 					if (roll._trackAnimPendingReorder) roll._commitTrackReorderIfPending();
 					else roll._stopTrackAnim();
 					roll.render();
 				}, TRACK_DRAG_DELAY);
 				return;
 			}
-			// 记录点击的按钮, 等待 touchend 时触发, 避免误触
+			// Remember the pressed button and fire it on touchend, so a stray touch cannot trigger it
 			roll._pendingTrackButton = hitResult;
 			roll._pendingTrackClientX = touch.clientX;
 			roll._pendingTrackClientY = touch.clientY;
@@ -260,7 +245,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		}
 	}
 
-	// 选轨模式: 点击选择音轨行 (演奏模式 / 歌曲压缩的通用选轨)
+	// Track selection mode: tapping selects a track row (shared by performance mode and song compression)
 	if (roll.currentTool === 'performance' || roll._trackSelectMode) {
 		const perfLayer = roll._screenToLayer(y);
 		if (perfLayer >= 0 && perfLayer < roll.trackCount) {
@@ -282,7 +267,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 触控画笔/橡皮: 手指按下滑过即放置/删除, 不进入长按/平移/画布 pan —— "滑动即绘制"
+	// Touch brush/eraser: a finger press and slide places or deletes, without long press, pan or canvas pan — "slide to draw"
 	if ((roll.currentTool === 'brush' || roll.currentTool === 'eraser')
 		&& x >= pw && y >= roll._cfg.timelineHeight) {
 		roll._touchStartX = x;
@@ -292,10 +277,10 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		roll._touchMoved = false;
 		roll._dragStartX = x;
 		roll._dragStartY = y;
-		roll._lastPaintTick = -1;
+		roll._lastPaintTick = Number.NaN;
 		roll._lastPaintLayer = -1;
 		roll._touchMode = 'paint';
-		// 按下即画/擦 (首次按下走标准流程, 记录一次 undo)
+		// Draw/erase on press (the first press goes through the standard path and records one undo)
 		_paintStroke(roll, x, y, true);
 		return;
 	}
@@ -317,37 +302,37 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 
 	if (clickedNote) {
 		if (roll.currentTool === 'select') {
-			// 触控选择工具: 点击音符 = 多选/取消 (等效一直按住 Ctrl), 不清除已有选区
+			// Touch select tool: tapping a note toggles it in the multi-selection (as if Ctrl were held), without clearing the existing selection
 			roll._toggleSelection(clickedNote);
-			// 仅当该音符仍处于选中状态时才允许拖动 (刚被取消选中的音符不拖动)
+			// Drag only while the note is still selected (a note just toggled off does not drag)
 			if (clickedNote.id && roll.selectedNotes[clickedNote.id]) {
 				roll._beginDragPreview(x, y, clickedNote.id);
 			}
 		} else {
-			// 如果点击的已是选中音符且有多选，保持选择不变
+			// If the pressed note is already part of a multi-selection, leave the selection untouched
 			if (!(clickedNote.id && roll.selectedNotes[clickedNote.id]
 				&& Object.keys(roll.selectedNotes).length > 1)) {
 				roll._selectNote(clickedNote, false);
 			}
-			// 触摸按下音符时记录拖动预览锚点 (移动时音符跟随手指, 不跳格)
+			// Record the drag preview anchor when a note is pressed (the notes follow the finger instead of jumping cells)
 			if (clickedNote.id) roll._beginDragPreview(x, y, clickedNote.id);
 		}
 	} else if (roll.currentTool === 'select') {
-		// 触控选择工具: 空白处按下立即开始框选 (additive, 不清除已有选区), 选框直接跟手
+		// Touch select tool: pressing empty space starts a marquee at once (additive, keeping the existing selection), and it follows the finger directly
 		roll._isSelecting = true;
 		roll._selectStartTick = roll._screenToTick(x);
 		roll._selectStartLayer = roll._screenToLayer(y);
 		setSelectionRect(roll, makeSelectionRect(roll, x, y, x, y));
 	}
-	// 其余情况: 移动端点击空白处不清除选区, 只能通过取消选择按钮清除
+	// Everything else: on mobile a tap on empty space does not clear the selection, only the deselect button does
 
-	// 选择工具下按在空白处 → 直接进入框选模式 (drag-select); 其余仍是 tap
+	// Pressing empty space with the select tool goes straight into marquee mode (drag-select); everything else stays a tap
 	roll._touchMode = (roll.currentTool === 'select' && !clickedNote) ? 'drag-select' : 'tap';
-	// 框选模式不需要长按菜单, 不启动长按定时器, 避免 600ms 后误触发长按动画打断框选
+	// Marquee mode needs no long-press menu, so no long-press timer starts and nothing interrupts the marquee after 600ms
 	if (roll._touchMode !== 'drag-select') _startLongPressTimer(roll, clickedNote);
 }
 
-// ============ 触摸移动 ============
+// ============ Touch move ============
 export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	e.preventDefault();
 
@@ -361,7 +346,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	const rect = roll.canvas.getBoundingClientRect();
 	const x = touch.clientX - rect.left;
 	const y = touch.clientY - rect.top;
-	// 音量旋钮拖动: 垂直位移换算音量
+	// Volume knob drag: vertical movement maps to volume
 	if (roll._touchMode === 'volume-knob') {
 		const vk = volumeKnobDrag(roll);
 		if (vk) {
@@ -371,54 +356,19 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 			return;
 		}
 	}
-	// 片段模式空白区: 按主轴决定滚动视图 / 拖动播放头
-	if (roll._touchMode === 'seg-blank') {
-		const sbDx = x - roll._touchStartX;
-		const sbDy = y - roll._touchStartY;
-		if (!roll._segBlankAxis) {
-			if (Math.abs(sbDy) > 12 && Math.abs(sbDy) > Math.abs(sbDx) * 1.2) {
-				roll._segBlankAxis = 'scroll';
-				roll._touchMoved = true;
-			} else if (Math.abs(sbDx) > 10) {
-				roll._segBlankAxis = 'seek';
-				roll._touchMoved = true;
-			}
-		}
-		if (roll._segBlankAxis === 'scroll') {
-			const sbPan = roll._lastTouchY - y;
-			if (sbPan) {
-				setSegmentScrollY(roll, (roll._segScrollY || 0) + sbPan);
-				roll._fullRedrawNeeded = true;
-				roll.requestRender();
-			}
-			roll._lastTouchX = x;
-			roll._lastTouchY = y;
-			return;
-		}
-		if (roll._segBlankAxis === 'seek') {
-			segSeekToX(roll, x);
-			roll._lastTouchX = x;
-			roll._lastTouchY = y;
-			roll._fullRedrawNeeded = true;
-			roll.requestRender();
-			return;
-		}
-		roll._lastTouchX = x;
-		roll._lastTouchY = y;
-		return;
-	}
 
 	const dx = Math.abs(x - roll._touchStartX);
 	const dy = Math.abs(y - roll._touchStartY);
 
-	// 歌词/音频轨道行: 块交互由轨道子系统处理, 本层把移动转成画布平移
+	// Lyric/audio track rows: block interaction belongs to the track subsystem, this layer turns the move into a canvas pan
 	if (roll._touchMode === 'lyric-blank' || roll._touchMode === 'audio-blank') {
 		if (dx > 6 || dy > 6) roll._touchMoved = true;
 		const pDx = roll._lastTouchX - x;
 		const pDy = roll._lastTouchY - y;
 		if (Math.abs(pDx) > 0 || Math.abs(pDy) > 0) {
-			roll.scrollX = Math.max(0, roll.scrollX + pDx);
+			roll.scrollX = roll.scrollX + pDx;
 			roll.scrollY = roll.scrollY + pDy;
+			roll._clampScrollX();
 			roll._clampScrollY();
 			roll._fullRedrawNeeded = true;
 			roll.requestRender();
@@ -435,7 +385,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 时间轴标尺拖拽: 时间连续跟随手指
+	// Time ruler drag: time follows the finger continuously
 	if (roll._touchMode === 'timeline-drag' && roll._isTimelineDrag) {
 		scrubTo(roll, x);
 		roll._lastTouchX = x;
@@ -445,7 +395,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 顶部滑动条拖拽 (左右翻页滚动视图)
+	// Top slider drag (pages the view left/right)
 	if (roll._touchMode === 'progress-drag' && roll._isDraggingProgressBar) {
 		roll._scrollFromSliderX(x, false);
 		roll._lastTouchX = x;
@@ -455,9 +405,9 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 轨道拖拽排序 - 等待长按
+	// Track drag reorder - waiting for the long press
 	if (roll._touchMode === 'track-drag-pending') {
-		// 移动超过阈值则取消长按, 转为平移
+		// Moving past the threshold cancels the long press and becomes a pan
 		if (dy > 10 || dx > 10) {
 			if (roll._trackDragTimer) {
 				clearTimeout(roll._trackDragTimer);
@@ -477,7 +427,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		return;
 	}
 
-	// 音轨按钮点击中途移动判定
+	// Mid-gesture movement test for a track panel button
 	if (roll._touchMode === 'track-btn') {
 		if (dx > 8 || dy > 8) {
 			roll._pendingTrackButton = null;
@@ -487,7 +437,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		}
 	}
 
-	// 触控画笔/橡皮: 滑过即连续放置/删除 (不做移动阈值判定, 保持"滑动即绘制")
+	// Touch brush/eraser: slides place or delete continuously (no movement threshold, staying "slide to draw")
 	if (roll._touchMode === 'paint') {
 		_paintStroke(roll, x, y, false);
 		roll._lastTouchX = x;
@@ -499,17 +449,17 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 
 	if (!roll._touchMoved && (dx > 10 || dy > 10)) roll._touchMoved = true;
 
-	// 已在长按动画态, 且用户开始移动 → 隐藏动画, 进入选择框/拖拽模式
+	// Already in the long-press animation and the finger starts moving → hide the animation, switch to marquee/drag
 	if (roll._touchMode === 'longpress-anim' && roll._touchMoved) {
 		_fadeOutAnimation(roll);
 		_cancelLongPress(roll);
 		if (roll._touchedNote) {
-			// 长按音符后移动 → 拖拽音符
+			// Moving after a long press on a note → drag the notes
 			roll._snapDragPositions();
 			roll._touchMode = 'select';
 			roll._isDraggingNote = true;
 		} else {
-			// 长按空白后移动 → 选区模式 (additive=true, 不清除已选)
+			// Moving after a long press on empty space → marquee mode (additive=true, keeping the current selection)
 			roll._touchMode = 'drag-select';
 			roll._isSelecting = true;
 			roll._selectStartTick = roll._screenToTick(roll._dragStartX);
@@ -518,7 +468,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		}
 	}
 
-	// 未达到长按触发, 已移动: 取消长按, 进入拖拽/平移
+	// Moved before the long press fired: cancel the long press and switch to drag/pan
 	if (roll._touchMoved && !roll._longPressFired && roll._touchMode === 'tap') {
 		_cancelLongPress(roll);
 		if (roll._touchedNote) {
@@ -531,7 +481,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	}
 
 	if (roll._touchMode === 'select' && roll._isDraggingNote) {
-		// 音符跟随手指实时预览, 并吸附到最近格 (显示目标格描边)
+		// Notes preview live under the finger and snap to the nearest cell (the target cell is outlined)
 		roll._updateDragPreview(x, y);
 		roll._lastTouchX = x;
 		roll._lastTouchY = y;
@@ -541,14 +491,10 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		const pDx = roll._lastTouchX - x;
 		const pDy = roll._lastTouchY - y;
 		if (Math.abs(pDx) > 0 || Math.abs(pDy) > 0) {
-			roll.scrollX = Math.max(0, roll.scrollX + pDx);
-			// 片段模式的纵向视图用独立变量 _segScrollY, 必须分流
-			if (roll.segmentsEditMode) {
-				setSegmentScrollY(roll, (roll._segScrollY || 0) + pDy);
-			} else {
-				roll.scrollY = roll.scrollY + pDy;
-				roll._clampScrollY();
-			}
+			roll.scrollX = roll.scrollX + pDx;
+			roll.scrollY = roll.scrollY + pDy;
+			roll._clampScrollX();
+			roll._clampScrollY();
 			roll._lastTouchX = x;
 			roll._lastTouchY = y;
 			roll._fullRedrawNeeded = true;
@@ -564,24 +510,15 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	}
 }
 
-// ============ 触摸结束 ============
+// ============ Touch end ============
 export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
-	// 音量旋钮拖动收口: 松手时提交最终音量
+	// Close out a volume knob drag: commit the final volume on release
 	if (roll._volumeKnobDrag) {
 		roll._touchMode = 'none';
 		finishKnobDrag(roll);
 		return;
 	}
-	// 片段模式空白区: 未滑动就抬手 → seek 到按下位置
-	if (roll._touchMode === 'seg-blank') {
-		if (!roll._touchMoved && !roll._segBlankAxis) segSeekToX(roll, roll._touchStartX);
-		roll._touchMode = 'none';
-		roll._segBlankAxis = null;
-		roll._fullRedrawNeeded = true;
-		roll.render();
-		return;
-	}
-	// 若本次不是音符拖动, 清理拖动预览状态
+	// Unless this is a note drag, clear the drag preview state
 	if (roll._touchMode !== 'select' || !roll._isDraggingNote) roll._dragPreview = null;
 
 	if (roll._touchMode === 'playhead-drag') {
@@ -592,13 +529,13 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		return;
 	}
 
-	// 歌词/音频轨道行: 块交互由轨道子系统在按下时报文, 抬手只复位
+	// Lyric/audio track rows: the track subsystem already got the press, the release only resets
 	if (roll._touchMode === 'lyric-blank' || roll._touchMode === 'audio-blank') {
 		roll._touchMode = 'none';
 		return;
 	}
 
-	// 时间轴标尺拖拽结束: 时间已在拖动中落到指针处, 抬手不再修正
+	// Time ruler drag ended: time already landed under the pointer while dragging, the release does not correct it
 	if (roll._touchMode === 'timeline-drag') {
 		roll._isTimelineDrag = false;
 		roll._touchMode = 'none';
@@ -607,7 +544,7 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		return;
 	}
 
-	// 顶部进度条拖拽结束
+	// Top progress bar drag ended
 	if (roll._touchMode === 'progress-drag') {
 		roll._isDraggingProgressBar = false;
 		roll._touchMode = 'none';
@@ -630,7 +567,7 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 
 	if (roll._touchMode === 'track-drag' && roll._isDraggingTrack) {
 		roll._touchMode = 'none';
-		roll._settleTrackDrag();  // 归位动画收敛后再提交重排
+		roll._settleTrackDrag();  // commit the reorder once the settle animation has converged
 		return;
 	}
 
@@ -639,7 +576,7 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		roll._pendingTrackButton = null;
 		roll._touchMode = 'none';
 		if (btn) {
-			// 面板处理器只读 clientX/clientY, 合成事件足够
+			// The panel handler only reads clientX/clientY, so a synthetic event is enough
 			const synthE = {
 				clientX: roll._pendingTrackClientX || 0,
 				clientY: roll._pendingTrackClientY || 0,
@@ -662,10 +599,10 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		return;
 	}
 
-	// 触控画笔/橡皮: 手指抬起结束绘制
+	// Touch brush/eraser: lifting the finger ends the stroke
 	if (roll._touchMode === 'paint') {
 		roll._touchMode = 'none';
-		roll._lastPaintTick = -1;
+		roll._lastPaintTick = Number.NaN;
 		roll._lastPaintLayer = -1;
 		roll._fullRedrawNeeded = true;
 		roll.render();
@@ -700,7 +637,7 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		return;
 	}
 
-	// 长按动画模式: 按住期间没有移动就松开 → 弹出菜单
+	// Long-press animation mode: released without moving → open the menu
 	if (roll._touchMode === 'longpress-anim') {
 		_cancelLongPress(roll);
 		_showLongPressMenu(roll, roll._longPressIsOnNote, Object.keys(roll.selectedNotes).length > 0);
@@ -713,10 +650,10 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 
 	if (!roll._touchMoved && !roll._longPressFired) {
 		if (roll.currentTool === 'performance') {
-			// 演奏模式不在 touchend 放置音符, 已在 touchstart 处理选择
+			// Performance mode does not place notes on touchend; selection was already handled in touchstart
 		} else if (roll._touchedNote) {
 			if (roll.currentTool === 'select') {
-				// 选择工具: 选择状态已在 touchstart 通过 _toggleSelection 处理
+				// Select tool: the selection was already handled in touchstart by _toggleSelection
 			} else {
 				roll._selectNote(roll._touchedNote, false);
 			}
@@ -726,13 +663,13 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		} else {
 			const tick2 = roll._screenToTick(roll._touchStartX);
 			const layer2 = roll._screenToLayer(roll._touchStartY);
-			if (tick2 >= 0 && layer2 >= 0 && layer2 < roll.trackCount) {
+			if (layer2 >= 0 && layer2 < roll.trackCount) {
 				const selectedKey = roll._selectedKey;
 				const useKey = selectedKey !== undefined && selectedKey !== null && selectedKey >= 0
 					? selectedKey
 					: layer2;
 				roll._intents?.onAddNote(tick2, layer2, useKey);
-				// 放置已由应用层触发重绘, 无需重复 render
+				// Placing already triggers a redraw in the app layer, no extra render needed
 			}
 		}
 	}
@@ -741,10 +678,11 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 }
 
 /**
- * 把触摸监听装到画布上, 并写入触摸状态机的初值 (与 legacy 构造函数一致).
+ * Installs the touch listeners on the canvas and seeds the touch state machine (matching the legacy constructor).
  *
- * touchstart/touchmove 必须 `passive: false` 才能阻止浏览器缩放/滚动; touchend/touchcancel 走
- * 默认模式, 与 legacy 相同. 先调用 `bindRollEvents` 装好交互方法, 再调用本函数.
+ * touchstart/touchmove must be `passive: false` to stop the browser from zooming/scrolling; touchend and
+ * touchcancel use the default mode, as in the legacy editor. Call `bindRollEvents` to install the
+ * interaction methods first, then this function.
  */
 export function bindTouchEvents(roll: Roll): void {
 	const host = roll as TouchRoll;
@@ -764,8 +702,8 @@ export function bindTouchEvents(roll: Roll): void {
 	});
 }
 
-// ============ 对外导出 ============
-// 拆分前这些符号直接从本模块导出; 调用方只认 `./touch`, 因此这里原样转发.
+// ============ Re-exports ============
+// Before the split these symbols were exported straight from this module; callers only know `./touch`, so they are forwarded unchanged.
 export { _cancelLongPress, _fadeOutAnimation, _startLongPressAnimation, _startLongPressTimer } from './touch-support';
 export { _startEdgeAutoScroll, _stopEdgeAutoScroll, _updateEdgeAutoScroll } from './touch-support';
 export type { SelectionRect, TouchMode } from './touch-support';

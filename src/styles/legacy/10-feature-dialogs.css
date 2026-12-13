@@ -1,6 +1,6 @@
-/* 10-feature-dialogs.css — 功能弹窗可视化控件与整页适配 */
+/* 10-feature-dialogs.css — visual controls in feature dialogs and full-page adaptation */
 /* ==================================================================
-   功能弹窗: 可视化控件 (音高滚轮 / 间隔滑块 / 规律矩阵)
+   Feature dialogs: visual controls (pitch wheel / interval slider / pattern matrix)
    ================================================================== */
 .dlg-slider-row {
     display: flex;
@@ -49,7 +49,7 @@
     background: color-mix(in srgb, var(--accent) 16%, transparent);
     color: var(--text-primary);
 }
-/* 迷你节拍示意 (音符块 / 空位) */
+/* Mini beat diagram (note blocks / empty slots) */
 .dlg-meter {
     display: flex;
     align-items: center;
@@ -78,10 +78,10 @@
     width: 1px;
     height: 15px;
     margin: 0 3px;
-    background: rgba(255, 255, 255, 0.16);
+    background: #414141;
 }
 
-/* 音高滚轮 (可视化半音轨) */
+/* Pitch wheel (visualized semitone track) */
 .pitch-roller {
     position: relative;
     padding: 8px 10px 6px;
@@ -109,13 +109,13 @@
     flex: 1 1 0;
     min-width: 0;
     border-right: 1px solid rgba(0, 0, 0, 0.28);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03));
+    background: linear-gradient(180deg, #343434, #242424);
 }
 .pitch-cell.is-black {
-    background: linear-gradient(180deg, rgba(17,17,17, 0.92), rgba(29,29,29, 0.92));
+    background: linear-gradient(180deg, #121212, #1d1d1d);
 }
 .pitch-cell.is-center {
-    background: linear-gradient(180deg, rgba(111,169,230, 0.30), rgba(111,169,230, 0.10));
+    background: linear-gradient(180deg, #364759, #252b31);
 }
 .pitch-knob {
     position: absolute;
@@ -174,7 +174,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* 上下起伏: 音轨 × 步骤 矩阵 */
+/* Up/down fluctuation: track × step matrix */
 .arp-editor {
     display: flex;
     gap: 5px;
@@ -261,7 +261,7 @@
     color: var(--text-primary);
 }
 
-/* 数字输入 / 单位 / 勾选行 */
+/* Number input / unit / checkbox row */
 .dlg-field .dlg-input.dlg-num {
     width: 68px;
     flex: 0 0 68px;
@@ -293,7 +293,7 @@
     color: var(--text-secondary);
 }
 
-/* 预览条: 固定高度, 超长时横向滚动, 不撑开弹窗 */
+/* Preview strip: fixed height, scrolls horizontally when too long, never widens the dialog */
 .dlg-meter {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -320,7 +320,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* 功能弹窗固定尺寸: 切换选项不改窗口大小 */
+/* Fixed feature dialog size: switching options does not change the window size */
 #pitch-shift-popup > .popup-content,
 #sustain-fill-popup > .popup-content,
 #clear-sustain-popup > .popup-content,
@@ -328,8 +328,8 @@
     display: flex;
     flex-direction: column;
 }
-/* 高度随内容自适应: 常规状态不出现滚动条;
-   展开额外设置撑高后, 超过上限才在内容区滚动 */
+/* Height adapts to the content: no scrollbar in the normal state;
+   once the extra settings expand and exceed the limit, the content area scrolls */
 #pitch-shift-popup > .popup-content,
 #sustain-fill-popup > .popup-content,
 #clear-sustain-popup > .popup-content {
@@ -352,14 +352,14 @@
     min-height: 0;
     overflow-y: auto;
 }
-/* 预设按钮一行排开, 不因数量变化换行改高度 */
+/* Preset buttons stay on one row and do not wrap or change height as their count changes */
 .pitch-dialog .dlg-preset-row {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
 }
 
-/* 上下起伏: 矩阵横向滑动, 点亮格为正方形 */
+/* Up/down fluctuation: the matrix scrolls horizontally and lit cells are square */
 .arp-dialog .arp-editor {
     max-width: 100%;
     max-height: 260px;
@@ -379,7 +379,7 @@
     border-radius: 6px;
 }
 
-/* 小屏 / 低高度: 功能弹窗改为整页 */
+/* Small screens / low height: feature dialogs become full page */
 @media (max-width: 768px), (max-height: 520px) {
     #pitch-shift-popup,
     #sustain-fill-popup,
@@ -417,7 +417,7 @@
     .arp-dialog .arp-editor { max-height: none; }
 }
 
-/* 触控设备: 增大点击热区 */
+/* Touch devices: larger tap areas */
 @media (pointer: coarse) {
     .bg-fill-card { min-height: 58px; }
     .dlg-preset { min-height: 38px; min-width: 46px; }
@@ -428,13 +428,13 @@
     .pitch-knob::after { width: 14px; height: 14px; margin-left: -7px; }
     .popup-btn { min-height: 38px; }
 }
-/* 窄屏: 填充方式换行, 避免挤压 */
+/* Narrow screens: the fill mode wraps to avoid squeezing */
 @media (max-width: 560px) {
     .bg-fill-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .bg-fill-preview { height: 28px; }
     .dlg-slider-value { min-width: 52px; font-size: 13px; }
 }
-/* 横屏且高度受限: 弹窗整体可滚动, 底部操作栏吸附在可视区底部 */
+/* Landscape with limited height: the whole dialog scrolls and the footer action bar sticks to the bottom of the viewport */
 @media (max-height: 560px) and (orientation: landscape) {
     .popup-content {
         max-height: 94vh;
@@ -444,11 +444,11 @@
         position: sticky;
         bottom: 0;
         z-index: 2;
-        background: rgba(29,29,29, 0.96);
+        background: #1d1d1d;
     }
 }
 
-/* 弹奏音域浮层 (小键盘/字母键盘): 滑块式偏移 */
+/* Playable range overlay (mini keyboard / letter keyboard): slider-style offset */
 .npr-group {
     padding: 8px 8px 6px;
     border: 1px solid var(--ctrl-stroke-default);
@@ -497,7 +497,7 @@
     .npr-range { height: 28px; }
 }
 
-/* 创作辅助面板: 功能入口说明文字 */
+/* Creative helper panel: feature entry descriptions */
 .assist-func-desc {
     margin: 2px 0 6px;
     font-size: 11px;
@@ -513,11 +513,11 @@
 }
 
 /* ==================================================================
-   边框收敛层 (2026-12): 去掉层层描边, 改用背景层次 + 留白分组
-   目标: 默认状态看不到"框", 只在 hover / focus / 选中时给必要反馈
+   Border reduction layer (2026-12): remove the stacked strokes and use background elevation + whitespace grouping instead
+   Goal: no visible "boxes" by default, only the necessary feedback on hover / focus / selected
    ================================================================== */
 
-/* 1. 设置行与分组: 删除所有分隔线 */
+/* 1. Setting rows and groups: remove all dividers */
 .settings-row { border-bottom: none; }
 .popup-content .settings-row,
 .popup-content .midi-settings-row { border-bottom: none; }
@@ -529,7 +529,7 @@
 .popup-content .settings-group + .settings-group { margin-top: 10px; }
 .popup-content .settings-group:first-of-type { padding-top: 0; }
 
-/* 2. 表单控件: 默认无描边, 靠填充色区分; 仅焦点保留一圈主色 */
+/* 2. Form controls: no stroke by default, distinguished by fill color; only focus keeps an accent ring */
 .popup-content .settings-row select,
 .popup-content .settings-row input[type="number"],
 .popup-content .settings-row input[type="text"],
@@ -562,7 +562,7 @@
     background: var(--ctrl-fill-secondary);
 }
 
-/* 3. 按钮: 默认无边框, 悬浮只加深背景 */
+/* 3. Buttons: no border by default, hover only deepens the background */
 .popup-btn,
 .popup-btn-cancel,
 .popup-btn-primary,
@@ -583,7 +583,7 @@
     background: var(--ctrl-fill-secondary);
 }
 
-/* 4. 卡片与容器: 取消一圈描边, 用层级底色区分; 选中态用底色强调 */
+/* 4. Cards and containers: no surrounding stroke, distinguished by elevation; selection is emphasized with a background */
 .bg-fill-card,
 .settings-theme-card,
 .dlg-preset,
@@ -612,11 +612,11 @@
     background: color-mix(in srgb, var(--accent) 20%, var(--ctrl-fill-secondary));
     color: var(--text-primary);
 }
-/* 选中态不再依赖描边, 用文字/图标提亮 + 左侧色条暗示 */
+/* Selected state no longer relies on a stroke: brighter text/icon + a left color bar as the hint */
 .bg-fill-card.active .bg-fill-name { color: var(--text-primary); font-weight: 600; }
 .bg-fill-card.active .bg-fill-preview { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
 
-/* 5. 小步骤按钮与矩阵格: 去掉描边 */
+/* 5. Small step buttons and matrix cells: remove the stroke */
 .dlg-step-btn,
 .arp-lane-btn {
     border-color: transparent;
@@ -633,10 +633,10 @@
     color: var(--text-primary);
 }
 
-/* 6. 键盘音高轨: 单元格之间的细线也弱化 */
+/* 6. Keyboard pitch track: soften the thin lines between cells as well */
 .pitch-cell { border-right-color: rgba(0, 0, 0, 0.12); }
 
-/* 7. 弹窗壳体: 弱化外轮廓, 用阴影与模糊建立层次, 不再叠一圈亮边 */
+/* 7. Dialog shell: soften the outer outline and build hierarchy with shadow and blur instead of another bright edge */
 .popup-content {
     border-color: rgba(255, 255, 255, 0.045);
     box-shadow: 0 24px 56px rgba(0, 0, 0, 0.5);

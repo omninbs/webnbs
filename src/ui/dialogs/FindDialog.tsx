@@ -66,7 +66,7 @@ function instrumentChoices(source: Song): InstrumentChoice[] {
 			const label =
 				id < VANILLA_INSTRUMENTS.length
 					? vanillaInstrumentLabel(id)
-					: declared?.name || `${t('音色')} ${id}`;
+					: declared?.name || `${t('dialog.timbre')} ${id}`;
 			return { id, label, color: instrumentColor(id) };
 		});
 }
@@ -149,8 +149,8 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 	}
 
 	function emptyLabel(kind: PickerKind): string {
-		if (kind === 'instrument') return t('全部');
-		return kind === 'replaceInstrument' || kind === 'replaceKey' ? t('不变') : t('不限');
+		if (kind === 'instrument') return t('dialog.all');
+		return kind === 'replaceInstrument' || kind === 'replaceKey' ? t('dialog.unchanged') : t('dialog.noLimit');
 	}
 
 	function instrumentCells(kind: PickerKind) {
@@ -220,7 +220,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 				>
 					<div class="find-pick-pop-head">
 						<span class="find-pick-pop-title">
-							{instrumentPicker ? t('选择音色') : t('选择音调')}
+							{instrumentPicker ? t('dialog.selectTimbre') : t('dialog.selectPitch')}
 						</span>
 						{multi ? (
 							<button
@@ -228,7 +228,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 								class="find-pick-pop-tool"
 								onClick={() => setFindQuery({ instruments: choices.map((choice) => choice.id) })}
 							>
-								{t('全选')}
+								{t('dialog.find.selectAll')}
 							</button>
 						) : null}
 						{multi ? (
@@ -237,7 +237,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 								class="find-pick-pop-tool"
 								onClick={() => setFindQuery({ instruments: [] })}
 							>
-								{t('清除')}
+								{t('dialog.find.clearFields')}
 							</button>
 						) : null}
 						<button type="button" class="find-pick-pop-close" onClick={() => setPicker(null)}>
@@ -260,17 +260,16 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 	}
 
 	function instrumentSummary(): string {
-		if (query.instruments.length === 0) return t('全部');
+		if (query.instruments.length === 0) return t('dialog.all');
 		return query.instruments
-			.map((id) => choiceById.get(id)?.label ?? `${t('音色')} ${id}`)
-			.join('、');
+			.map((id) => choiceById.get(id)?.label ?? `${t('dialog.timbre')} ${id}`)
+			.join(', ');
 	}
 
 	function setTickBound(field: 'tickFrom' | 'tickTo', input: string): void {
 		const parsed = parseNumber(input);
-		const value = parsed === null ? null : Math.max(0, parsed);
-		if (field === 'tickFrom') setFindQuery({ tickFrom: value });
-		else setFindQuery({ tickTo: value });
+		if (field === 'tickFrom') setFindQuery({ tickFrom: parsed });
+		else setFindQuery({ tickTo: parsed });
 	}
 
 	function setVelocity(field: 'velocity' | 'velocityFrom' | 'velocityTo', input: string): void {
@@ -286,14 +285,14 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 
 	return (
 		<Dialog
-			title={t('查找与替换')}
+			title={t('dialog.find.title')}
 			icon="fa-magnifying-glass"
 			width={560}
 			onClose={close}
-			closeLabel={t('关闭')}
-			footer={<Button onClick={close}>{t('关闭')}</Button>}
+			closeLabel={t('common.close')}
+			footer={<Button onClick={close}>{t('common.close')}</Button>}
 		>
-			<div class="find-modes" role="tablist" aria-label={t('查找与替换')}>
+			<div class="find-modes" role="tablist" aria-label={t('dialog.find.title')}>
 				<button
 					type="button"
 					class={`find-mode${mode === 'find' ? ' active' : ''}`}
@@ -305,7 +304,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						setPicker(null);
 					}}
 				>
-					{t('查找')}
+					{t('dialog.find')}
 				</button>
 				<button
 					type="button"
@@ -318,12 +317,12 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						setPicker(null);
 					}}
 				>
-					{t('替换')}
+					{t('dialog.replace')}
 				</button>
 			</div>
 
 			<div class="find-row" style="position:relative">
-				<span class="find-row-label">{t('音色')}</span>
+				<span class="find-row-label">{t('dialog.timbre')}</span>
 				<button
 					type="button"
 					class="find-pick-btn"
@@ -331,7 +330,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					onClick={() => togglePicker('instrument')}
 				>
 					<i class="fa-solid fa-sliders" aria-hidden="true" />
-					<span>{t('选择音色')}</span>
+					<span>{t('dialog.selectTimbre')}</span>
 				</button>
 				<span
 					class={`find-pick-sum${query.instruments.length === 0 ? ' is-default' : ''}`}
@@ -344,7 +343,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 			</div>
 
 			<div class="find-row">
-				<span class="find-row-label">{t('音调')}</span>
+				<span class="find-row-label">{t('dialog.pitch')}</span>
 				<div class="find-seg find-key-mode-seg">
 					<button
 						type="button"
@@ -352,7 +351,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						data-key-mode="single"
 						onClick={() => setFindQuery({ keyMode: 'single' })}
 					>
-						{t('单个')}
+						{t('dialog.single')}
 					</button>
 					<button
 						type="button"
@@ -360,7 +359,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						data-key-mode="range"
 						onClick={() => setFindQuery({ keyMode: 'range' })}
 					>
-						{t('范围')}
+						{t('dialog.range')}
 					</button>
 				</div>
 			</div>
@@ -373,13 +372,13 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						id="find-key-single-btn"
 						onClick={() => togglePicker('key')}
 					>
-						<span>{t('选择音调')}</span>
+						<span>{t('dialog.selectPitch')}</span>
 					</button>
 					<span
 						class={`find-pick-sum${query.key === null ? ' is-default' : ''}`}
 						id="find-key-single-sum"
 					>
-						{query.key === null ? t('不限') : keyLabel(query.key)}
+						{query.key === null ? t('dialog.noLimit') : keyLabel(query.key)}
 					</span>
 					{picker === 'key' ? renderPicker() : null}
 				</div>
@@ -391,13 +390,13 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						id="find-key-range-start-btn"
 						onClick={() => togglePicker('keyFrom')}
 					>
-						<span>{t('起点')}</span>
+						<span>{t('dialog.from')}</span>
 					</button>
 					<span
 						class={`find-pick-sum find-pick-sum-sm${query.keyFrom === null ? ' is-default' : ''}`}
 						id="find-key-range-start-sum"
 					>
-						{query.keyFrom === null ? t('不限') : keyLabel(query.keyFrom)}
+						{query.keyFrom === null ? t('dialog.noLimit') : keyLabel(query.keyFrom)}
 					</span>
 					<span class="find-range-tilde">~</span>
 					<button
@@ -406,50 +405,49 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						id="find-key-range-end-btn"
 						onClick={() => togglePicker('keyTo')}
 					>
-						<span>{t('终点')}</span>
+						<span>{t('dialog.to')}</span>
 					</button>
 					<span
 						class={`find-pick-sum find-pick-sum-sm${query.keyTo === null ? ' is-default' : ''}`}
 						id="find-key-range-end-sum"
 					>
-						{query.keyTo === null ? t('不限') : keyLabel(query.keyTo)}
+						{query.keyTo === null ? t('dialog.noLimit') : keyLabel(query.keyTo)}
 					</span>
 					{picker === 'keyFrom' || picker === 'keyTo' ? renderPicker() : null}
 				</div>
 			)}
 
 			<div class="find-row">
-				<span class="find-row-label">{t('轨道')}</span>
+				<span class="find-row-label">{t('dialog.find.track')}</span>
 				<select
 					class="find-num"
 					id="find-layer"
 					style="flex:1 1 auto;width:auto"
-					aria-label={t('轨道')}
+					aria-label={t('dialog.find.track')}
 					value={query.layer === null ? '' : String(query.layer)}
 					onChange={(event) => {
 						const value = event.currentTarget.value;
 						setFindQuery({ layer: value === '' ? null : Number(value) });
 					}}
 				>
-					<option value="">{t('全部')}</option>
+					<option value="">{t('dialog.all')}</option>
 					{song.value.layers.map((layer, layerIndex) => (
 						<option key={layer.id} value={String(layerIndex)}>
-							{layer.name || `${t('轨道')} ${layerIndex + 1}`}
+							{layer.name || `${t('dialog.find.track')} ${layerIndex + 1}`}
 						</option>
 					))}
 				</select>
 			</div>
 
 			<div class="find-row">
-				<span class="find-row-label">{t('时间')}</span>
+				<span class="find-row-label">{t('dialog.time')}</span>
 				<input
 					class="assist-number find-num"
 					type="number"
 					id="find-tick-min"
-					min="0"
 					step="1"
-					placeholder={t('不限')}
-					aria-label={`${t('时间')} ${t('起点')}`}
+					placeholder={t('dialog.noLimit')}
+					aria-label={`${t('dialog.time')} ${t('dialog.from')}`}
 					value={query.tickFrom === null ? '' : String(query.tickFrom)}
 					onInput={(event) => setTickBound('tickFrom', event.currentTarget.value)}
 				/>
@@ -458,17 +456,16 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					class="assist-number find-num"
 					type="number"
 					id="find-tick-max"
-					min="0"
 					step="1"
-					placeholder={t('不限')}
-					aria-label={`${t('时间')} ${t('终点')}`}
+					placeholder={t('dialog.noLimit')}
+					aria-label={`${t('dialog.time')} ${t('dialog.to')}`}
 					value={query.tickTo === null ? '' : String(query.tickTo)}
 					onInput={(event) => setTickBound('tickTo', event.currentTarget.value)}
 				/>
 			</div>
 
 			<div class="find-row">
-				<span class="find-row-label">{t('音量')}</span>
+				<span class="find-row-label">{t('dialog.volume')}</span>
 				<div class="find-seg find-vel-mode-seg">
 					<button
 						type="button"
@@ -476,7 +473,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						data-vel-mode="single"
 						onClick={() => setFindQuery({ velocityMode: 'single' })}
 					>
-						{t('数值')}
+						{t('dialog.value')}
 					</button>
 					<button
 						type="button"
@@ -484,7 +481,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						data-vel-mode="range"
 						onClick={() => setFindQuery({ velocityMode: 'range' })}
 					>
-						{t('范围')}
+						{t('dialog.range')}
 					</button>
 				</div>
 			</div>
@@ -498,8 +495,8 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						min="0"
 						max="100"
 						step="1"
-						placeholder={t('不限')}
-						aria-label={t('音量')}
+						placeholder={t('dialog.noLimit')}
+						aria-label={t('dialog.volume')}
 						value={query.velocity === null ? '' : String(query.velocity)}
 						onInput={(event) => setVelocity('velocity', event.currentTarget.value)}
 					/>
@@ -513,7 +510,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						min="0"
 						max="100"
 						step="1"
-						aria-label={`${t('音量')} ${t('起点')}`}
+						aria-label={`${t('dialog.volume')} ${t('dialog.from')}`}
 						value={String(query.velocityFrom)}
 						onInput={(event) => setVelocity('velocityFrom', event.currentTarget.value)}
 					/>
@@ -525,7 +522,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						min="0"
 						max="100"
 						step="1"
-						aria-label={`${t('音量')} ${t('终点')}`}
+						aria-label={`${t('dialog.volume')} ${t('dialog.to')}`}
 						value={String(query.velocityTo)}
 						onInput={(event) => setVelocity('velocityTo', event.currentTarget.value)}
 					/>
@@ -537,7 +534,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					type="button"
 					class="find-nav-btn"
 					id="find-prev"
-					title={t('上一个')}
+					title={t('find.previous')}
 					disabled={results.length < 2}
 					onClick={() => stepFind(-1)}
 				>
@@ -550,7 +547,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					type="button"
 					class="find-nav-btn"
 					id="find-next"
-					title={t('下一个')}
+					title={t('find.next')}
 					disabled={results.length < 2}
 					onClick={() => stepFind(1)}
 				>
@@ -563,62 +560,62 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					disabled={results.length === 0}
 					onClick={() => selectAllMatches()}
 				>
-					{t('全部选择')}
+					{t('dialog.find.scopeAll')}
 				</button>
 				<button type="button" class="find-mini-btn" id="find-reset" onClick={() => resetFind()}>
-					{t('重置')}
+					{t('dialog.reset')}
 				</button>
 				<button type="button" class="find-mini-btn" id="find-clear-all" onClick={() => clearFindCriteria()}>
-					{t('清空')}
+					{t('dialog.find.clearResults')}
 				</button>
 			</div>
 
 			{mode === 'replace' ? (
 				<div class="find-replace-area" id="find-replace-area">
-					<div class="find-sec-title">{t('替换为')}</div>
+					<div class="find-sec-title">{t('dialog.replaceWith')}</div>
 
 					<div class="find-row" style="position:relative">
-						<span class="find-row-label">{t('音色')}</span>
+						<span class="find-row-label">{t('dialog.timbre')}</span>
 						<button
 							type="button"
 							class="find-pick-btn"
 							id="find-replace-inst-btn"
 							onClick={() => togglePicker('replaceInstrument')}
 						>
-							<span>{t('选择音色')}</span>
+							<span>{t('dialog.selectTimbre')}</span>
 						</button>
 						<span
 							class={`find-pick-sum${replacement.instrument === null ? ' is-default' : ''}`}
 							id="find-replace-inst-sum"
 						>
 							{replacement.instrument === null
-								? t('不变')
-								: choiceById.get(replacement.instrument)?.label ?? `${t('音色')} ${replacement.instrument}`}
+								? t('dialog.unchanged')
+								: choiceById.get(replacement.instrument)?.label ?? `${t('dialog.timbre')} ${replacement.instrument}`}
 						</span>
 						{picker === 'replaceInstrument' ? renderPicker() : null}
 					</div>
 
 					<div class="find-row" style="position:relative">
-						<span class="find-row-label">{t('音调')}</span>
+						<span class="find-row-label">{t('dialog.pitch')}</span>
 						<button
 							type="button"
 							class="find-pick-btn"
 							id="find-replace-key-btn"
 							onClick={() => togglePicker('replaceKey')}
 						>
-							<span>{t('选择音调')}</span>
+							<span>{t('dialog.selectPitch')}</span>
 						</button>
 						<span
 							class={`find-pick-sum${replacement.key === null ? ' is-default' : ''}`}
 							id="find-replace-key-sum"
 						>
-							{replacement.key === null ? t('不变') : keyLabel(replacement.key)}
+							{replacement.key === null ? t('dialog.unchanged') : keyLabel(replacement.key)}
 						</span>
 						{picker === 'replaceKey' ? renderPicker() : null}
 					</div>
 
 					<div class="find-row">
-						<span class="find-row-label">{t('音量')}</span>
+						<span class="find-row-label">{t('dialog.volume')}</span>
 						<input
 							class="assist-number find-num"
 							type="number"
@@ -626,8 +623,8 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							min="1"
 							max="100"
 							step="1"
-							placeholder={t('不变')}
-							aria-label={t('音量')}
+							placeholder={t('dialog.unchanged')}
+							aria-label={t('dialog.volume')}
 							value={replacement.velocity === null ? '' : String(replacement.velocity)}
 							onInput={(event) => {
 								const value = parseNumber(event.currentTarget.value);
@@ -644,7 +641,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							disabled={results.length === 0 || !canReplace}
 							onClick={() => replaceCurrentMatch()}
 						>
-							{t('替换当前')}
+							{t('dialog.replaceCurrent')}
 						</button>
 						<button
 							type="button"
@@ -653,7 +650,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							disabled={results.length === 0 || !canReplace}
 							onClick={() => replaceAllMatches()}
 						>
-							{t('全部替换')}
+							{t('dialog.replaceAll')}
 						</button>
 					</div>
 				</div>

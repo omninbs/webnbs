@@ -14,11 +14,11 @@
 
 import type { Roll, RollNote } from './roll';
 
-// ============ 意图形状 ============
-/** 一次音符移动: 目标格而不是增量, 因为多个音符的增量相同时各自的目标仍可能被边界钳制. */
+// ============ Intent shapes ============
+/** One note move: a target cell rather than a delta, because several notes sharing a delta can still be clamped to different targets at the edges. */
 export type NoteMove = { id: string; tick: number; layer: number };
 
-/** 一个待新建的音符 (延音组/画笔一次落多个格时使用). */
+/** One note about to be created (used when a sustain run / brush drops several cells at once). */
 export type NewNote = {
 	tick: number;
 	layer: number;
@@ -29,8 +29,8 @@ export type NewNote = {
 	pitch: number;
 };
 
-// ============ 瞬时状态形状 ============
-/** 选择框: 网格坐标 (tick/layer), 滚动时锚定在格子上而不随视口漂移. */
+// ============ Transient state shapes ============
+/** Marquee: grid coordinates (tick/layer), anchored to cells so it does not drift with the viewport while scrolling. */
 export type MarqueeRect = { tick1: number; layer1: number; tick2: number; layer2: number };
 
 type TrackPanelHitType =
@@ -49,22 +49,22 @@ type TrackPanelHitType =
 	| 'audio-name'
 	| 'addentry';
 
-/** 音轨信息栏命中: `layer` 对歌词/音频行用 legacy 的负偏移编码. */
+/** Track info panel hit: for lyric/audio rows `layer` uses the legacy negative-offset encoding. */
 export type TrackPanelHit = { layer: number; type: TrackPanelHitType; lane?: number };
 
 export type PanelHover = { layer: number; type: TrackPanelHitType };
 
-/** 音轨拖拽排序的轨道类型: NBS 轨道在轨道行内排序, 歌词/音频按 after 插入. */
+/** Lane kind for drag reordering: NBS tracks reorder among track rows, lyric/audio lanes insert by `after`. */
 export type TrackDragKind = 'track' | 'lyric' | 'audio';
 
-// ============ 覆盖层 ============
-/** 本层使用的 HTML 覆盖层: 外壳没有提供时对应菜单不绘制. */
+// ============ Overlays ============
+/** HTML overlays this layer uses: when the shell does not provide one, its menu is not painted. */
 export const ROLL_OVERLAY_IDS = {
 	contextMenu: 'context-menu',
 	trackMoreMenu: 'track-more-menu',
 } as const;
 
-/** 关掉一个菜单覆盖层; 同时收起它的外部点击监听. */
+/** Closes one menu overlay and retires its outside-click listener too. */
 let overlayOutsideHandler: ((event: Event) => void) | null = null;
 
 export function closeOverlay(menu: HTMLElement): void {
@@ -73,7 +73,7 @@ export function closeOverlay(menu: HTMLElement): void {
 	removeOverlayOutsideHandler();
 }
 
-/** 收起所有由本层打开的菜单 (卸载事件时调用, 避免监听残留). */
+/** Closes every menu this layer opened (called when unbinding, so no listener is left behind). */
 export function closeRollOverlays(): void {
 	removeOverlayOutsideHandler();
 	for (const id of Object.values(ROLL_OVERLAY_IDS)) {
@@ -91,7 +91,7 @@ function removeOverlayOutsideHandler(): void {
 	overlayOutsideHandler = null;
 }
 
-/** 点击覆盖层外部时关闭它 (延迟挂载, 避免打开它的那一次按下立刻把它关掉). */
+/** Closes an overlay when clicking outside it (mounted with a delay, so the press that opened it cannot close it at once). */
 export function closeOverlayOnOutsidePress(menu: HTMLElement): void {
 	removeOverlayOutsideHandler();
 	const handler = (event: Event): void => {
@@ -106,8 +106,8 @@ export function closeOverlayOnOutsidePress(menu: HTMLElement): void {
 	}, 50);
 }
 
-// ============ 宿主全局 (可选) ============
-/** 宿主可能提供的两个全局: 文案翻译与弹出层定位. 缺失时按原样工作. */
+// ============ Host globals (optional) ============
+/** Two globals the host may provide: text translation and flyout positioning. When absent, everything works as-is. */
 interface HostGlobals {
 	WebNBSI18n?: { translate?: (text: string) => string };
 	WebNBSPositionFlyout?: (element: HTMLElement, anchor: { left: number; right: number; top: number; bottom: number }) => void;
@@ -129,8 +129,8 @@ export function escapeHTML(text: string): string {
 	return holder.innerHTML;
 }
 
-// ============ 创作辅助配置 ============
-/** 创作辅助配置里本层读取的字段 (与 legacy 的 assistConfig 同名同义). */
+// ============ Authoring assist config ============
+/** Fields of the assist config this layer reads (same names and meaning as the legacy assistConfig). */
 export type AssistConfig = {
 	brush?: {
 		mode?: string;
@@ -153,19 +153,20 @@ export type AssistConfig = {
 	};
 };
 
-/** 应用层注入的创作辅助配置: 实例未单独设置时, 本层读取这份共享配置. */
+/** Assist config injected by the app layer: this layer reads the shared copy unless an instance set its own. */
 let sharedAssistConfig: AssistConfig | null = null;
-/** 已挂事件的卷帘: 配置变化时清掉旧的延音悬停预览并重绘. */
+/** Rolls with events bound: when the config changes, their stale sustain hover preview is cleared and they repaint. */
 const assistRolls = new Set<Roll>();
 
 /**
- * 注入创作辅助配置 (由 app/store/assist.ts 调用).
+ * Injects the assist config (called by app/store/assist.ts).
  *
- * 引擎不读 localStorage, 也不认识信号; 应用层把配置交进来, 放置/清除手势在每次执行时读取.
+ * The engine never reads localStorage and knows nothing about signals; the app layer hands the config in and
+ * the place/erase gestures read it on every run.
  */
 export function setAssistEngineConfig(config: unknown): void {
 	sharedAssistConfig = config && typeof config === 'object' ? config as AssistConfig : null;
-	// 长度/预览开关变化后旧预览可能已经失真; 下一次移动前先清掉.
+	// After a length or preview-switch change the old preview may already be wrong; drop it before the next move.
 	for (const roll of assistRolls) {
 		roll._hoverSustainCells = null;
 		roll._fullRedrawNeeded = true;
@@ -173,12 +174,12 @@ export function setAssistEngineConfig(config: unknown): void {
 	}
 }
 
-/** 事件挂载时登记卷帘, 配置变化才找得到它. */
+/** Registers a roll when its events are bound, so a config change can still find it. */
 export function registerAssistRoll(roll: Roll): void {
 	assistRolls.add(roll);
 }
 
-/** 实例自带的配置优先, 否则读应用层注入的那一份. */
+/** An instance's own config wins, otherwise the copy injected by the app layer is read. */
 function assistOf(roll: Roll): AssistConfig {
 	const config = roll.assistConfig ?? sharedAssistConfig;
 	return config && typeof config === 'object' ? config as AssistConfig : {};
@@ -192,25 +193,25 @@ export function eraserConfig(roll: Roll): AssistConfig['eraser'] | null {
 	return assistOf(roll).eraser ?? null;
 }
 
-// ============ 坐标与模式 ============
+// ============ Coordinates and modes ============
 export function pointOf(roll: Roll, event: { clientX: number; clientY: number }): { x: number; y: number } {
 	const rect = roll.canvas.getBoundingClientRect();
 	return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
-/** 指针 id: MouseEvent 上没有这个字段, 但 pointer 事件驱动的 mousedown/up 会带上. */
+/** Pointer id: MouseEvent does not declare it, but mousedown/up dispatched from pointer events carry it. */
 export function pointerIdOf(event: MouseEvent): number | undefined {
 	const pointerId = (event as Partial<PointerEvent>).pointerId;
 	return typeof pointerId === 'number' ? pointerId : undefined;
 }
 
-/** 只读模式: 宿主声明或本层标记任一为真. */
+/** Read-only mode: true when either the host says so or the local flag is set. */
 export function isReadOnlyMode(roll: Roll): boolean {
 	if (roll.readOnly) return true;
 	return !!roll._intents?.isReadOnly?.();
 }
 
-/** 指针所在的行是歌词/音频轨道时返回它, 否则 null. */
+/** Returns the lyric/audio lane the pointer is over, otherwise null. */
 export function laneAt(roll: Roll, y: number): { kind: 'lyric' | 'audio'; lane: number } | null {
 	const lyric = roll._lyricLaneAtY(y);
 	if (lyric >= 0) return { kind: 'lyric', lane: lyric };
@@ -229,12 +230,13 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
 	return Math.max(min, Math.min(max, Math.round(parsed)));
 }
 
-// ============ 音符查询 ============
+// ============ Note queries ============
 /**
- * 音符数组与选区归 `notes.ts` 所有.
+ * The note array and the selection belong to `notes.ts`.
  *
- * 该文件挂上来时本层通过它读写 (一处拥有, 一处修改); 未挂载时退回同语义的本地实现, 所以单独
- * 编译/单独挂载本层仍然可用.
+ * Once that module is mounted this layer reads and writes through it (one owner, one writer); while it is not
+ * mounted the equivalent local implementation is used, so this layer still works when compiled or mounted on
+ * its own.
  */
 interface NoteHost {
 	_getNoteAt?(x: number, y: number): RollNote | null;
@@ -252,7 +254,7 @@ function noteHost(roll: Roll): NoteHost {
 	return roll as unknown as NoteHost;
 }
 
-/** 指针下的音符 (后画的在上, 因此从后往前找); 命中区是音符实际绘制的格子. */
+/** Note under the pointer (later notes are on top, so the search runs backwards); the hit area is the cell the note is actually painted in. */
 export function noteAt(roll: Roll, x: number, y: number): RollNote | null {
 	const host = noteHost(roll);
 	if (host._getNoteAt) return host._getNoteAt(x, y);
@@ -267,7 +269,7 @@ export function noteAt(roll: Roll, x: number, y: number): RollNote | null {
 	return null;
 }
 
-/** 音符在数组中的下标 (-1 表示已不存在). */
+/** Index of a note in the array (-1 when it no longer exists). */
 export function indexOfNote(roll: Roll, id: string): number {
 	const host = noteHost(roll);
 	if (host._findNoteById) return host._findNoteById(id);
@@ -293,7 +295,7 @@ export function selectedNotesOf(roll: Roll): RollNote[] {
 	return result;
 }
 
-/** 当前选中的音高 (-1 表示未选, 放置时回退为层号). */
+/** Currently selected pitch (-1 means none, and placement falls back to the layer). */
 export function selectedKey(roll: Roll): number {
 	const host = noteHost(roll);
 	const fromHost = host.getSelectedKey?.();
@@ -302,8 +304,8 @@ export function selectedKey(roll: Roll): number {
 	return typeof value === 'number' ? value : -1;
 }
 
-// ============ 选择 ============
-/** 替换选择 (additive=false) 或加选一个音符. */
+// ============ Selection ============
+/** Replaces the selection (additive=false) or adds one note to it. */
 export function selectNote(roll: Roll, note: RollNote, additive: boolean): void {
 	const host = noteHost(roll);
 	if (host._selectNote) {
@@ -315,7 +317,7 @@ export function selectNote(roll: Roll, note: RollNote, additive: boolean): void 
 	notifySelection(roll, additive);
 }
 
-/** 反选一个音符. */
+/** Toggles one note. */
 export function toggleSelection(roll: Roll, note: RollNote): void {
 	const host = noteHost(roll);
 	if (host._toggleSelection) {
@@ -335,7 +337,7 @@ export function clearSelection(roll: Roll): void {
 	notifySelection(roll, false);
 }
 
-/** 选中某一层的全部音符 (面板全选按钮). */
+/** Selects every note on one layer (the panel's select-all button). */
 export function selectNotesInLayer(roll: Roll, layer: number, additive: boolean): void {
 	const host = noteHost(roll);
 	if (host.selectNotesInLayer) {
@@ -351,14 +353,14 @@ export function selectNotesInLayer(roll: Roll, layer: number, additive: boolean)
 	notifySelection(roll, additive);
 }
 
-/** 选区变化: 通知应用层, 并把选中 id 作为意图上报. */
+/** Selection changed: notifies the app layer and reports the selected ids as an intent. */
 export function notifySelection(roll: Roll, additive: boolean): void {
 	const notes = selectedNotesOf(roll);
 	roll._intents?.onSelectionChanged?.(notes);
 	roll._intents?.onSelect?.(selectedIds(roll), additive);
 }
 
-/** 通用选轨: 点一行切换一行, 高亮最后选中的那一行. */
+/** Generic track select: each tap toggles its row, and the last selected row is highlighted. */
 export function toggleTrackSelect(roll: Roll, layer: number): void {
 	if (layer < 0 || layer >= roll.trackCount) return;
 	const list = roll._trackSelectMode ? roll.compressionSelectedLayers : roll.performanceSelectedLayers;
@@ -371,15 +373,15 @@ export function toggleTrackSelect(roll: Roll, layer: number): void {
 	else roll._intents?.onPerformanceLayersChanged?.(roll.performanceSelectedLayers);
 }
 
-// ============ 音符增删 ============
-/** 按 id 删除音符, 并同步选中集与索引. */
+// ============ Adding and removing notes ============
+/** Deletes notes by id, keeping the selected set and the index in sync. */
 export function removeNotesByIds(roll: Roll, ids: string[]): void {
 	if (ids.length === 0) {
 		roll._fullRedrawNeeded = true;
 		roll.render();
 		return;
 	}
-	// 删除是权威编辑: 先上报意图, 再落到自身状态, 应用层与画面不会看到两种顺序
+	// Deletion is an authoritative edit: the intent is reported first and then applied to local state, so the app layer and the picture never see two orders
 	roll._intents?.onDeleteNotes(ids);
 	const host = noteHost(roll);
 	if (host.removeNotesByIds) {
@@ -395,7 +397,7 @@ export function removeNotesByIds(roll: Roll, ids: string[]): void {
 	roll.render();
 }
 
-/** 删掉某一格上的音符 (放置前清位, 保证一格只有一个音符). */
+/** Deletes the note in a cell (clearing the spot before placement, so a cell holds one note). */
 function removeNoteAtPos(roll: Roll, tick: number, layer: number): void {
 	for (let i = roll.notes.length - 1; i >= 0; i--) {
 		if (roll.notes[i].tick === tick && roll.notes[i].layer === layer) {
@@ -406,7 +408,7 @@ function removeNoteAtPos(roll: Roll, tick: number, layer: number): void {
 	}
 }
 
-/** 把音符写进自身状态 (无意图/应用层不回写时的落地路径). */
+/** Writes a note into local state (the landing path when there are no intents or the app layer does not write back). */
 export function addNoteLocal(roll: Roll, note: NewNote): RollNote {
 	const host = noteHost(roll);
 	if (host.addNote) return host.addNote(note);
@@ -428,19 +430,20 @@ export function addNoteLocal(roll: Roll, note: NewNote): RollNote {
 	return stored;
 }
 
-// ============ 放置 ============
+// ============ Placement ============
 /**
- * 在指定屏幕坐标放置一个音符 (默认工具单击空白格).
+ * Places one note at the given screen position (a default-tool click on an empty cell).
  *
- * 只选中一个音符时以它为模板: 乐器与音高跟着它走, 这样连续画同一乐器的音符不必每次重选.
+ * When exactly one note is selected it becomes the template: instrument and pitch follow it, so painting the
+ * same instrument repeatedly does not need a fresh choice each time.
  */
 export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	const tick = roll._screenToTick(x);
 	const layer = roll._screenToLayer(y);
-	if (tick < 0 || layer < 0 || layer >= roll.trackCount) return;
+	if (layer < 0 || layer >= roll.trackCount) return;
 	const brush = brushConfig(roll);
 	if (brush && brush.mode === 'sustain') {
-		// 延音放置: 默认工具单击同样触发 (内部按配置处理覆盖/缩小/跳过)
+		// Sustain placement: a default-tool click triggers it too (overwrite/shrink/skip are handled from the config inside)
 		placeBrushNote(roll, tick, layer, templateKey(roll), true);
 		return;
 	}
@@ -458,7 +461,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 		pitch: 0,
 	};
 	if (roll._intents) {
-		// 普通放置也走整组入口: 音高/乐器/音量由本层算好, 应用层一次提交并记一个撤销点.
+		// Plain placement uses the batch entry too: pitch/instrument/velocity are computed here, and the app layer commits once and records one undo point.
 		if (roll._intents.onAddNotes) roll._intents.onAddNotes([note]);
 		else roll._intents.onAddNote(tick, layer, useKey);
 		return;
@@ -466,7 +469,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	addNoteLocal(roll, note);
 }
 
-/** 统一放置入口: 按配置走普通放置或延音放置. */
+/** Single placement entry: plain or sustain placement, depending on the config. */
 export function placeBrushNote(roll: Roll, tick: number, layer: number, key: number, isStart: boolean): void {
 	const brush = brushConfig(roll);
 	if (brush && brush.mode === 'sustain') {
@@ -492,16 +495,15 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 	roll._intents?.onNotesChanged?.([]);
 }
 
-/** 只选中一个音符时返回它, 用作后续放置的乐器与音高模板. */
+/** Returns the note when exactly one is selected, used as the instrument and pitch template for later placement. */
 function selectionTemplate(roll: Roll): RollNote | null {
-	if (roll.segmentsEditMode) return null;
 	const ids = Object.keys(roll.selectedNotes);
 	if (ids.length !== 1) return null;
 	const index = indexOfNote(roll, ids[0]);
 	return index >= 0 ? roll.notes[index] : null;
 }
 
-/** 延音播放时的音高 (选中音符的 key, 否则层号). */
+/** Pitch for sustain playback (the selected note's key, otherwise the layer). */
 function templateKey(roll: Roll): number {
 	const template = selectionTemplate(roll);
 	if (template) return template.key;
@@ -509,24 +511,24 @@ function templateKey(roll: Roll): number {
 	return key >= 0 ? key : 0;
 }
 
-/** 普通放置的音量 (默认 100). */
+/** Velocity of a plain placement (100 by default). */
 function placeVelocity(roll: Roll): number {
 	const normal = brushConfig(roll)?.normal;
 	if (!normal) return 100;
 	return clampInt(normal.velocity, 1, 100, 100);
 }
 
-// ============ 延音放置 ============
-/** 延音组布局: 按长度/间距/重叠策略算出实际要放的格数; 整组放弃时返回 null. */
+// ============ Sustain placement ============
+/** Sustain run layout: works out the number of cells to place from length/gap/overlap; null when the whole run is abandoned. */
 function sustainPlan(roll: Roll, tick: number, layer: number): { startTick: number; layer: number; count: number; mode: string } | null {
 	const sustain = brushConfig(roll)?.sustain ?? {};
 	const length = clampInt(sustain.length, 0, 64, 5);
 	const mode = sustain.overlap === 'shrink' || sustain.overlap === 'skip' ? sustain.overlap : 'overwrite';
 	const gap = clampInt(sustain.gap, 0, 64, 0);
-	// 禁止覆盖: 首格被占用则整组不放置
+	// Overwrite forbidden: if the first cell is taken, the whole run is not placed
 	if (mode === 'skip' && roll._noteAtCell(tick, layer)) return null;
 	let count = length;
-	// 缩小长度: 遇到障碍提前收尾
+	// Shrink length: finish early when an obstacle is hit
 	if (mode === 'shrink') {
 		let effective: number | null = null;
 		for (let i = 0; i <= length; i++) {
@@ -538,12 +540,12 @@ function sustainPlan(roll: Roll, tick: number, layer: number): { startTick: numb
 		if (effective < 0) return null;
 		count = Math.min(length, effective);
 	}
-	// 曲长上限截断
+	// Truncate at the end of the song
 	if (roll.totalTicks > 0) count = Math.max(0, Math.min(count, Math.floor(roll.totalTicks - tick - 1)));
 	return { startTick: tick, layer: layer, count: count, mode: mode };
 }
 
-/** 生成延音组音符 (首音符 + count 个延音音符), 音量按配置的淡出曲线. */
+/** Builds the sustain run (a first note + count sustain notes) with velocities from the configured fade curve. */
 function sustainGroup(roll: Roll, tick: number, layer: number, key: number): NewNote[] | null {
 	const plan = sustainPlan(roll, tick, layer);
 	if (!plan) return null;
@@ -554,7 +556,7 @@ function sustainGroup(roll: Roll, tick: number, layer: number, key: number): New
 	const group: NewNote[] = [];
 	for (let i = 0; i <= plan.count; i++) {
 		const cellTick = plan.startTick + i;
-		// skip 模式: 已有音符的格子跳过 (不放置, 不替换)
+		// Skip mode: cells that already hold a note are skipped (not placed, not replaced)
 		if (plan.mode === 'skip' && roll._noteAtCell(cellTick, plan.layer)) continue;
 		group.push({
 			tick: cellTick,
@@ -569,7 +571,7 @@ function sustainGroup(roll: Roll, tick: number, layer: number, key: number): New
 	return group;
 }
 
-/** 延音组的逐格音量: off 恒定 / custom 按缓动曲线淡出 / timbre 交给应用层的音色包络. */
+/** Per-cell velocity of the sustain run: off = constant / custom = fade along the easing curve / timbre = the app layer's instrument envelope. */
 function sustainVelocities(
 	roll: Roll,
 	count: number,
@@ -583,7 +585,7 @@ function sustainVelocities(
 	const mode = volumeMode === 'off' || volumeMode === 'custom' || volumeMode === 'timbre'
 		? volumeMode
 		: fade ? 'custom' : 'off';
-	// 1 tick 的毫秒数 (NBS tempo 单位: tick/秒)
+	// Milliseconds per tick (the NBS tempo unit is ticks/second)
 	const tempo = Math.max(1, roll._intents?.ticksPerSecond?.() ?? 20);
 	const msPerTick = 1000 / tempo;
 	for (let i = 1; i <= count; i++) {
@@ -612,7 +614,7 @@ function easeAt(ease: string, p: number): number {
 	return p;
 }
 
-/** 在指定格放置一组延音. */
+/** Places one sustain run on the given cell. */
 function placeSustainAt(roll: Roll, tick: number, layer: number, isStart: boolean): void {
 	const keyValue = selectedKey(roll);
 	const key = keyValue >= 0 ? keyValue : layer;
@@ -626,13 +628,13 @@ function placeSustainAt(roll: Roll, tick: number, layer: number, isStart: boolea
 		for (const note of group) addNoteLocal(roll, note);
 		roll._intents?.onNotesChanged?.([]);
 	}
-	// 试听提示音: 仅一笔手势的首音符触发
+	// Preview cue: fires on the first note of one gesture only
 	if (isStart && !roll._intents?.onAddNotes) {
 		roll._intents?.onNotePreview?.(group[0].instrument, group[0].key);
 	}
 }
 
-/** 悬停预览: 与放置完全一致的位置集合 (不落库). */
+/** Hover preview: exactly the cells a placement would use (nothing is committed). */
 function computeSustainPreview(roll: Roll, tick: number, layer: number): { tick: number; layer: number; velocity: number }[] | null {
 	const plan = sustainPlan(roll, tick, layer);
 	if (!plan) return null;
@@ -648,7 +650,7 @@ function computeSustainPreview(roll: Roll, tick: number, layer: number): { tick:
 	return cells;
 }
 
-/** 悬停时更新延音预览 (只在变化时重绘). */
+/** Updates the sustain preview on hover (repaints only when it changed). */
 export function updateSustainPreview(roll: Roll, x: number, y: number): void {
 	const brush = brushConfig(roll);
 	const wanted = !!brush && brush.mode === 'sustain' && brush.sustain?.preview !== false
@@ -657,7 +659,7 @@ export function updateSustainPreview(roll: Roll, x: number, y: number): void {
 	if (wanted && x >= roll._currentPanelWidth && y >= roll._cfg.timelineHeight) {
 		const tick = roll._screenToTick(x);
 		const layer = roll._screenToLayer(y);
-		if (tick >= 0 && layer >= 0 && layer < roll.trackCount) next = computeSustainPreview(roll, tick, layer);
+		if (layer >= 0 && layer < roll.trackCount) next = computeSustainPreview(roll, tick, layer);
 	}
 	const previous = roll._hoverSustainCells;
 	if (!changedSustainPreview(previous, next)) return;
@@ -679,14 +681,15 @@ function changedSustainPreview(
 	return false;
 }
 
-// ============ 橡皮 ============
+// ============ Eraser ============
 /**
- * 中键扫除的握手: 命中音符时接管中键并记一次撤销点, 返回是否接管.
+ * Middle-button sweep handshake: on a note hit it takes over the middle button and records one undo point,
+ * returning whether it took over.
  *
- * 只在编辑区生效; 片段模式、只读模式与时间栏/轨道栏上中键仍是平移.
+ * Only inside the edit area; in read-only mode, or over the timeline/track panel, the middle button still pans.
  */
 export function middleEraseStart(roll: Roll, x: number, y: number): boolean {
-	if (roll.segmentsEditMode || isReadOnlyMode(roll)) return false;
+	if (isReadOnlyMode(roll)) return false;
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return false;
 	if (!noteAt(roll, x, y)) return false;
 	roll._intents?.onEditStart?.();
@@ -696,7 +699,7 @@ export function middleEraseStart(roll: Roll, x: number, y: number): boolean {
 	return true;
 }
 
-/** 中键扫过的单格: 有音符就删, 同一手势内不重复删同一个. */
+/** One cell swept by the middle button: a note there is deleted, and the same note is never deleted twice in one gesture. */
 export function middleEraseAt(roll: Roll, x: number, y: number): void {
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
 	const hit = noteAt(roll, x, y);
@@ -706,7 +709,7 @@ export function middleEraseAt(roll: Roll, x: number, y: number): void {
 	roll._intents?.onNotesChanged?.([]);
 }
 
-/** 橡皮: 单格 / 连续 / 区域三种模式 (配置来自创作辅助). */
+/** Eraser: single / chain / area modes (the config comes from the authoring aids). */
 export function eraseAt(roll: Roll, x: number, y: number): void {
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
 	const config = eraserConfig(roll);
@@ -726,7 +729,7 @@ export function eraseAt(roll: Roll, x: number, y: number): void {
 		roll._intents?.onNotesChanged?.([]);
 		return;
 	}
-	// 区域清除
+	// Area erase
 	const cx = roll._screenToTick(x);
 	const cy = roll._screenToLayer(y);
 	if (cy < 0 || cy >= roll.trackCount) return;
@@ -747,7 +750,7 @@ export function eraseAt(roll: Roll, x: number, y: number): void {
 	roll._intents?.onNotesChanged?.([]);
 }
 
-/** 连续清除: 从命中音符 8 方向扩散, 只收下满足同类判定的邻居. */
+/** Chain erase: spreads from the hit note in 8 directions, taking only neighbours that match the similarity test. */
 function collectChainNotes(roll: Roll, start: RollNote): string[] {
 	const chain = eraserConfig(roll)?.chain ?? {};
 	const sim = chain.sim ?? {};
@@ -755,7 +758,7 @@ function collectChainNotes(roll: Roll, start: RollNote): string[] {
 	const wantInstrument = !!sim.instrument;
 	const wantKey = !!sim.key;
 	const wantVelocity = !!sim.velocity;
-	// (tick_layer) → note 索引, 邻居查找才是 O(1)
+	// (tick_layer) → note map, so neighbour lookups stay O(1)
 	const cells: Record<string, RollNote> = {};
 	for (const note of roll.notes) cells[note.tick + '_' + note.layer] = note;
 	const ids: string[] = start.id ? [start.id] : [];
@@ -770,7 +773,7 @@ function collectChainNotes(roll: Roll, start: RollNote): string[] {
 		for (const [dx, dy] of dirs) {
 			const tick = current.tick + dx;
 			const layer = current.layer + dy;
-			if (tick < 0 || layer < 0 || layer >= roll.trackCount) continue;
+			if (layer < 0 || layer >= roll.trackCount) continue;
 			const neighbour = cells[tick + '_' + layer];
 			if (!neighbour?.id || visited[neighbour.id]) continue;
 			if (wantInstrument && neighbour.instrument !== start.instrument) continue;

@@ -1,279 +1,200 @@
 /**
- * The roll surface: a canvas element that paints a frame on demand and reports what the user did.
+ * The roll's public surface: its measured extent, its visible window and the moves the app may ask for.
  *
- * The surface owns exactly three things — the backbuffer, the playhead tick and the transient
- * gesture state — and writes all of them through the small API below. Document state and the
- * camera arrive as callbacks and leave as intents, so the surface never imports a store and the
- * song it paints is never modified here.
+ * The canvas owns its camera — `scrollX`/`scrollY` and the zoom it draws with — so the app never keeps
+ * a second one. These methods are the whole contract around that ownership: a caller reads the window
+ * and the size from the surface and writes the window and the scale back through it, which is why a
+ * fit or a zoom command can only ever move the canvas that is actually mounted.
  *
- * Nothing is painted without a reason: a `requestAnimationFrame` pass runs while a frame is
- * invalidated or the transport is playing, and the backbuffer is scaled to the device pixel budget
- * so a large display stays at interactive frame rates.
+ * The session values the surface cannot own are pushed in instead of derived here: `setContentStart`
+ * carries the document's floor (so the camera can show ticks left of zero), `setFollow` carries the
+ * transport's follow switch and `setSoloedLayers` mirrors the app's solo set onto the panel rows and
+ * the mute mask. The surface never writes any of them itself.
  *
- * A key the focused canvas acts on is consumed before the global keymap sees it, so Delete or Space
- * inside the roll never also runs a shortcut bound to the same key.
+ * The methods are mixed onto `Roll` by `roll.ts`; each declares `this: Roll` for the same reason the
+ * other mixins do, so a body reads the same fields and the same numbers as the painter.
  */
 
-import type { Segment } from '@/core/segments';
-import { loopWindow } from '@/core/song/song';
-import type { Song } from '@/core/song/types';
-import type { Camera, Size } from './camera';
-import { createGestures, type RollGestures, type RollIntents } from './gestures';
-import { createNoteIndex, type NoteIndex } from './hit';
-import {
-	paint,
-	resolveCanvasColors,
-	ticksPerBar,
-	type LoopRange,
-	type PaintFrame,
-} from './painter';
+import type { Roll } from './roll';
+import type { Timebase } from '@/core/music';
 
-/** Device pixels one repaint may allocate; larger canvases render below CSS resolution. */
-const RENDER_PIXEL_BUDGET = 3_200_000;
-const MAX_DEVICE_PIXEL_RATIO = 2;
-
-/**
- * What the surface needs from the application: read-only state getters, the camera writer and the
- * intent callbacks. Every callback is expected to be cheap; the surface may call it per frame.
- */
-export interface RollSurfaceOptions extends RollIntents {
-	getSong(): Song;
-	getCamera(): Camera;
-	/** The only camera writer; it owns the bounds and repaints after a write. */
-	setCamera(patch: Partial<Camera>): void;
-	getSelection(): ReadonlySet<number>;
-	getActiveLayer(): number;
-	/** Pointer tool; the surface forwards it to the gesture machine. */
-	getTool?: () => 'draw' | 'select' | 'erase';
-	isPlaying(): boolean;
-	/** Loop window to shade; defaults to the song's own loop settings. */
-	getLoopRange?(): LoopRange | null;
-	/** Named windows to shade behind the grid; a surface that omits this paints none. */
-	getSegments?(): readonly Segment[];
+/** Canvas extent in CSS pixels, measured from the mounted container. */
+export interface SurfaceSize {
+	width: number;
+	height: number;
 }
 
-export interface RollSurface {
-	invalidate(): void;
-	resize(): void;
-	dispose(): void;
-	setPlayhead(tick: number): void;
+/** The slice of the document the drawing area shows, in document units. */
+export interface RollWindow {
+	/** Fractional tick at the left edge of the drawing area. */
+	leftTick: number;
+	/** Fractional row at the top edge; rows are layers and lane rows in paint order. */
+	topRow: number;
+	/** Ticks across the drawing area at the current scale. */
+	ticks: number;
+	/** Rows down the drawing area at the current scale. */
+	rows: number;
 }
 
-export function createRollSurface(
-	canvas: HTMLCanvasElement,
-	options: RollSurfaceOptions,
-): RollSurface {
-	const context = canvas.getContext('2d');
-	if (!context) throw new Error('roll surface requires a 2d canvas context');
-	const ctx: CanvasRenderingContext2D = context;
-	const colors = resolveCanvasColors(canvas);
-	let size: Size = { width: 0, height: 0 };
-	let scale = 1;
-	let playheadTick = 0;
-	let dirty = true;
-	let frameHandle = 0;
-	let indexed: { song: Song; index: NoteIndex } | null = null;
-	let spaceDown = false;
-	let pointerId: number | null = null;
+/** The write half of `RollWindow`: the spans follow the scale, so a caller only scrolls. */
+export type RollWindowTarget = Partial<Pick<RollWindow, 'leftTick' | 'topRow'>>;
 
-	canvas.tabIndex = 0;
-	canvas.style.touchAction = 'none';
+/** A window move smaller than this is invisible, so it is not a repaint. */
+const SUB_PIXEL = 0.5;
 
-	function noteIndex(): NoteIndex {
-		const song = options.getSong();
-		if (indexed?.song !== song) indexed = { song, index: createNoteIndex(song) };
-		return indexed.index;
-	}
+/** The smallest scale a fit may choose: below it a row is a smear, so the song is scrolled instead. */
+const FIT_FLOOR = 0.5;
 
-	function loopRange(song: Song): LoopRange | null {
-		const supplied = options.getLoopRange?.();
-		if (supplied) return supplied;
-		const window = loopWindow(song);
-		return window ? { startTick: window.from, endTick: window.to } : null;
-	}
+/** The value when it is a real number, otherwise the one already in place. */
+function finiteOr(value: number | undefined, fallback: number): number {
+	return value !== undefined && Number.isFinite(value) ? value : fallback;
+}
 
-	function applyCamera(patch: Partial<Camera>): void {
-		options.setCamera(patch);
-		invalidate();
-	}
+/** Camera and session methods of `Roll`. */
+export const rollSurfaceMethods = {
+	/** Measured CSS extent of the canvas, as the last layout pass reported it. */
+	size(this: Roll): SurfaceSize {
+		return { width: this.displayWidth, height: this.displayHeight };
+	},
 
-	function paintNow(): void {
-		if (size.width === 0 || size.height === 0) return;
-		const song = options.getSong();
-		const paintFrame: PaintFrame = {
-			width: size.width,
-			height: size.height,
-			dpr: scale,
-			camera: options.getCamera(),
-			song,
-			notes: noteIndex(),
-			selection: options.getSelection(),
-			activeLayer: options.getActiveLayer(),
-			loop: loopRange(song),
-			playheadTick,
-			ticksPerBar: ticksPerBar(song),
-			segments: options.getSegments?.() ?? [],
-			colors,
-			preview: gestures.preview(),
+	/** The window on screen now, derived from the scroll and the measured size. */
+	getWindow(this: Roll): RollWindow {
+		const cellW = this._cfg.cellW * this._zoomX();
+		const cellH = this._cfg.cellH * this._zoomY();
+		const width = Math.max(0, this.displayWidth - this._editOriginX());
+		const height = this._visibleEditHeight();
+		return {
+			leftTick: cellW > 0 ? this.scrollX / cellW : 0,
+			topRow: cellH > 0 ? this.scrollY / cellH : 0,
+			ticks: cellW > 0 ? width / cellW : 0,
+			rows: cellH > 0 ? height / cellH : 0,
 		};
-		ctx.setTransform(scale, 0, 0, scale, 0, 0);
-		paint(ctx, paintFrame);
-	}
+	},
 
-	function schedule(): void {
-		if (frameHandle !== 0) return;
-		frameHandle = requestAnimationFrame(onFrame);
-	}
-
-	function onFrame(): void {
-		frameHandle = 0;
-		const playing = options.isPlaying();
-		if (dirty || playing) {
-			dirty = false;
-			paintNow();
-		}
-		if (playing) schedule();
-	}
-
-	function invalidate(): void {
-		dirty = true;
-		schedule();
-	}
-
-	function resize(): void {
-		const width = canvas.clientWidth;
-		const height = canvas.clientHeight;
-		if (width === 0 || height === 0) return;
-		size = { width, height };
-		scale = renderScale(width, height);
-		const pixelWidth = Math.max(1, Math.round(width * scale));
-		const pixelHeight = Math.max(1, Math.round(height * scale));
-		if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-		if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-		invalidate();
-	}
-
-	const gestures: RollGestures = createGestures({
-		camera: () => options.getCamera(),
-		setCamera: applyCamera,
-		size: () => size,
-		index: noteIndex,
-		activeLayer: () => options.getActiveLayer(),
-		tool: () => options.getTool?.() ?? 'draw',
-		selection: () => options.getSelection(),
-		refresh: invalidate,
-		intents: options,
-	});
-
-	const pointOf = (event: { clientX: number; clientY: number }): { x: number; y: number } => {
-		const rect = canvas.getBoundingClientRect();
-		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
-	};
-
-	const onPointerDown = (event: PointerEvent): void => {
-		if (pointerId !== null) return;
-		pointerId = event.pointerId;
-		canvas.setPointerCapture(event.pointerId);
-		canvas.focus();
-		const { x, y } = pointOf(event);
-		gestures.pointerDown({
-			x,
-			y,
-			button: event.button,
-			shift: event.shiftKey,
-			space: spaceDown,
-			touch: event.pointerType !== 'mouse',
-		});
-	};
-
-	const onPointerMove = (event: PointerEvent): void => {
-		if (pointerId !== event.pointerId) return;
-		const { x, y } = pointOf(event);
-		gestures.pointerMove(x, y);
-	};
-
-	const onPointerEnd = (event: PointerEvent): void => {
-		if (pointerId !== event.pointerId) return;
-		pointerId = null;
-		if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-		if (event.type === 'pointercancel') gestures.cancel();
-		else gestures.pointerUp();
-	};
-
-	const onWheel = (event: WheelEvent): void => {
-		event.preventDefault();
-		const { x, y } = pointOf(event);
-		const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
-		gestures.wheel({
-			x,
-			y,
-			deltaX: event.deltaX * unit,
-			deltaY: event.deltaY * unit,
-			shift: event.shiftKey,
-			ctrl: event.ctrlKey || event.metaKey,
-		});
-	};
-
-	const onKeyDown = (event: KeyboardEvent): void => {
-		// A modified key belongs to the application, so the global keymap keeps its combos.
-		if (event.ctrlKey || event.metaKey || event.altKey) return;
-		if (event.code === 'Space') {
-			spaceDown = true;
-			event.preventDefault();
-			event.stopPropagation();
+	/**
+	 * Scrolls the window to a left tick and/or top row, clamped by the same limits a drag respects.
+	 *
+	 * A left tick left of zero is a place in the document's negative region, not a mistake: only the
+	 * camera's own `[startTick, max]` range limits it. A move that lands on the pixel already drawn is
+	 * dropped, so a follower may ask every frame without forcing a full repaint; the spans stay
+	 * whatever the current scale makes them.
+	 */
+	setWindow(this: Roll, next: RollWindowTarget): void {
+		const current = this.getWindow();
+		const leftTick = finiteOr(next.leftTick, current.leftTick);
+		const topRow = finiteOr(next.topRow, current.topRow);
+		const scrollX = leftTick * this._cfg.cellW * this._zoomX();
+		const scrollY = topRow * this._cfg.cellH * this._zoomY();
+		if (Math.abs(scrollX - this.scrollX) < SUB_PIXEL && Math.abs(scrollY - this.scrollY) < SUB_PIXEL) {
 			return;
 		}
-		if (!gestures.key({ key: event.key, shift: event.shiftKey })) return;
-		event.preventDefault();
-		event.stopPropagation();
-	};
+		this.scrollX = scrollX;
+		this.scrollY = scrollY;
+		this._clampScrollX();
+		this._clampScrollY();
+		this._fullRedrawNeeded = true;
+		this.requestRender();
+	},
 
-	const onSpaceRelease = (): void => {
-		spaceDown = false;
-	};
+	/**
+	 * Pushes the document's floor: zero, or the earliest negative tick its notes or loop occupy.
+	 *
+	 * The camera's left limit follows it, so a view already parked left of the new floor is pulled back
+	 * into the legal range and repainted once. The mount pushes it beside `totalTicks`, which stays the
+	 * length above this floor.
+	 */
+	setContentStart(this: Roll, tick: number): void {
+		const next = Number.isFinite(tick) ? Math.min(0, tick) : 0;
+		if (next === this.startTick) return;
+		this.startTick = next;
+		this._clampScrollX();
+		this._fullRedrawNeeded = true;
+		this.requestRender();
+	},
 
-	const observer = new ResizeObserver(() => resize());
-	observer.observe(canvas);
-	canvas.addEventListener('pointerdown', onPointerDown);
-	canvas.addEventListener('pointermove', onPointerMove);
-	canvas.addEventListener('pointerup', onPointerEnd);
-	canvas.addEventListener('pointercancel', onPointerEnd);
-	canvas.addEventListener('wheel', onWheel, { passive: false });
-	canvas.addEventListener('keydown', onKeyDown);
-	window.addEventListener('keyup', onSpaceRelease);
-	window.addEventListener('blur', onSpaceRelease);
-	resize();
+	/** Carries the document's bar grid, so the grid and the ruler divide a bar by its own beats. */
+	setTimebase(this: Roll, timebase: Timebase): void {
+		if (this.timebase && this.timebase.ticksPerBar === timebase.ticksPerBar) return;
+		this.timebase = timebase;
+		this._fullRedrawNeeded = true;
+		this.requestRender();
+	},
 
-	return {
-		invalidate,
-		resize,
-		dispose: () => {
-			observer.disconnect();
-			if (frameHandle !== 0) cancelAnimationFrame(frameHandle);
-			frameHandle = 0;
-			canvas.removeEventListener('pointerdown', onPointerDown);
-			canvas.removeEventListener('pointermove', onPointerMove);
-			canvas.removeEventListener('pointerup', onPointerEnd);
-			canvas.removeEventListener('pointercancel', onPointerEnd);
-			canvas.removeEventListener('wheel', onWheel);
-			canvas.removeEventListener('keydown', onKeyDown);
-			window.removeEventListener('keyup', onSpaceRelease);
-			window.removeEventListener('blur', onSpaceRelease);
-			indexed = null;
-		},
-		setPlayhead: (tick: number) => {
-			if (tick === playheadTick) return;
-			playheadTick = tick;
-			invalidate();
-		},
-	};
-}
+	/** Multiplies the scale by a factor around the centre of the drawing area, inside the roll's limits. */
+	zoomBy(this: Roll, factor: number): void {
+		if (!Number.isFinite(factor) || factor <= 0) return;
+		const centreX = this._editOriginX() + Math.max(0, this.displayWidth - this._editOriginX()) / 2;
+		const centreY = this._editOriginY() + this._visibleEditHeight() / 2;
+		this.setZoom(this.zoom * factor, centreX, centreY);
+	},
 
-/**
- * Resolution to render at: the device pixel ratio, capped so one frame never exceeds the pixel
- * budget. A very large canvas therefore renders below CSS resolution and is upscaled by CSS.
- */
-function renderScale(width: number, height: number): number {
-	const budgetScale = Math.sqrt(RENDER_PIXEL_BUDGET / Math.max(1, width * height));
-	return Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO, budgetScale);
-}
+	/**
+	 * Resets the view to the home scale: the default zoom, the document floor on the left, the first row on top.
+	 *
+	 * Opening a document must never choose a scale for the user. A true fit on a long song shrinks the
+	 * cells until a layer row is a few pixels tall, so the home view keeps the readable default and
+	 * lets the user zoom out on purpose.
+	 */
+	resetView(this: Roll): void {
+		const startTick = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		this.setZoom(this._cfg.defaultZoom);
+		this.setWindow({ leftTick: startTick, topRow: 0 });
+	},
+
+	/**
+	 * Frames the document: its length across and every row down, at one scale both axes can hold.
+	 *
+	 * The roll's two axes share the overall zoom, so a fit takes the smaller of the two fits and pins
+	 * the window to the document's floor — the left edge of the negative region when the song has one —
+	 * and to its first row. The scale never drops below a readable floor: below that a song is framed
+	 * by scrolling, not by shrinking every cell to a smear.
+	 */
+	fitContent(this: Roll): void {
+		const editWidth = Math.max(0, this.displayWidth - this._editOriginX());
+		const editHeight = this._visibleEditHeight();
+		if (!(editWidth > 0) || !(editHeight > 0)) return;
+		const startTick = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		const ticks = Math.max(1, this.totalTicks - startTick);
+		const rows = Math.max(1, this._rowCount());
+		const scale = Math.max(FIT_FLOOR, Math.min(
+			1,
+			editWidth / (ticks * this._cfg.cellW),
+			editHeight / (rows * this._cfg.cellH),
+		));
+		this.setZoom(scale);
+		this.setWindow({ leftTick: startTick, topRow: 0 });
+	},
+
+	/** Sets whether the frame hook keeps the playhead in view; the transport's follow preference lands here. */
+	setFollow(this: Roll, on: boolean): void {
+		this.followProgress = on;
+	},
+
+	/**
+	 * Mirrors the session's soloed rows onto the panel and the mute mask; the app owns the set.
+	 *
+	 * A row that changes is the only reason to repaint, and the static layer holds the mute mask, so a
+	 * song or solo change costs one rebuild.
+	 */
+	setSoloedLayers(this: Roll, layers: readonly number[]): void {
+		const soloed = new Set(layers);
+		let changed = false;
+		for (let layer = 0; layer < this.trackCount; layer++) {
+			const info = this.getTrackInfo(layer);
+			const solo = soloed.has(layer);
+			if (info.solo === solo) continue;
+			this.trackInfo[layer] = { ...info, solo };
+			changed = true;
+		}
+		if (!changed) return;
+		this._staticLayerDirty = true;
+		this._fullRedrawNeeded = true;
+		this.render();
+	},
+};
+
+/** Every method signature this module provides. */
+export type RollSurfaceMethodSet = typeof rollSurfaceMethods;
+
+/** The camera and session methods mixed onto `Roll`. */
+export interface RollSurfaceMethods extends RollSurfaceMethodSet {}

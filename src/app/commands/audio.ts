@@ -57,24 +57,24 @@ async function importAudio(): Promise<void> {
 		openDialog('audio-import', request);
 	} catch (error) {
 		console.error(error);
-		toast(t('音频导入失败'), 'error');
+		toast(t('cmd.audioImportFailed'), 'error');
 	}
 }
 
 /** Adds an empty audio lane and leaves it picked. */
 function addLane(): void {
-	if (addAudioLane() < 0) toast(t('音频轨道数量已达上限'));
+	if (addAudioLane() < 0) toast(t('cmd.audioLaneLimitReached'));
 }
 
 /** Places the last imported sound at the playhead on the picked lane. */
 function addClipAtPlayhead(): void {
-	if (!addAudioClipAt(position.value)) toast(t('请先导入音频文件'));
+	if (!addAudioClipAt(position.value)) toast(t('toast.importAudioFirst'));
 }
 
 /** Toggles the picked lane's mute; the clip list and the history do not change. */
 function muteLane(): void {
 	if (!audioLanes.value[selectedAudioLane.value]) {
-		toast(t('请先添加音频轨道'));
+		toast(t('toast.addAudioLaneFirst'));
 		return;
 	}
 	setAudioLaneMuted(selectedAudioLane.value);
@@ -82,14 +82,14 @@ function muteLane(): void {
 
 /** Drops the picked lane and every clip on it as one revision. */
 function deleteLane(): void {
-	if (!removeAudioLane(selectedAudioLane.value)) toast(t('请先添加音频轨道'));
+	if (!removeAudioLane(selectedAudioLane.value)) toast(t('toast.addAudioLaneFirst'));
 }
 
 /** Drops the picked clip, or the one under the playhead when nothing is picked. */
 function deleteClip(): void {
 	const id = selectedAudioClip.value ?? audioClipAtPlayhead.value?.id ?? null;
 	if (id === null) {
-		toast(t('请先选中一个音频块'));
+		toast(t('toast.selectAudioClip'));
 		return;
 	}
 	deleteAudioClipById(id);
@@ -110,17 +110,17 @@ function hasClip(): boolean {
 /** The command ids and labels the menus, the palette and the keymap may name. */
 export function registerAudioCommands(): void {
 	defineCommands([
-		{ id: 'audio.import', labelKey: '导入音频', run: importAudio },
-		{ id: 'audio.addLane', labelKey: '添加音频轨道', run: addLane },
+		{ id: 'audio.import', labelKey: 'cmd.audioImport', run: importAudio },
+		{ id: 'audio.addLane', labelKey: 'cmd.audioLaneAdd', run: addLane },
 		{
 			id: 'audio.addClip',
-			labelKey: '在播放头位置新建音频块',
+			labelKey: 'cmd.audioClipAdd',
 			run: addClipAtPlayhead,
 			enabled: hasBuffer,
 		},
-		{ id: 'audio.muteLane', labelKey: '静音', run: muteLane, enabled: hasLane },
-		{ id: 'audio.deleteLane', labelKey: '删除音频轨道', run: deleteLane, enabled: hasLane },
-		{ id: 'audio.deleteClip', labelKey: '删除音频块', run: deleteClip, enabled: hasClip },
+		{ id: 'audio.muteLane', labelKey: 'cmd.mute', run: muteLane, enabled: hasLane },
+		{ id: 'audio.deleteLane', labelKey: 'cmd.deleteAudioLane', run: deleteLane, enabled: hasLane },
+		{ id: 'audio.deleteClip', labelKey: 'cmd.deleteAudioClip', run: deleteClip, enabled: hasClip },
 	]);
 }
 

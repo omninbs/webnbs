@@ -12,18 +12,17 @@
  * rather than a paint of its own.
  */
 
-import { TICKS_PER_BEAT } from '@/core/song/time';
+import { TICKS_PER_BEAT } from '@/core/music';
+import { registerOf, rowOf } from '@/core/music/register';
 import { KEY_MAX, KEY_MIN, type Note } from '@/core/song/types';
 import {
 	KEYBOARD_WIDTH,
 	RULER_HEIGHT,
-	axisOfNote,
 	blackKeyWidth,
 	clamp,
 	clampCamera,
 	isBlackKey,
 	keyBlackRect,
-	keyFromAxis,
 	pointOfElement,
 	rectBetween,
 	tickToX,
@@ -73,6 +72,8 @@ export interface PianoGestures {
 	pointerMove(event: PointerEvent): void;
 	pointerUp(event: PointerEvent): void;
 	pointerCancel(event: PointerEvent): void;
+	/** Ends a gesture with no release of its own: a lost capture or a window blur. */
+	abort(): void;
 	velocityPointerDown(event: PointerEvent): void;
 	velocityPointerMove(event: PointerEvent): void;
 	velocityPointerUp(event: PointerEvent): void;
@@ -99,6 +100,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	let movingIds: number[] = [];
 	let pendingKeys = new Set<string>();
 	let erased: number[] = [];
+	let strokeCell: PianoPlacement | null = null;
+	let strokeRow = 0;
 	let velPointer: number | null = null;
 	let velValue = 100;
 	let velTargets: number[] = [];
@@ -113,6 +116,13 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		},
 		pointerCancel(event) {
 			finishPointer(event, false);
+		},
+		/** Ends a gesture nobody will report a release for: a lost capture or a window blur. */
+		abort() {
+			if (gesturePointer === null) return;
+			gesturePointer = null;
+			resetGesture();
+			host.refresh();
 		},
 		velocityPointerDown,
 		velocityPointerMove,
@@ -148,7 +158,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		startY = point.y;
 		additive = event.shiftKey;
 		if (point.y < RULER_HEIGHT) {
-			// 标尺拖动: 时间连续跟随指针, 播放头不吸附到 tick
+			// Ruler drag: time follows the pointer continuously, the playhead does not snap to a tick
 			mode = 'seek';
 			seekTick = tickAtFloat(point.x);
 			intents.onSeek(seekTick);
@@ -158,7 +168,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			mode = 'preview';
 			// The gutter shows sounding rows, so a press only sounds when the row converts to a real key.
 			const axis = keyAtKeyboard(point.x, point.y);
-			const key = keyFromAxis(axis, scene.activeInstrument);
+			const key = registerOf(scene.song, scene.activeInstrument).key(rowOf(axis));
 			preview.pressKey = axis;
 			host.refresh();
 			if (key >= KEY_MIN && key <= KEY_MAX) intents.onPreview(scene.activeInstrument, key);
@@ -172,6 +182,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		const hit = hitNoteAtCell(cell.tick, cell.key);
 		if (scene.tool === 'erase') {
 			mode = 'erase';
+			strokeCell = cell;
 			if (hit) rememberErased(hit);
 			return;
 		}
@@ -187,6 +198,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			return;
 		}
 		mode = 'draw';
+		strokeCell = cell;
+		strokeRow = cell.key;
 		rememberPlacement(cell);
 	}
 
@@ -233,13 +246,22 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		}
 		if (mode === 'draw') {
 			const cell = cellAt(point.x, point.y);
-			if (cell) rememberPlacement(cell);
+			if (!cell) return;
+			// A stroke is one pitch: the row is the one the press landed on, and the pointer only
+			// advances time. Pitch changes need a new stroke, so a slanted drag never sprays a ramp.
+			for (const tick of ticksBetween(strokeCell, cell)) rememberPlacement({ tick, key: strokeRow });
+			strokeCell = cell;
 			return;
 		}
 		if (mode === 'erase') {
 			const cell = cellAt(point.x, point.y);
-			const hit = cell ? hitNoteAtCell(cell.tick, cell.key) : null;
-			if (hit) rememberErased(hit);
+			if (!cell) return;
+			// Erasing follows the pointer row by row, filling the ticks it skipped on the way.
+			for (const tick of ticksBetween(strokeCell, cell)) {
+				const hit = hitNoteAtCell(tick, cell.key);
+				if (hit) rememberErased(hit);
+			}
+			strokeCell = cell;
 			return;
 		}
 		if (!dragged) {
@@ -276,7 +298,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			// The pending cells sit on the sounding axis; the document stores instrument-local keys.
 			intents.onPlaceNotes(preview.pending.map((cell) => ({
 				tick: cell.tick,
-				key: keyFromAxis(cell.key, scene.activeInstrument),
+				key: registerOf(scene.song, scene.activeInstrument).key(rowOf(cell.key)),
 			})));
 		} else if (mode === 'erase' && erased.length > 0) intents.onDeleteNotes(erased);
 		else if (mode === 'move' && (preview.dragTick !== 0 || preview.dragKey !== 0)) {
@@ -289,8 +311,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	}
 
 	/** Drops every transient field a gesture may have written. */
-	function resetGesture(): void {
-		mode = 'idle';
+	function resetGesture(): void {		mode = 'idle';
 		preview.pressKey = null;
 		dragged = false;
 		preview.moveActive = false;
@@ -301,7 +322,20 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		preview.pending = [];
 		pendingKeys = new Set<string>();
 		erased = [];
+		strokeCell = null;
+		strokeRow = 0;
 		preview.erased = new Set<number>();
+	}
+
+	/** Ticks a pointer move covers, ordered from just after `from` up to and including `to`. */
+	function ticksBetween(from: PianoPlacement | null, to: PianoPlacement): number[] {
+		if (!from) return [to.tick];
+		const span = to.tick - from.tick;
+		if (span === 0) return [];
+		const step = Math.sign(span);
+		const ticks: number[] = [];
+		for (let tick = from.tick + step; step > 0 ? tick <= to.tick : tick >= to.tick; tick += step) ticks.push(tick);
+		return ticks;
 	}
 
 	/** Adds one empty cell to the draw preview, skipping a repeated cell and an occupied slot. */
@@ -367,7 +401,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	/** Notes at the tick nearest to a lane X, within the legacy tolerance. */
 	function velocityTargetsAt(x: number): Note[] {
 		const tolerance = Math.max(6, scene.camera.pxPerTick * 2);
-		let bestTick = -1;
+		let bestTick: number | null = null;
 		let bestDistance = Infinity;
 		for (const note of scene.song.notes) {
 			if (!inFocus(note)) continue;
@@ -377,7 +411,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 				bestTick = note.tick;
 			}
 		}
-		if (bestTick < 0 || bestDistance > tolerance) return [];
+		if (bestTick === null || bestDistance > tolerance) return [];
 		return scene.song.notes.filter((note) => note.tick === bestTick && inFocus(note));
 	}
 
@@ -480,7 +514,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		if (x < KEYBOARD_WIDTH || y < RULER_HEIGHT) return null;
 		const axis = keyAt(y);
 		// The document stores instrument-local keys, so the row has to land on a real NBS key.
-		const key = keyFromAxis(axis, scene.activeInstrument);
+		const key = registerOf(scene.song, scene.activeInstrument).key(rowOf(axis));
 		if (key < KEY_MIN || key > KEY_MAX) return null;
 		return { tick: snapTick(tickAt(x)), key: axis };
 	}
@@ -491,11 +525,11 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	}
 
 	function tickAt(x: number): number {
-		return Math.max(0, Math.floor(xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, x))));
+		return Math.floor(xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, x)));
 	}
 
 	function tickAtFloat(x: number): number {
-		return Math.max(0, xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, x)));
+		return xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, x));
 	}
 
 	function keyAt(y: number): number {
@@ -521,7 +555,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		const bucket = scene.index.byTick.get(tick);
 		if (!bucket) return null;
 		for (const note of bucket) {
-			if (axisOfNote(note) === key && note.layer === layer) return note;
+			if (registerOf(scene.song, note.instrument).rowOf(note) === key && note.layer === layer) return note;
 		}
 		return null;
 	}
@@ -532,7 +566,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		if (!bucket) return null;
 		let fallback: Note | null = null;
 		for (const note of bucket) {
-			if (axisOfNote(note) !== key || !inFocus(note)) continue;
+			if (registerOf(scene.song, note.instrument).rowOf(note) !== key || !inFocus(note)) continue;
 			if (note.layer === scene.activeLayer) return note;
 			fallback ??= note;
 		}
@@ -541,7 +575,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 
 	/** Note ids whose cells fall inside the marquee rectangle. */
 	function idsInRect(area: SurfaceRect): number[] {
-		const first = Math.max(0, Math.floor(xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, area.x))));
+		const first = Math.floor(xToTick(scene.camera, Math.max(KEYBOARD_WIDTH, area.x)));
 		const last = Math.max(first, Math.ceil(xToTick(scene.camera, area.x + area.width)));
 		const top = keyAt(area.y);
 		const bottom = keyAt(area.y + area.height);
@@ -550,7 +584,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			const bucket = scene.index.byTick.get(tick);
 			if (!bucket) continue;
 			for (const note of bucket) {
-				if (axisOfNote(note) >= bottom && axisOfNote(note) <= top && inFocus(note)) ids.push(note.id);
+				if (registerOf(scene.song, note.instrument).rowOf(note) >= bottom && registerOf(scene.song, note.instrument).rowOf(note) <= top && inFocus(note)) ids.push(note.id);
 			}
 		}
 		return ids;

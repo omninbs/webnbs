@@ -8,6 +8,7 @@
  */
 
 import { openDialog } from '../store/ui';
+import { setPage } from '../store/page';
 import { defineCommands } from './index';
 
 export function registerPreferencesCommands(): void {
@@ -15,7 +16,7 @@ export function registerPreferencesCommands(): void {
 		{
 			id: 'app.preferences',
 			labelKey: 'menu.app.preferences',
-			run: () => void openDialog('preferences'),
+			run: () => setPage('settings'),
 		},
 		{
 			id: 'help.about',

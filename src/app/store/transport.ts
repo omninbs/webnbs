@@ -20,6 +20,11 @@ export const position = signal(0);
 export const loopEnabled = computed(() => song.value.loop.enabled);
 export const followPlayhead = signal(true);
 
+/** The settings surface's writer; the signal stays the transport's single follow value. */
+export function setFollowPlayhead(on: boolean): void {
+	followPlayhead.value = on;
+}
+
 /** Marks the transport as running; the caller has already started the clock. */
 export function play(): void {
 	playing.value = true;
@@ -30,13 +35,18 @@ export function pause(): void {
 	playing.value = false;
 }
 
-/** Halts the transport and returns it to the song start. */
+/** Halts the transport and parks it on the origin, whatever the document holds before it. */
 export function stop(): void {
 	playing.value = false;
 	position.value = 0;
 }
 
-/** The one writer of `position`: an explicit seek and the clock's own derived tick both land here. */
+/**
+ * The one writer of `position`: an explicit seek and the clock's own derived tick both land here.
+ *
+ * The tick is stored exactly as given, sign and fraction included: time runs both ways, so a
+ * negative position is a place like any other and never clamps to the document start.
+ */
 export function seek(tick: number): void {
-	position.value = Math.max(0, tick);
+	position.value = tick;
 }

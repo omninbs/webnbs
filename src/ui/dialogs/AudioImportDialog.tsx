@@ -33,18 +33,18 @@ export function AudioImportDialog({ entry, onClose }: DialogViewProps) {
 function UnreadableImport({ onClose }: { onClose: () => void }) {
 	return (
 		<Dialog
-			title={t('导入音频')}
+			title={t('cmd.audioImport')}
 			icon="fa-file-import"
 			width={420}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<Button variant="primary" onClick={onClose}>
-					{t('关闭')}
+					{t('common.close')}
 				</Button>
 			}
 		>
-			<p style="margin:0;font-size:13px;">{t('音频导入失败')}</p>
+			<p style="margin:0;font-size:13px;">{t('cmd.audioImportFailed')}</p>
 		</Dialog>
 	);
 }
@@ -72,64 +72,64 @@ function AudioImportSurface({
 			tick: position.value,
 		});
 		if (!clip) {
-			toast(t('音频导入失败'), 'error');
+			toast(t('cmd.audioImportFailed'), 'error');
 			return;
 		}
-		toast(t('音频导入成功'), 'success');
+		toast(t('dialog.audioImported'), 'success');
 		onClose();
 	}
 
 	return (
 		<Dialog
-			title={t('导入音频')}
+			title={t('cmd.audioImport')}
 			icon="fa-file-import"
 			width={420}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<>
 					<Button variant="ghost" onClick={onClose}>
-						{t('取消')}
+						{t('common.cancel')}
 					</Button>
 					<Button variant="primary" disabled={!canPlace} onClick={confirm}>
-						{t('导入')}
+						{t('dialog.import')}
 					</Button>
 				</>
 			}
 		>
 			<div class="settings-group">
-				<div class="settings-group-title">{t('音频')}</div>
+				<div class="settings-group-title">{t('store.audio')}</div>
 				<div class="settings-row">
-					<span class="settings-label">{t('文件')}</span>
+					<span class="settings-label">{t('common.file')}</span>
 					<span class="settings-control settings-control-wide settings-file-name" title={request.fileName}>
 						{request.fileName}
 					</span>
 				</div>
 				<div class="settings-row">
-					<span class="settings-label">{t('长度')}</span>
+					<span class="settings-label">{t('dialog.length')}</span>
 					<span class="settings-control settings-value">{formatDuration(duration)}</span>
 				</div>
 			</div>
 
 			<div class="settings-group">
-				<div class="settings-group-title">{t('放置')}</div>
+				<div class="settings-group-title">{t('dialog.audio.place')}</div>
 				<div class="settings-row">
 					<label class="settings-label" for="audio-lane-name">
-						{t('音频轨道')}
+						{t('dialog.audioLane')}
 					</label>
 					<span class="settings-control settings-control-wide">
 						<input
 							id="audio-lane-name"
 							type="text"
 							value={laneName}
-							placeholder={t('音频')}
+							placeholder={t('store.audio')}
 							onInput={(event) => setLaneName(event.currentTarget.value)}
 						/>
 					</span>
 				</div>
 				<div class="settings-row">
 					<label class="settings-label" for="audio-gain">
-						{t('音频增益')}
+						{t('dialog.audioGain')}
 					</label>
 					<span class="settings-control settings-control-wide">
 						<input
@@ -146,7 +146,7 @@ function AudioImportSurface({
 				</div>
 				<div class="settings-row settings-inline-row">
 					<label class="settings-label" for="audio-mute">
-						{t('静音')}
+						{t('cmd.mute')}
 					</label>
 					<span class="settings-control">
 						<input
@@ -160,9 +160,9 @@ function AudioImportSurface({
 			</div>
 
 			{entry === undefined ? (
-				<p class="settings-hint settings-hint-block">{t('音频数据已丢失，请重新导入该文件。')}</p>
+				<p class="settings-hint settings-hint-block">{t('dialog.audio.missingData')}</p>
 			) : (
-				<p class="settings-hint settings-hint-block">{t('确认后音频块将落在播放头位置。')}</p>
+				<p class="settings-hint settings-hint-block">{t('dialog.audio.placeHint')}</p>
 			)}
 		</Dialog>
 	);
@@ -171,7 +171,7 @@ function AudioImportSurface({
 /** The lane name a file proposes: its stem, or the translated word when the stem is empty. */
 function laneNameFromFile(fileName: string): string {
 	const stem = fileName.replace(/\.[^.\\/]+$/, '').trim();
-	return stem || t('音频');
+	return stem || t('store.audio');
 }
 
 /** Length readout: whole minutes and one decimal of a second, e.g. `1:03.4`. */
@@ -188,7 +188,7 @@ function readRequest(payload: unknown): AudioImportRequest | null {
 	if (!request || typeof request.bufferId !== 'string' || request.bufferId === '') return null;
 	return {
 		bufferId: request.bufferId,
-		fileName: typeof request.fileName === 'string' ? request.fileName : t('音频'),
+		fileName: typeof request.fileName === 'string' ? request.fileName : t('store.audio'),
 		duration:
 			typeof request.duration === 'number' && Number.isFinite(request.duration)
 				? Math.max(0, request.duration)

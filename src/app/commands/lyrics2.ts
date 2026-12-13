@@ -36,7 +36,7 @@ import { defineCommands } from './index';
 
 const JSON_ACCEPT = '.json,application/json';
 const JSON_MIME = 'application/json';
-const NAME_SUFFIX = /\.(nbs|rsnbs|mnb|json|txt)$/i;
+const NAME_SUFFIX = /\.(nbs|wnbs|mnb|json|txt)$/i;
 
 /** The export name: the open song's stem with a lyric suffix, never a doubled extension. */
 function jsonFileName(): string {
@@ -47,12 +47,12 @@ function jsonFileName(): string {
 
 /** Adds one empty lane; the store reports the ceiling with `-1`. */
 function addLane(): void {
-	if (addLyricLane() < 0) toast(t('歌词轨道数量已达上限'));
+	if (addLyricLane() < 0) toast(t('lyrics.lyricLaneLimitReached'));
 }
 
 /** Adds an empty clip on the picked lane at the playhead, creating the first lane if needed. */
 function addClipAtPlayhead(): void {
-	if (!addLyricClipAt(position.value)) toast(t('请先添加歌词轨道'));
+	if (!addLyricClipAt(position.value)) toast(t('lyrics.addALyricLane'));
 }
 
 /** Opens the quick-add surface; it reads the selection and the picked lane from the stores. */
@@ -64,7 +64,7 @@ function quickAdd(): void {
 function deleteClip(): void {
 	const id = selectedLyric.value ?? lyricClipAtPlayhead.value?.id ?? null;
 	if (id === null) {
-		toast(t('请先选中一个歌词片段'));
+		toast(t('lyrics.selectALyricClip'));
 		return;
 	}
 	deleteLyricClipById(id);
@@ -73,7 +73,7 @@ function deleteClip(): void {
 /** Writes every lane and clip as a single `lyrics.json` file. */
 export function exportLyricsMetadata(): void {
 	if (lyricClips.value.length === 0) {
-		toast(t('当前没有歌词可导出'));
+		toast(t('lyrics.noLyricsToExport'));
 		return;
 	}
 	const lines = lyricClips.value.map((clip) => ({
@@ -92,7 +92,7 @@ export function exportLyricsMetadata(): void {
 		jsonFileName(),
 		JSON_MIME,
 	);
-	toast(t('已导出歌词元数据'), 'success');
+	toast(t('lyrics.lyricMetadataExported'), 'success');
 }
 
 /** The lane a written line came from; `buildLyricsJson` only gives back the line values. */
@@ -110,25 +110,25 @@ async function importJson(): Promise<void> {
 		read = parseLyricsJson(new TextDecoder().decode(picked.bytes));
 	} catch (error) {
 		console.error(error);
-		toast(t('歌词导入失败'), 'error');
+		toast(t('lyrics.lyricsImportFailed'), 'error');
 		return;
 	}
 	if (read.entries.length === 0) {
-		toast(t('歌词文件中没有有效的歌词数据。'), 'error');
+		toast(t('lyrics.theLyricsFileContains'), 'error');
 		return;
 	}
 	const apply = (): void => {
 		adoptLyricsJson(read.entries, read.lanes);
-		toast(t('已导入歌词标注'), 'success');
+		toast(t('lyrics.lyricsImported'), 'success');
 	};
 	if (lyricClips.value.length === 0) {
 		apply();
 		return;
 	}
 	openDialog('confirm', {
-		title: t('导入歌词'),
-		body: t('导入将覆盖当前歌词标注，是否继续？'),
-		confirmLabel: t('导入歌词'),
+		title: t('lyrics.importLyrics'),
+		body: t('lyrics.importingWillOverwriteThe'),
+		confirmLabel: t('lyrics.importLyrics'),
 		onConfirm: apply,
 	});
 }
@@ -136,19 +136,19 @@ async function importJson(): Promise<void> {
 /** The command ids and labels the menus, the palette and the keymap may name. */
 export function registerLyrics2Commands(): void {
 	defineCommands([
-		{ id: 'lyrics.addLane', labelKey: '添加歌词轨道', run: addLane },
-		{ id: 'lyrics.addClip', labelKey: '在播放头位置新建歌词片段', run: addClipAtPlayhead },
-		{ id: 'lyrics.quickAdd', labelKey: '快速添加歌词', run: quickAdd },
+		{ id: 'lyrics.addLane', labelKey: 'lyrics.addLyricLane', run: addLane },
+		{ id: 'lyrics.addClip', labelKey: 'lyrics.addALyricClip', run: addClipAtPlayhead },
+		{ id: 'lyrics.quickAdd', labelKey: 'lyrics.quickAddLyrics', run: quickAdd },
 		{
 			id: 'lyrics.deleteClip',
-			labelKey: '删除',
+			labelKey: 'common.delete',
 			run: deleteClip,
 			enabled: () => selectedLyric.value !== null || lyricClipAtPlayhead.value !== null,
 		},
-		{ id: 'lyrics.importJson', labelKey: '导入歌词 (JSON)', run: importJson },
+		{ id: 'lyrics.importJson', labelKey: 'lyrics.importLyricsJson', run: importJson },
 		{
 			id: 'lyrics.exportJson',
-			labelKey: '导出歌词元数据',
+			labelKey: 'menu.exportLyricMetadata',
 			run: exportLyricsMetadata,
 			enabled: () => lyricClips.value.length > 0,
 		},

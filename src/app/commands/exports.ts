@@ -8,16 +8,15 @@
  * format and bitrate, the open song's name — rather than inventing a surface here. The lyrics file
  * reuses the lyric panel's writer, because both doors export the same JSON.
  *
- * The pack and the chart carry what the document owns: lyrics and segment windows leave through
+ * The pack and the chart carry what the document owns: lyrics leave through
  * `core/project/json-io`, the same shapes the project file writes. Custom sample bytes are not
  * carried, because a session keeps decoded buffers and not the files they came from.
  */
 
 import { settledText } from '@/core/lyrics';
 import { serializeNbs } from '@/core/nbs';
-import { buildLyricsJson, buildSegmentsJson } from '@/core/project/json-io';
-import type { LyricsJson, SegmentsJson } from '@/core/project/json-io';
-import type { Segment } from '@/core/segments/types';
+import { buildLyricsJson } from '@/core/project/json-io';
+import type { LyricsJson } from '@/core/project/json-io';
 import type { Song } from '@/core/song/types';
 import {
 	buildMgsongChart,
@@ -32,20 +31,19 @@ import { MGSONG_TPS_MAX } from '@/engine/export/mgsong';
 import { downloadFile } from '@/engine/io/files';
 import { t } from '../i18n';
 import { fileName, song } from '../store/document';
-import { activeId, documents, titleOf } from '../store/documents';
 import { lyricClips, lyricLanesForFile } from '../store/lyrics';
-import { segments } from '../store/segments';
 import { toast } from '../store/ui';
 import { defineCommands } from './index';
+import { hasNotes } from './availability';
 import { exportLyricsMetadata } from './lyrics2';
 
 /** Suffixes a download stem never repeats, so `song.nbs` does not become `song.nbs.nbs`. */
-const NAME_SUFFIX = /\.(nbs|mnb|mid|midi|rsnbs|mgsong|zip)$/i;
+const NAME_SUFFIX = /\.(nbs|mnb|mid|midi|wnbs|mgsong|zip)$/i;
 /** Bitrate the previous editor's audio dialog opened on. */
 const MP3_BITRATE = 192;
 /** Gap between two downloads of the sequential fallback, matching the previous editor. */
 const SEQUENTIAL_GAP_MS = 350;
-const BATCH_FILE_NAME = 'rsnbs_batch.zip';
+const BATCH_FILE_NAME = 'webnbs_batch.zip';
 const ZIP_MIME = 'application/zip';
 const MP3_MIME = 'audio/mpeg';
 
@@ -57,12 +55,11 @@ interface StoredLine {
 	lane?: number;
 }
 
-/** One tab as an export source: its song and the extras a pack may carry beside it. */
+/** One export source: the open document's song and the extras a pack may carry beside it. */
 interface BatchSource {
 	title: string;
 	song: Song;
 	lines: readonly StoredLine[];
-	windows: readonly Segment[];
 }
 
 /** The download stem: the open file's name without a song suffix, safe for a file system. */
@@ -96,72 +93,68 @@ function lyricsFile(
 	});
 }
 
-/** Writes the windows only when the song is split, matching the previous editor's batch. */
-function segmentsFile(windows: readonly Segment[]): SegmentsJson | null {
-	return windows.length > 1 ? buildSegmentsJson(windows) : null;
+/** The open document's title, which a batch row uses as its file name. */
+function documentTitle(): string {
+	return song.value.name.trim() || 'Untitled';
 }
 
-/** Every open tab as one export source, in tab order; the active one reads the live document. */
+/** The open document as the only export source a batch has. */
 function batchSources(): BatchSource[] {
-	const active = activeId.value;
-	return documents.value.flatMap((tab) => {
-		if (tab.id === active) {
-			return [{ title: titleOf(tab), song: song.value, lines: lyricClips.value, windows: segments.value }];
-		}
-		const snapshot = tab.snapshot;
-		if (!snapshot) return [];
-		return [{ title: titleOf(tab), song: snapshot.song, lines: snapshot.lyrics, windows: snapshot.segments }];
-	});
+	return [
+		{
+			title: documentTitle(),
+			song: song.value,
+			lines: lyricClips.value,
+		},
+	];
 }
 
-/** The batch rows the engine writes: one `.nbs` per tab, its lyrics and its windows beside it. */
+/** The batch rows the engine writes: the open document as a `.nbs` and its lyrics. */
 function batchSongs(): BatchSong[] {
 	return batchSources().map((source) => ({
 		title: source.title,
 		song: source.song,
 		lyrics: lyricsFile(source.lines, source.song.tempo),
-		segments: segmentsFile(source.windows),
 	}));
 }
 
 /** Writes the open song as a plain `.nbs`; lyrics need the project pack or the lyrics file. */
 async function exportNbs(): Promise<void> {
 	if (song.value.notes.length === 0) {
-		toast(t('没有可导出的歌曲'), 'error');
+		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
 	try {
 		const bytes = await serializeNbs(song.value, {
-			onWarning: (message) => console.info('rsnbs nbs:', message),
+			onWarning: (message) => console.info('webnbs nbs:', message),
 		});
 		const name = `${fileStem()}.nbs`;
 		downloadFile(bytes, name);
-		toast(`${t('已导出')}: ${name}`, 'success');
+		toast(`${t('toast.exportedDone')}: ${name}`, 'success');
 	} catch (error) {
 		console.error(error);
-		toast(`${t('导出失败')}: ${messageOf(error)}`, 'error');
+		toast(`${t('menu.exportFailed')}: ${messageOf(error)}`, 'error');
 	}
 }
 
-/** Writes the open document as a `.mnb` project pack: the song, its lyrics and its windows. */
+/** Writes the open document as a `.mnb` project pack: the song and its lyrics. */
 async function exportMnb(): Promise<void> {
 	if (song.value.notes.length === 0) {
-		toast(t('没有可导出的歌曲'), 'error');
+		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
 	try {
 		const pack = await exportSongPack({
 			song: song.value,
 			lyrics: lyricsFile(lyricClips.value, song.value.tempo, lyricLanesForFile()),
-			segments: segmentsFile(segments.value),
 			extension: 'mnb',
-			onWarning: (message) => console.info('rsnbs mnb:', message),
+			onWarning: (message) => console.info('webnbs mnb:', message),
 		});
 		downloadFile(pack.bytes, pack.fileName, ZIP_MIME);
-		toast(`${t('已导出')}: ${pack.fileName}`, 'success');
+		toast(`${t('toast.exportedDone')}: ${pack.fileName}`, 'success');
 	} catch (error) {
 		console.error(error);
-		toast(t('ZIP 打包库未加载，暂时无法导出作品包。请刷新页面重试。'), 'error');
+		toast(t('toast.zipUnavailable'), 'error');
 	}
 }
 
@@ -175,7 +168,7 @@ async function exportMgsongFile(): Promise<void> {
 	const current = song.value;
 	const layer = chartLayer(current);
 	if (!Number.isFinite(layer)) {
-		toast(t('当前没有可导出的音符，请先编写谱面。'), 'error');
+		toast(t('toast.nothingToExport'), 'error');
 		return;
 	}
 	const tps = Math.min(MGSONG_TPS_MAX, Math.max(1, current.tempo));
@@ -186,34 +179,34 @@ async function exportMgsongFile(): Promise<void> {
 		chordFix: 'none',
 	});
 	if (chart.notes.length === 0) {
-		toast(t('当前没有可导出的音符，请先编写谱面。'), 'error');
+		toast(t('toast.nothingToExport'), 'error');
 		return;
 	}
 	try {
 		const pack = await exportMgsong({ title: fileStem(), artist: current.author, chart, tps });
 		downloadFile(pack.bytes, pack.fileName, ZIP_MIME);
-		toast(`${t('已导出')}: ${pack.fileName}`, 'success');
+		toast(`${t('toast.exportedDone')}: ${pack.fileName}`, 'success');
 	} catch (error) {
 		console.error(error);
-		toast(`${t('导出失败')}: ${messageOf(error)}`, 'error');
+		toast(`${t('menu.exportFailed')}: ${messageOf(error)}`, 'error');
 	}
 }
 
 /** Renders the open song and saves it as MP3, the format and bitrate the audio dialog opened on. */
 async function exportAudio(): Promise<void> {
 	if (song.value.notes.length === 0) {
-		toast(t('没有可导出的歌曲'), 'error');
+		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
-	toast(t('渲染中…'));
+	toast(t('menu.rendering'));
 	try {
 		const bytes = await exportSongToMp3(song.value, { bitrate: MP3_BITRATE });
 		const name = `${fileStem()}.mp3`;
 		downloadFile(bytes, name, MP3_MIME);
-		toast(`${t('音频已导出：')}${name}`, 'success');
+		toast(`${t('menu.audioExported')}${name}`, 'success');
 	} catch (error) {
 		console.error(error);
-		toast(`${t('音频导出失败：')}${messageOf(error)}`, 'error');
+		toast(`${t('menu.audioExportFailed')}${messageOf(error)}`, 'error');
 	}
 }
 
@@ -222,7 +215,7 @@ async function downloadEach(songs: readonly BatchSong[]): Promise<void> {
 	for (const [index, entry] of songs.entries()) {
 		try {
 			const bytes = await serializeNbs(entry.song, {
-				onWarning: (message) => console.info('rsnbs batch:', message),
+				onWarning: (message) => console.info('webnbs batch:', message),
 			});
 			downloadFile(bytes, `${safeFileName(entry.title, 'song')}.nbs`);
 		} catch (error) {
@@ -232,24 +225,24 @@ async function downloadEach(songs: readonly BatchSong[]): Promise<void> {
 	}
 }
 
-/** Writes every tab as its own `.nbs` in one archive, falling back to one download per tab. */
-async function exportAllTabs(): Promise<void> {
+/** Writes the batch rows as one archive, falling back to one download per row. */
+async function exportBatchSongs(): Promise<void> {
 	const songs = batchSongs();
 	if (songs.length === 0) {
-		toast(t('没有可导出的歌曲'), 'error');
+		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
-	toast(t('批量导出'));
+	toast(t('toast.batchExport'));
 	try {
 		const pack = await exportBatch(songs, {
 			fileName: BATCH_FILE_NAME,
 			onWarning: (message) => console.info('rsnbs batch:', message),
 		});
 		downloadFile(pack.bytes, pack.fileName, ZIP_MIME);
-		toast(`${t('批量导出')}: ${pack.items.length} ${t('个文件')}`, 'success');
+		toast(`${t('toast.batchExport')}: ${pack.items.length} ${t('unit.files')}`, 'success');
 	} catch (error) {
 		console.error(error);
-		toast(t('ZIP 打包库未加载，已改为逐个下载。'));
+		toast(t('toast.zipFallback'));
 		await downloadEach(songs);
 	}
 }
@@ -262,11 +255,31 @@ function delay(ms: number): Promise<void> {
 /** The command ids and labels the file menu, the palette and the keymap may name. */
 export function registerExportCommands(): void {
 	defineCommands([
-		{ id: 'export.nbs', labelKey: '导出为 NBS', run: exportNbs },
-		{ id: 'export.mnb', labelKey: '导出为 MNB 工程', run: exportMnb },
-		{ id: 'export.lyrics', labelKey: '导出歌词元数据', run: exportLyricsMetadata },
-		{ id: 'export.mgsong', labelKey: '导出 MusicGroove 曲谱 (.mgsong)', run: exportMgsongFile },
-		{ id: 'export.audio', labelKey: '导出为音频', run: exportAudio },
-		{ id: 'export.batch', labelKey: '批量导出…', run: exportAllTabs },
+		{ id: 'export.nbs', labelKey: 'menu.exportAsNbs', run: exportNbs, visible: () => hasNotes.value },
+		{ id: 'export.mnb', labelKey: 'menu.exportAsMnbProject', run: exportMnb, visible: () => hasNotes.value },
+		{
+			id: 'export.lyrics',
+			labelKey: 'menu.exportLyricMetadata',
+			run: exportLyricsMetadata,
+			visible: () => hasNotes.value,
+		},
+		{
+			id: 'export.mgsong',
+			labelKey: 'menu.exportMgSong',
+			run: exportMgsongFile,
+			visible: () => hasNotes.value,
+		},
+		{
+			id: 'export.audio',
+			labelKey: 'menu.exportAsAudio',
+			run: exportAudio,
+			visible: () => hasNotes.value,
+		},
+		{
+			id: 'export.batch',
+			labelKey: 'menu.batchExport',
+			run: exportBatchSongs,
+			visible: () => hasNotes.value,
+		},
 	]);
 }

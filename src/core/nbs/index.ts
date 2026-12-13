@@ -224,7 +224,11 @@ function toWireLayers(song: Song): rsnbs.Layer[] {
 function toWireNotes(song: Song, layerCount: number, report: (message: string) => void): rsnbs.Notes {
 	const notes = new rsnbs.Notes();
 	for (const note of song.notes) {
-		const tick = Number.isFinite(note.tick) ? Math.max(0, Math.floor(note.tick)) : 0;
+		const tick = Number.isFinite(note.tick) ? Math.floor(note.tick) : 0;
+		if (tick < 0) {
+			report(`the note at tick ${tick} sits before the origin; the wire format cannot store it, so it was dropped`);
+			continue;
+		}
 		const layer = clamp(note.layer, 0, Math.max(layerCount - 1, 0));
 		if (notes.get(tick, layer)) {
 			report(`a second note sits on tick ${tick}, layer ${layer}; the format holds one, so it was dropped`);

@@ -7,14 +7,15 @@
  */
 
 import { setTool, type Tool } from '../store/tool';
+import type { TextKey } from '../i18n';
 import { defineCommands } from './index';
 
-const TOOLS: readonly { tool: Tool; id: string; label: string }[] = [
-	{ tool: 'default', id: 'tool.default', label: '默认工具' },
-	{ tool: 'select', id: 'tool.select', label: '选择工具' },
-	{ tool: 'eraser', id: 'tool.eraser', label: '橡皮擦' },
-	{ tool: 'brush', id: 'tool.brush', label: '画笔' },
-	{ tool: 'performance', id: 'tool.performance', label: '演奏模式' },
+const TOOLS: readonly { tool: Tool; id: string; label: TextKey }[] = [
+	{ tool: 'default', id: 'tool.default', label: 'tool.default' },
+	{ tool: 'select', id: 'tool.select', label: 'tool.select' },
+	{ tool: 'eraser', id: 'tool.eraser', label: 'tool.eraser' },
+	{ tool: 'brush', id: 'tool.brush', label: 'tool.brush' },
+	{ tool: 'performance', id: 'tool.performance', label: 'tool.performance' },
 ];
 
 export function registerToolCommands(): void {

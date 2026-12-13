@@ -9,7 +9,7 @@
 
 import { downloadFile, pickFile } from './files';
 
-export const PROJECT_EXTENSION = '.rsnbs';
+export const PROJECT_EXTENSION = '.wnbs';
 
 const PROJECT_ACCEPT = `${PROJECT_EXTENSION},.json,application/json`;
 const PROJECT_MIME = 'application/json';

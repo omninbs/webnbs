@@ -1,18 +1,14 @@
-/* 08-dialogs.css — 设置、片段分割、MIDI 导入等对话框 */
+/* 08-dialogs.css — dialogs for settings, clip splitting, MIDI import, etc. */
 /* ==========================================================================
-   弹窗统一排版规范 (Dialog layout system)
-   复用项目既有 token: --space-* / --radius-* / --font-size-* / --text-*
-   层级顺序: 对话框标题 > 分组标题 > 选项行 > 行内控件
-   核心留白规则: 分组之间 > 组内行间 > 行内控件间
+   Unified dialog layout system
+   Reuses the existing project tokens: --space-* / --radius-* / --font-size-* / --text-*
+   Hierarchy: dialog title > group heading > option row > inline control
+   Core spacing rule: between groups > between rows inside a group > between inline controls
+   The row, control and divider heights are `--dlg-*` in styles/theme.css, shared with the settings page.
    ========================================================================== */
-.popup-content {
-    --dlg-row-h: 30px;
-    --dlg-control-h: 26px;
-    --dlg-divider: rgba(255, 255, 255, 0.06);
-}
 
-/* 弹窗内「一句话说明」: 界面上只留结论, 细节放进 title (自定义 tooltip)
-   用法: <div class="dlg-hint" title="详细解释"><i class="fa-solid fa-circle-info"></i><span>简短说明</span></div> */
+/* One-line explanation inside a dialog: the UI shows only the conclusion, details live in title (custom tooltip)
+   Usage: <div class="dlg-hint" title="Detailed explanation"><i class="fa-solid fa-circle-info"></i><span>Short note</span></div> */
 .popup-content .dlg-hint,
 .dlg-hint {
     display: flex;
@@ -40,7 +36,7 @@
     color: var(--text-primary);
     font-weight: 600;
 }
-/* 元数据弹窗字段: 竖排标签 + 输入框 */
+/* Metadata dialog fields: stacked label + input */
 .dlg-field { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .dlg-field .dlg-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
 .dlg-field .dlg-input {
@@ -57,7 +53,7 @@
 }
 .dlg-field .dlg-input:focus { outline: none; border-color: var(--accent); }
 
-/* 功能弹窗: 说明 + 字段 + 脚注 的竖向节奏 */
+/* Feature dialog: vertical rhythm of description + fields + footnote */
 .popup-content .dlg-body {
     display: flex;
     flex-direction: column;
@@ -86,7 +82,7 @@
     font-size: 12.5px;
 }
 
-/* 音域处理: 音轨勾选网格 */
+/* Vocal range handling: track checkbox grid */
 .range-track-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -109,7 +105,7 @@
     white-space: nowrap;
 }
 
-/* 分组标题: 作为「标签」层级, 小而克制, 不与对话框标题争视觉权重 */
+/* Group heading: plays the "label" role — small and restrained so it does not compete with the dialog title */
 .popup-content .settings-group-title,
 .popup-content .midi-settings > .settings-group-title {
     font-size: 11px;
@@ -126,7 +122,7 @@
     margin-top: 0;
 }
 
-/* 分组: 靠留白分组, 去掉逐行横线 */
+/* Groups: separated by whitespace, no per-row dividers */
 .popup-content .settings-group {
     display: flex;
     flex-direction: column;
@@ -139,7 +135,7 @@
     padding-top: 0;
 }
 
-/* 选项行 */
+/* Option row */
 .popup-content .settings-row,
 .popup-content .midi-settings-row {
     display: flex;
@@ -153,7 +149,7 @@
     color: var(--text-secondary);
 }
 
-/* 标签 */
+/* Label */
 .popup-content .settings-label {
     display: inline-flex;
     align-items: center;
@@ -163,7 +159,7 @@
     color: var(--text-primary);
 }
 
-/* 行内布局: 标签靠左, 控件靠右 */
+/* Inline layout: label on the left, control on the right */
 .popup-content .settings-row.settings-inline-row {
     justify-content: space-between;
 }
@@ -187,7 +183,7 @@
     min-width: 80px;
 }
 
-/* 统一表单控件外观 (限定在弹窗的选项行内, 避免波及 MIDI 数据表格里的控件) */
+/* Unified form control look (scoped to dialog option rows so it does not affect controls inside the MIDI data tables) */
 .popup-content .settings-row select,
 .popup-content .settings-row input[type="number"],
 .popup-content .settings-row input[type="text"],
@@ -221,7 +217,7 @@
     accent-color: var(--accent);
 }
 
-/* 小号按钮 / 数值 / 提示文字 */
+/* Small buttons / values / hint text */
 .popup-content .settings-mini-btn {
     height: var(--dlg-control-h);
     padding: 0 var(--space-2);
@@ -257,7 +253,7 @@
     padding: var(--space-1) 0;
 }
 
-/* 子选项: 缩进 + 次要文字色, 与父项形成层级 */
+/* Sub-option: indent + secondary text color to build a hierarchy with the parent item */
 .popup-content .settings-row.settings-sub-row {
     padding-left: var(--space-4);
 }
@@ -266,7 +262,7 @@
     font-weight: 400;
 }
 
-/* MIDI 弹窗: 小节留白大于行距; 文件信息弱化 */
+/* MIDI dialog: section spacing larger than row spacing; file info de-emphasized */
 .popup-content .midi-settings {
     padding: var(--space-2) var(--space-4) var(--space-4);
     border-top: none;
@@ -281,14 +277,14 @@
     gap: var(--space-2) var(--space-4);
 }
 
-/* 弹窗底部按钮区: 与内容拉开一档 */
+/* Dialog footer button area: one extra step of space from the content */
 .popup-content .popup-actions {
     margin-top: var(--space-4);
     padding-top: var(--space-3);
     border-top: 1px solid var(--dlg-divider);
 }
 
-/* 移动端: 收紧留白, 但不破坏层级 */
+/* Mobile: tighten the spacing without breaking the hierarchy */
 @media (max-width: 768px) {
     .popup-content .settings-row,
     .popup-content .midi-settings-row {
@@ -299,7 +295,7 @@
     .popup-content .settings-control {
         min-width: 112px;
     }
-    /* 窄屏: 背景图片行 (文件框 + 文件名 + 清除) 允许换行, 避免被 overflow-x:hidden 裁掉 */
+    /* Narrow screens: allow the background image row (file box + file name + clear) to wrap instead of being clipped by overflow-x:hidden */
     .popup-content .settings-control-wide {
         min-width: 140px;
         flex-wrap: wrap;
@@ -323,9 +319,9 @@
 }
 
 /* ==========================================================================
-   片段分割弹窗 (功能菜单 → 片段分割)
-   轻量对话框: 与 MIDI 导入弹窗共用「复选 + 下拉 + 说明」的信息结构,
-   但只承载两个选项, 因此采用更紧凑的单列布局
+   Clip split dialog (feature menu → split clip)
+   Lightweight dialog: shares the "checkbox + dropdown + description" information structure of the MIDI import dialog,
+   but only carries two options, so it uses a tighter single-column layout
    ========================================================================== */
 .seg-split-overlay {
     position: fixed;
@@ -334,9 +330,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.45);
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
+    background: #101010;
 }
 .seg-split-dialog {
     width: min(420px, calc(100vw - 32px));
@@ -438,7 +432,7 @@
     gap: 6px;
     padding: 6px 8px;
     border-radius: var(--radius-sm);
-    background: rgba(255,175,35, 0.08);
+    background: #2f291d;
     border-left: 2px solid var(--accent-orange);
     font-size: 11.5px;
     line-height: 1.5;
@@ -487,18 +481,18 @@
 }
 
 /* ==========================================================================
-   MIDI 导入弹窗 · 紧凑单列布局
-   层级: 弹窗标题 > 标签页 > 分组标题 > 选项行 > 行内控件
-   桌面端固定标准尺寸 (宽高比 ≈ 黄金比例 1.618), 不随标签页/内容变化;
-   手机端转为整页显示 (与片段钢琴卷帘窗口一致)。
+   MIDI import dialog · compact single-column layout
+   Hierarchy: dialog title > tabs > group heading > option row > inline control
+   Fixed standard size on desktop (aspect ratio ≈ golden ratio 1.618) that does not change with tabs/content;
+   on phones it becomes a full-page view (consistent with the clip piano roll window).
    ========================================================================== */
 #midi-popup .midi-import-dialog {
     width: min(780px, calc(100vw - 24px));
     max-width: min(780px, calc(100vw - 24px));
-    /* 黄金比例: 780 / 1.618 ≈ 482 */
+    /* Golden ratio: 780 / 1.618 ≈ 482 */
     height: min(482px, calc(100svh - 28px));
     max-height: calc(100svh - 28px);
-    /* 只让内容区滚动, 标题/标签/底部按钮固定 */
+    /* Only the content area scrolls; title/tabs/footer buttons stay fixed */
     overflow: hidden;
 }
 #midi-popup .midi-tab-content {
@@ -513,7 +507,7 @@
 #midi-popup .midi-tabs { padding: 0 12px; }
 #midi-popup .popup-actions { margin-top: 6px; padding-top: 8px; }
 
-/* 单栏分组 */
+/* Single-column group */
 .midi-settings {
     display: flex;
     flex-direction: column;
@@ -576,14 +570,14 @@
 .midi-hint-text { font-size: 11px; color: var(--text-tertiary); }
 .midi-help { font-size: 12px; color: var(--text-tertiary); cursor: help; }
 
-/* 行内控件尺寸统一 */
+/* Unified inline control sizes */
 #midi-popup .midi-control {
     height: 26px;
     min-width: 132px;
     padding: 0 8px;
     font-size: 12px;
     color: var(--text-primary);
-    background: var(--ctrl-fill-default, rgba(255, 255, 255, 0.05));
+    background: var(--ctrl-fill-default, #282828);
     border: 1px solid var(--ctrl-stroke-default, rgba(255, 255, 255, 0.12));
     border-radius: var(--radius-sm, 4px);
 }
@@ -596,7 +590,7 @@
     padding: 0 10px;
     font-size: 11.5px;
     color: var(--text-secondary);
-    background: var(--ctrl-fill-default, rgba(255, 255, 255, 0.05));
+    background: var(--ctrl-fill-default, #282828);
     border: 1px solid var(--ctrl-stroke-default, rgba(255, 255, 255, 0.12));
     border-radius: var(--radius-sm, 4px);
     cursor: pointer;
@@ -606,7 +600,7 @@
     border-color: var(--accent, #6fa9e6);
 }
 
-/* 手机端: 弹窗转为整页显示 (与片段钢琴卷帘窗口一致), 行高触控友好 */
+/* Mobile: the dialog becomes a full-page view (consistent with the clip piano roll window) with touch-friendly row heights */
 @media (max-width: 768px) {
     #midi-popup .midi-import-dialog {
         width: 100vw;
@@ -623,7 +617,7 @@
     #midi-popup .midi-control-sm { min-width: 72px; }
     #midi-popup .midi-file-info { padding: 6px 10px; gap: 3px 12px; }
 }
-/* 触屏: 延音处理下拉 / 带音量变化延音开关的可点高度抬高到 36px */
+/* Touch: raise the tappable height of the sustain dropdown and of the "volume-varying sustain" switch to 36px */
 @media (pointer: coarse) {
     #midi-popup .midi-control,
     #midi-popup .midi-check,
@@ -640,9 +634,9 @@
 }
 
 /* ==================================================================
-   设置弹窗 · 固定标准尺寸 + 移动端整页
-   桌面端: 总高固定 (标题/标签页/内容区/底部按钮四段), 切换标签页不改变窗口大小;
-   移动端 (≤768px): 转为整页显示, 与 MIDI 导入弹窗 / 片段钢琴卷帘窗口一致。
+   Settings dialog · fixed standard size + full page on mobile
+   Desktop: fixed overall height (title/tabs/content area/footer buttons), switching tabs does not resize the window;
+   Mobile (≤768px): full-page view, consistent with the MIDI import dialog / clip piano roll window.
    ================================================================== */
 #settings-popup .settings-dialog {
     width: min(540px, calc(100vw - 32px));
@@ -671,15 +665,15 @@
 }
 
 /* ==================================================================
-   片段浮动钢琴卷帘窗口 (FL Studio 风格, NBS 优化)
-   层级: 900+ (高于片段工具栏 30, 低于系统弹窗 9996+)
+   Floating clip piano roll window (FL Studio style, NBS-optimized)
+   z-index: 900+ (above the clip toolbar at 30, below system dialogs at 9996+)
    ================================================================== */
 .spw {
     position: fixed;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background: var(--mica-base, rgba(34,34,34, 0.92));
+    background: var(--mica-base, #222222);
     border: 1px solid var(--ctrl-stroke-secondary);
     border-radius: 10px;
     box-shadow: var(--shadow-dialog);
@@ -688,7 +682,7 @@
     font-family: var(--font-family);
     transform-origin: center;
 }
-/* 入场动画只在首次创建时播放 (类由 JS 添加, 动画结束后移除, resize 不会重播) */
+/* The entry animation plays only on first creation (the class is added by JS and removed once the animation ends, so resizing does not replay it) */
 .spw.spw-in {
     animation: spw-in 160ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
@@ -709,7 +703,7 @@
     align-items: center;
     gap: 6px;
     padding: 0 4px 0 8px;
-    background: rgba(255, 255, 255, 0.045);
+    background: #272727;
     border-bottom: 1px solid var(--ctrl-stroke-default);
     cursor: default;
     user-select: none;
@@ -725,7 +719,7 @@
     border-radius: 3px;
     color: var(--accent);
     font-size: 10px;
-    background: rgba(111,169,230, 0.12);
+    background: #272e35;
     flex: none;
 }
 .spw-title {
@@ -737,14 +731,14 @@
     max-width: 45%;
     min-width: 0;
 }
-/* 「测试版」标签: 不抢占标题宽度 */
+/* "Beta" badge: does not steal width from the title */
 .spw-beta {
     flex: none;
     font-size: 9px;
     line-height: 1;
     padding: 2px 5px;
     border-radius: 4px;
-    background: rgba(111,169,230, 0.13);
+    background: #282f37;
     color: #99c6ff;
     letter-spacing: 0.3px;
     white-space: nowrap;
@@ -787,11 +781,11 @@
     color: var(--text-primary);
 }
 .spw-btn.active {
-    background: rgba(111,169,230, 0.16);
+    background: #2a333d;
     color: var(--accent);
 }
 .spw-close:hover {
-    background: rgba(240,64,64, 0.22);
+    background: #4b2525;
     color: #ffa028;
 }
 .spw-body {
@@ -808,7 +802,7 @@
     gap: 3px;
     padding: 0 6px;
     border-bottom: 1px solid var(--ctrl-stroke-default);
-    background: rgba(0, 0, 0, 0.16);
+    background: #181818;
     overflow: hidden;
 }
 .spw-sep {
@@ -860,13 +854,13 @@
 .spw-rz-se { bottom: 0; right: 0; width: 12px; height: 12px; cursor: nwse-resize; }
 .spw-rz-sw { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
 
-/* 拖动/缩放期间保证跟手 (不触碰入场动画, 避免结束后重播) */
+/* Keep tracking the pointer during drag/resize (without touching the entry animation, so it does not replay afterwards) */
 .spw.spw-dragging,
 .spw.spw-resizing {
     will-change: left, top, width, height;
 }
 
-/* 最小化: 只保留矮标题栏, 默认靠右上角堆叠 */
+/* Minimized: only a short title bar remains, stacked in the top-right corner by default */
 .spw.spw-min {
     border-radius: 8px;
     min-width: 0;
@@ -880,7 +874,7 @@
     border-bottom: none;
 }
 
-/* 触屏: 按钮最小可点 36px */
+/* Touch: buttons have a minimum 36px tap target */
 @media (pointer: coarse) {
     .spw-titlebar {
         height: 36px;
@@ -927,7 +921,7 @@
     }
 }
 
-/* 全屏钢琴卷帘 (手机 / 小平板): 隐藏浮窗手柄, 顶部只留返回按钮 */
+/* Full-screen piano roll (phones / small tablets): hide the floating window handle and keep only the back button at the top */
 body.spw-fullscreen-open {
     overflow: hidden;
 }
@@ -965,7 +959,7 @@ body.spw-fullscreen-open {
 .spw-fs .spw-sub {
     font-size: 11px;
 }
-/* 工具栏允许换行与横向滚动, 不被裁剪 */
+/* The toolbar may wrap and scroll horizontally without being clipped */
 .spw-fs .spw-toolbar {
     height: auto;
     min-height: 44px;
@@ -998,39 +992,15 @@ body.spw-fullscreen-open {
     }
 }
 
-/* ================= 设置界面: 显示标签页 / 子标签 / 折叠块 / 开关 ================= */
-.settings-subtabs {
-    display: flex;
-    gap: 4px;
-    margin: 0 0 10px;
-    border-bottom: 1px solid var(--ctrl-stroke-default);
-}
-.settings-subtab {
-    background: none;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    padding: 5px 10px;
-    color: var(--text-secondary);
-    font-family: inherit;
-    font-size: 12px;
-    cursor: pointer;
-    transition: color 150ms ease, border-color 150ms ease;
-}
-.settings-subtab:hover { color: var(--text-primary); }
-.settings-subtab.active {
-    color: var(--text-primary);
-    border-bottom-color: var(--accent);
-    font-weight: 600;
-}
-.settings-subpanel { display: none; }
+/* ================= Settings UI: display tab / expanders / switches ================= */
+/* Each settings group is one page in the directory; a second tab strip inside a tab is gone. */
 .settings-subpanel.active { display: block; }
 
-/* WinUI3 风格折叠块 */
+/* WinUI3-style expander block */
 .settings-expander {
     border: 1px solid var(--ctrl-stroke-default);
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.02);
+    background: #222222;
     margin-bottom: 8px;
     overflow: hidden;
 }
@@ -1061,7 +1031,7 @@ body.spw-fullscreen-open {
     padding: 2px 10px 10px;
 }
 
-/* 颜色选择按钮 (复用片段轨道调色盘) */
+/* Color picker button (reuses the clip track color palette) */
 .settings-color-btn {
     display: inline-flex;
     align-items: center;
@@ -1084,18 +1054,18 @@ body.spw-fullscreen-open {
     background: #ffffff;
 }
 
-/* 音符显示实时预览 */
+/* Live note display preview */
 .note-display-preview {
     display: block;
     width: 100%;
     height: auto;
     max-height: 150px;
     border-radius: 6px;
-    background: rgba(0, 0, 0, 0.28);
+    background: #151515;
     border: 1px solid var(--ctrl-stroke-default);
 }
 
-/* 同一行的操作按钮 (清理缓存 / 关于) */
+/* Action buttons on the same row (clear cache / about) */
 .settings-btn-row {
     display: flex;
     flex-wrap: wrap;
@@ -1107,7 +1077,7 @@ body.spw-fullscreen-open {
     padding: 4px 14px;
 }
 
-/* 设置面板内所有复选框统一为带动画的滑块开关 */
+/* Every checkbox inside the settings panel becomes an animated toggle switch */
 .settings-tab-panel input[type="checkbox"] {
     -webkit-appearance: none;
     appearance: none;
@@ -1118,7 +1088,7 @@ body.spw-fullscreen-open {
     margin: 0;
     border-radius: 9px;
     border: 1px solid var(--ctrl-stroke-default);
-    background: rgba(127,127,127, 0.30);
+    background: #3a3a3a;
     cursor: pointer;
     transition: background 160ms ease, border-color 160ms ease;
 }

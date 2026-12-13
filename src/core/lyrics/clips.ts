@@ -249,9 +249,9 @@ export function lyricTextAt(clips: readonly LyricClip[], tick: number, lane: num
 	return clipAt(clips, tick, lane)?.text ?? '';
 }
 
-/** A whole tick from the song start; anything else lands on the nearest one. */
+/** A whole tick, positive or negative; anything else lands on the nearest one. */
 function settleTick(tick: number): number {
-	return Number.isFinite(tick) ? Math.max(0, Math.round(tick)) : 0;
+	return Number.isFinite(tick) ? Math.round(tick) : 0;
 }
 
 /** A length of at least one tick, capped so a bad file cannot hold a line forever. */

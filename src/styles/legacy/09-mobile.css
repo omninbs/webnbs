@@ -1,19 +1,19 @@
-/* 09-mobile.css — 移动端顶栏、抽屉与触控适配 */
+/* 09-mobile.css — mobile top bar, drawer and touch adaptation */
 /* ==================================================================
-   24. 移动端顶栏: 进度信息 + 侧边抽屉
+   24. Mobile top bar: progress info + side drawer
    ------------------------------------------------------------------
-   竖屏 / 窄屏 (max-width: 768px):
-     顶栏左侧保留 文件 / 保存 / 撤销 / 重做, 右侧改为进度信息
-     (实际秒数 · 速度 · 节拍进度); 原右侧按钮全部收进抽屉, 只留一个按钮打开。
-   手机横屏 (orientation: landscape + max-height: 500px + 触屏):
-     视口高度紧张, 顶栏按钮按从左到右顺序全部收进抽屉, 顶栏只剩
-     抽屉按钮 + 速度 + 节拍; 实际秒数移到底部状态栏 (状态栏略微加高)。
-   顶栏原有的绝对 tick 进度 (状态栏 #progress-time) 不变。
+   Portrait / narrow screens (max-width: 768px):
+     the left side of the top bar keeps File / Save / Undo / Redo, the right side shows progress info
+     (elapsed seconds · tempo · beat progress); all former right-side buttons move into the drawer, leaving one button to open it.
+   Phone landscape (orientation: landscape + max-height: 500px + touch):
+     viewport height is tight, so every top bar button moves into the drawer from left to right and the bar keeps only
+     the drawer button + tempo + beat; elapsed seconds move to the bottom status bar (slightly taller).
+   The existing absolute tick progress in the top bar (status bar #progress-time) is unchanged.
    ================================================================== */
 
-/* ---------- 进度信息 (全端可见) ----------
-   桌面端: 时间 + 节拍 (速度由顶栏原有的速度输入框承担)
-   移动端: 时间 + 速度芯片 + 节拍 (速度输入框收进抽屉) */
+/* ---------- Progress info (visible on all platforms) ----------
+   Desktop: time + beat (tempo is handled by the existing tempo input in the top bar)
+   Mobile: time + tempo chip + beat (the tempo input moves into the drawer) */
 .mobile-bar-progress {
     display: flex;
     flex: 0 1 auto;
@@ -29,13 +29,13 @@
     align-items: center;
     gap: 6px;
 }
-/* 抽屉按钮与速度芯片只在移动端出现 (带父选择器提高特异性, 否则会被 .mbp-chip 的 display 覆盖) */
+/* The drawer button and tempo chip only appear on mobile (a parent selector raises specificity, otherwise .mbp-chip's display would win) */
 .mobile-bar-progress .mbp-drawer-btn,
 .mobile-bar-progress .mbp-tempo {
     display: none;
 }
 
-/* 实际秒数: 当前时间为主, 全长弱一档 (两级文字色承载层级) */
+/* Elapsed seconds: the current time leads, total length is one step lighter (two text colors carry the hierarchy) */
 .mbp-time {
     display: flex;
     flex: 0 0 auto;
@@ -58,7 +58,7 @@
     color: var(--text-tertiary);
 }
 
-/* 速度 / 节拍: 同一套小方框 */
+/* Tempo / beat: the same small box style */
 .mbp-chip {
     display: inline-flex;
     flex: 0 0 auto;
@@ -80,7 +80,7 @@
 }
 
 /* ==========================================================================
-   MIDI 导入弹窗 · v2 布局 (侧边导航 + 信息胶囊 + 卡片式设置)
+   MIDI import dialog · v2 layout (side navigation + info pills + card-style settings)
    ========================================================================== */
 #midi-popup .midi-import-dialog {
     width: min(900px, calc(100vw - 24px));
@@ -90,7 +90,7 @@
     overflow: hidden;
 }
 
-/* 标题栏: 圆形图标 + 标题/文件名两行 */
+/* Title bar: round icon + two-line title/file name */
 #midi-popup .midi-header {
     gap: 10px;
     padding: 12px 16px 10px;
@@ -104,7 +104,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 9px;
-    background: rgba(111,169,230, 0.14);
+    background: #283139;
     color: var(--accent);
     font-size: 15px;
 }
@@ -131,7 +131,7 @@
     color: var(--text-tertiary);
 }
 
-/* 文件信息胶囊 */
+/* File info pill */
 #midi-popup .midi-file-info {
     display: flex;
     flex-wrap: wrap;
@@ -160,7 +160,7 @@
     color: var(--accent);
 }
 
-/* 主体: 左侧导航 + 右侧内容 */
+/* Body: left navigation + right content */
 #midi-popup .midi-body {
     flex: 1 1 auto;
     min-height: 0;
@@ -176,7 +176,7 @@
     padding: 10px 8px;
     border-bottom: none;
     border-right: 1px solid var(--ctrl-stroke-default);
-    background: rgba(255, 255, 255, 0.015);
+    background: #202020;
     overflow-y: auto;
 }
 #midi-popup .midi-tab {
@@ -208,7 +208,7 @@
     color: var(--text-primary);
 }
 #midi-popup .midi-tab.active {
-    background: rgba(111,169,230, 0.16);
+    background: #2a333d;
     color: var(--accent);
     border-bottom-color: transparent;
 }
@@ -219,7 +219,7 @@
     overscroll-behavior: contain;
 }
 
-/* 设置卡片 */
+/* Settings card */
 #midi-popup .midi-settings {
     display: flex;
     flex-direction: column;
@@ -264,7 +264,7 @@
     padding: 2px 12px;
     border: 1px solid var(--ctrl-stroke-default);
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.025);
+    background: #232323;
 }
 #midi-popup .midi-row {
     display: flex;
@@ -300,19 +300,19 @@
     font-size: 10px;
 }
 
-/* 音轨 / 音色面板留白 */
+/* Track / instrument panel spacing */
 #midi-popup #midi-tab-tracks,
 #midi-popup #midi-tab-timbre {
     padding: 12px 16px 16px;
 }
 
-/* 底部操作栏 */
+/* Bottom action bar */
 #midi-popup .popup-actions {
     margin-top: 0;
     padding: 10px 16px;
     gap: 8px;
     border-top: 1px solid var(--ctrl-stroke-default);
-    background: rgba(255, 255, 255, 0.015);
+    background: #202020;
 }
 
 @media (max-width: 768px) {
@@ -347,7 +347,7 @@
     color: var(--text-tertiary);
 }
 
-/* ---------- 抽屉条目 (竖屏 / 横屏共用, 抽屉面板本身只在移动端显示) ---------- */
+/* ---------- Drawer entries (shared by portrait / landscape; the drawer panel itself only shows on mobile) ---------- */
 .drawer-group + .drawer-group {
     margin-top: var(--space-2);
     padding-top: var(--space-2);
@@ -373,7 +373,7 @@
     -webkit-tap-highlight-color: transparent;
     transition: background-color var(--anim-fast);
 }
-/* 图标覆盖面积大于文字, 用更浅的一档颜色与文字配平 */
+/* The icon covers more area than the text, so a lighter color balances it against the label */
 .drawer-item .drawer-icon {
     flex: 0 0 auto;
     width: 18px;
@@ -396,16 +396,16 @@
 }
 
 /* ==================================================================
-   24a. 移动端共用样式 (竖屏 + 手机横屏)
+   24a. Shared mobile styles (portrait + phone landscape)
    ================================================================== */
 @media (max-width: 768px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-    /* 速度输入框与右侧按钮组收进抽屉 (抽屉内容由 20-mobile.js 生成) */
+    /* The tempo input and the right button group move into the drawer (drawer content is generated by 20-mobile.js) */
     .toolbar-tempo-section,
     .toolbar-right {
         display: none !important;
     }
 
-    /* 顶栏左侧按钮: 紧凑一档, 把宽度让给进度信息 */
+    /* Left-side top bar buttons: one step more compact, giving width back to the progress info */
     .toolbar .toolbar-section .toolbar-btn {
         min-width: 28px;
         min-height: 28px;
@@ -416,7 +416,7 @@
         font-size: 15px;
     }
 
-    /* 进度信息: 占满剩余宽度并靠右 (样式主体在基础层, 这里只覆盖布局与移动端专属控件) */
+    /* Progress info: fills the remaining width and is right-aligned (the base styling lives in the base layer; only the layout and mobile-only controls are overridden here) */
     .mobile-bar-progress {
         flex: 1 1 auto;
         gap: var(--space-1);
@@ -424,7 +424,7 @@
         justify-content: flex-end;
     }
 
-    /* 移动端顶栏的竖分隔线在窄屏是噪声 (标题已隐藏, 线后面没有内容), 同时让出宽度 */
+    /* The vertical divider in the mobile top bar is noise on narrow screens (the title is hidden and nothing follows the line), so drop it and free up width */
     .toolbar > .toolbar-section > .toolbar-divider {
         display: none;
     }
@@ -449,7 +449,7 @@
         background: var(--ctrl-fill-secondary);
     }
 
-    /* 速度控件: 上下拖动调整, 点击就地在框内输入 */
+    /* Tempo control: drag up/down to adjust, click to type in place inside the box */
     .mobile-bar-progress .mbp-tempo {
         display: inline-flex;
         padding: 0;
@@ -511,7 +511,7 @@
         margin: 0;
     }
 
-    /* ---------- 侧边抽屉 ---------- */
+    /* ---------- Side drawer ---------- */
     .landscape-drawer {
         display: flex;
         position: fixed;
@@ -523,8 +523,6 @@
         box-sizing: border-box;
         width: min(320px, 82vw);
         background: var(--mica-base);
-        backdrop-filter: var(--surface-blur);
-        -webkit-backdrop-filter: var(--surface-blur);
         border-left: 1px solid var(--ctrl-stroke-default);
         box-shadow: -12px 0 32px rgba(0, 0, 0, 0.36);
         transform: translateX(101%);
@@ -540,7 +538,7 @@
         position: fixed;
         inset: 0;
         z-index: 10004;
-        background: rgba(0, 0, 0, 0.45);
+        background: #101010;
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.22s ease;
@@ -589,7 +587,7 @@
         -webkit-overflow-scrolling: touch;
     }
 
-    /* ---------- 抽屉子页: 带菜单的按钮 (文件 / 功能) 在这里展开 ---------- */
+    /* ---------- Drawer subpage: buttons with menus (File / Functions) expand here ---------- */
     .drawer-subpage {
         flex: 1 1 auto;
         min-height: 0;
@@ -601,7 +599,7 @@
     .drawer-subpage[hidden] {
         display: none;
     }
-    /* 从抽屉返回: header 左侧, 只在子页时出现 */
+    /* Back from the drawer: on the left of the header, present only on subpages */
     .landscape-drawer-back {
         display: none;
         align-items: center;
@@ -626,7 +624,7 @@
     .landscape-drawer-back:active {
         background: var(--ctrl-fill-secondary);
     }
-    /* 搬进抽屉的菜单: 取消浮层定位与阴影, 按列表铺满 */
+    /* Menus moved into the drawer: drop the popup positioning and shadow, fill the width like a list */
     .drawer-subpage .file-menu,
     .drawer-subpage .functions-menu,
     .drawer-subpage .toolbar-more-menu {
@@ -643,8 +641,6 @@
         border: 0 !important;
         background: transparent !important;
         box-shadow: none !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
         overflow: visible !important;
     }
     .drawer-subpage .file-menu-item,
@@ -664,7 +660,7 @@
 }
 
 /* ==================================================================
-   24b. 手机竖屏 / 窄屏: 顶栏左侧保留按钮, 进度信息靠右
+   24b. Phone portrait / narrow screens: keep the buttons on the left of the top bar, progress info on the right
    ================================================================== */
 @media (max-width: 768px) {
     .mobile-bar-progress {
@@ -673,14 +669,14 @@
 }
 
 /* ==================================================================
-   24c. 手机横屏: 隐藏顶栏, 进度信息移到底部工具栏, 抽屉按钮悬浮右上角
+   24c. Phone landscape: hide the top bar, move progress info to the bottom toolbar, float the drawer button in the top-right corner
    ================================================================== */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-    /* 顶栏整条隐藏 (按钮全在抽屉里, 没有常驻按钮需要留在顶栏) */
+    /* Hide the whole top bar (every button lives in the drawer, no persistent button needs to stay) */
     .toolbar {
         display: none !important;
     }
-    /* 进度信息此时被 20-mobile.js 移入底部状态栏, 这里只控制排布 */
+    /* Progress info is moved into the bottom status bar by 20-mobile.js at this point; only the arrangement is set here */
     .mobile-bar-progress {
         flex: 0 1 auto;
         justify-content: flex-end;
@@ -688,7 +684,7 @@
         gap: 6px;
         overflow: visible;
     }
-    /* 抽屉按钮: 横屏时被 JS 移到 body, 悬浮在右上角 */
+    /* Drawer button: moved onto body by JS in landscape and floated in the top-right corner */
     .mbp-drawer-floating {
         display: inline-flex !important;
         position: fixed;
@@ -702,19 +698,17 @@
         padding: 0;
         border: 1px solid var(--ctrl-stroke-default);
         border-radius: var(--radius-sm);
-        background: rgba(34,34,34, 0.82);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
+        background: #212121;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
         color: var(--text-primary);
         font-size: 14px;
         cursor: pointer;
     }
-    /* 抽屉打开时隐藏悬浮按钮 (避免压在抽屉上) */
+    /* Hide the floating button while the drawer is open (so it does not sit on top of the drawer) */
     .mbp-drawer-floating.is-hidden {
         display: none !important;
     }
-    /* 时间/速度/节拍都在底栏, 保持可见 */
+    /* Time/tempo/beat all live in the bottom bar and stay visible */
     .mbp-time {
         display: flex;
     }
@@ -726,7 +720,7 @@
         font-size: 11px;
     }
 
-    /* 抽屉在矮视口里要能一屏放下全部条目 (10 项), 因此比竖屏更紧凑 */
+    /* The drawer must fit all 10 entries in a short viewport, so it is more compact than in portrait */
     .landscape-drawer-header {
         padding: 6px var(--space-3);
     }
@@ -745,7 +739,7 @@
         font-size: 14px;
     }
 
-    /* 底部状态栏: 略微加高, 容纳进度信息的两行时间 (原 28px) */
+    /* Bottom status bar: slightly taller to fit the two time lines of the progress info (was 28px) */
     :root {
         --status-height: 38px;
     }
@@ -755,7 +749,7 @@
     }
 }
 
-/* 极窄屏: 再压一档, 保证三块进度信息不换行 */
+/* Very narrow screens: one step tighter so the three progress blocks never wrap */
 @media (max-width: 360px) {
     .mbp-time-current {
         font-size: 12px;
@@ -776,12 +770,12 @@
 }
 
 /* ==================================================================
-   24d. 顶栏溢出逐级压缩
-   由 20-mobile.js 的 refreshMobileProgressLayout() 按实际测量结果切换,
-   与项目既有的 .toolbar-compact 同一套思路: 先牺牲装饰 (单位/内边距),
-   再牺牲字号, 最后才是左侧按钮的触控尺寸。两级都不够时才会真的溢出。
+   24d. Progressive compression for top bar overflow
+   Switched by refreshMobileProgressLayout() in 20-mobile.js based on the measured result,
+   following the same approach as the existing .toolbar-compact: give up decoration first (units/padding),
+   then font size, and only then the touch size of the left-side buttons. It truly overflows only when neither level is enough.
    ================================================================== */
-/* 第一级: 只压进度信息自身, 桌面/移动都适用 */
+/* Level 1: compress only the progress info itself; applies to desktop and mobile */
 .toolbar.mp-compact .mbp-group {
     gap: 4px;
 }
@@ -802,7 +796,7 @@
     font-size: 9px;
 }
 
-/* 第二级: 连顶栏按钮一起压 (仅移动端, 不干扰桌面顶栏) */
+/* Level 2: compress the top bar buttons as well (mobile only, so the desktop top bar is untouched) */
 @media (max-width: 768px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
     .toolbar.mp-ultra .mbp-time-current {
         font-size: 11px;
@@ -822,8 +816,8 @@
 }
 
 /* ==================================================================
-   「添加」下拉按钮的菜单 —— 与 canvas 按钮拼合成一个完整下拉框
-   (按钮由 canvas 绘制, 菜单是 HTML; 同宽/同色/相接侧直角/无接缝边框)
+   Menu of the "Add" dropdown button — joins with the canvas button into one complete dropdown
+   (the button is drawn on canvas, the menu is HTML; same width/color, square corner on the joining side, seamless border)
    ================================================================== */
 .context-menu.add-track-dropdown {
     min-width: 0 !important;
@@ -831,8 +825,8 @@
     border-radius: 0 0 6px 6px !important;
     border: 1px solid rgba(111,169,230, 0.42) !important;
     border-top: 0 !important;
-    background-color: rgba(29,29,29, 0.98) !important;
-    background-image: linear-gradient(rgba(111,169,230, 0.08), rgba(111,169,230, 0.08)) !important;
+    background-color: #1d1d1d !important;
+    background-image: linear-gradient(#24282d, #24282d) !important;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45) !important;
     animation: none;
     overflow: hidden;
@@ -851,7 +845,7 @@
     color: #6fa9e6;
 }
 .context-menu.add-track-dropdown .context-menu-item:hover {
-    background: rgba(111,169,230, 0.16);
+    background: #2a333d;
     color: #ffffff;
 }
 .context-menu.add-track-dropdown .context-menu-item:hover i {
@@ -859,11 +853,11 @@
 }
 
 /* ==================================================================
-   触屏体验: 去掉「粘滞 hover」
+   Touch experience: remove "sticky hover"
    ------------------------------------------------------------------
-   触屏没有真正的悬浮态, 手指点过之后 :hover 会一直留在该元素上,
-   界面看起来像被选中。这里在无悬浮能力的设备上把常用控件还原为静息态,
-   交互反馈继续由 :active (按下) 承担。
+   Touch has no real hover state, so :hover stays on whatever the finger touched,
+   making the UI look selected. On devices without hover capability the common controls are reset to their resting state here,
+   and interaction feedback is still provided by :active (press).
    ================================================================== */
 @media (hover: none) {
     .toolbar-btn:hover,
@@ -896,7 +890,7 @@
     .context-menu.add-track-dropdown .context-menu-item:hover i {
         color: #6fa9e6;
     }
-    /* 旋钮只保留静息描边, 避免「点过就一直亮」 */
+    /* Keep only the resting stroke on the knob so it does not "stay lit after being touched" */
     .seg-lane-knob:hover {
         box-shadow:
             inset 0 0 0 1px rgba(255, 255, 255, 0.16),
@@ -906,7 +900,7 @@
 
 
 /* ==================================================================
-   个性化背景: 填充方式 / 底色 / 视频 (新增)
+   Personalization background: fill mode / base color / video (new)
    ================================================================== */
 .settings-color-input {
     width: 44px;
@@ -957,13 +951,13 @@
     height: 34px;
     overflow: hidden;
     border-radius: 4px;
-    background: rgba(0, 0, 0, 0.35);
+    background: #131313;
 }
 .bg-fill-preview::before {
     content: '';
     position: absolute;
     border-radius: 3px;
-    background: linear-gradient(135deg, rgba(153,198,255, 0.85), rgba(0,212,163, 0.75));
+    background: linear-gradient(135deg, #86addd, #07a682);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
 .fill-cover::before { inset: 4px; }
@@ -974,7 +968,7 @@
     background:
         linear-gradient(135deg, rgba(153,198,255, 0.85), rgba(0,212,163, 0.75)) 0 0 / 9px 9px,
         linear-gradient(135deg, rgba(153,198,255, 0.85), rgba(0,212,163, 0.75)) 11px 11px / 9px 9px;
-    background-color: rgba(153,198,255, 0.35);
+    background-color: #48586c;
     box-shadow: none;
 }
 .fill-center::before { width: 18px; height: 12px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
@@ -998,10 +992,3 @@
     color: var(--text-tertiary);
 }
 
-/* 片段模式侧边板: 有背景时半透明, 与整体背景融合 */
-body.bg-active .segment-side-panel,
-body.bg-video-active .segment-side-panel {
-    background: rgba(17,17,17, var(--surface-bg-alpha, 0.82));
-    backdrop-filter: var(--surface-blur);
-    -webkit-backdrop-filter: var(--surface-blur);
-}

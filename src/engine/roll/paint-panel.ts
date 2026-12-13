@@ -15,11 +15,11 @@
  * the lyric/audio *rows* this file draws.
  */
 
-import { INSTRUMENT_COLORS } from './config';
+import { instrumentColor } from '@/core/song/palette';
+import { translate } from './interaction-notes';
 import {
 	addEntryChevronAngle,
 	addEntryScale,
-	annColorMap,
 	buttonGlow,
 	buttonState,
 	colorWithAlpha,
@@ -29,7 +29,6 @@ import {
 	getLyricLaneButtonLayout,
 	getTrackButtonLayout,
 	highlightVolumeOf,
-	instrumentColor,
 	paintButtonGlow,
 	paintDeleteChip,
 	paintRowDivider,
@@ -48,22 +47,22 @@ import type { AudioLane, LyricLane } from './view';
 export { getLyricLaneButtonLayout, getTrackButtonLayout } from './panel-draw';
 export type { LyricLaneButtonLayout, TrackButtonLayout } from './panel-draw';
 
-// ============ 入口 ============
-/** 绘制左侧音轨信息栏 (覆盖在音符之上): 背景、NBS 轨道行、歌词/音频轨道行、添加按钮与排序指示. */
+// ============ Entry point ============
+/** Paints the left track panel over the notes: backdrop, NBS track rows, lyric/audio rows, the add button and the reorder indicators. */
 export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const panel = roll as PanelRoll;
 	const pw = panel._currentPanelWidth;
-	if (pw <= 0) return;  // 面板折叠时不绘制
+	if (pw <= 0) return;  // nothing is painted while the panel is collapsed
 
 	const cfg = panel._cfg;
 	const h = panel.displayHeight;
 	const top = cfg.timelineHeight;
 
-	// 背景 (使用独立的音轨信息栏透明度, 不受面板透明度影响)
+	// Backdrop (the track panel has its own alpha, independent of the panel alpha)
 	ctx.fillStyle = 'rgba(29,29,29, ' + panel.trackPanelAlpha + ')';
 	ctx.fillRect(0, top, pw, h - top);
 
-	// 右侧分隔线
+	// Right divider
 	ctx.strokeStyle = 'rgba(255,255,255,0.1)';
 	ctx.lineWidth = 1;
 	ctx.beginPath();
@@ -75,8 +74,6 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 	const firstLayer = Math.max(0, Math.floor(panel.scrollY / cellH));
 	const lastLayer = Math.ceil((panel.scrollY + h - top) / cellH);
 
-	// 片段轨道标注: 层 -> 片段轨道颜色 (首次加载也能完整取到)
-	const annMode = panel.segmentAnnotationMode || 'lane';
 	const frame: PanelFrame = {
 		roll: panel,
 		ctx: ctx,
@@ -85,11 +82,9 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 		top: top,
 		cellH: cellH,
 		layout: getTrackButtonLayout(panel, cellH),
-		annColors: annMode !== 'off' ? annColorMap(panel) : {},
-		showAnnInPanel: annMode === 'lane' || annMode === 'both',
 	};
 
-	// 先让上一帧残留的高亮值向目标收敛 (移出按钮后也能淡出)
+	// Ease the glow values left over from the previous frame toward their targets (so they fade after leaving a button)
 	settleButtonGlows(panel);
 
 	for (let layer = firstLayer; layer <= Math.min(panel.trackCount - 1, lastLayer); layer++) {
@@ -101,22 +96,22 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 	paintTrackDragIndicators(frame);
 }
 
-// ============ NBS 轨道行 ============
-/** 画一条 NBS 轨道行: 交替底色、播放高亮、选轨高亮、颜色条、名称、按钮与分隔线. */
+// ============ NBS track rows ============
+/** Paints one NBS track row: alternating backdrop, playback highlight, selected-track band, colour bar, name, buttons and divider. */
 function paintTrackRow(frame: PanelFrame, layer: number): void {
 	const { roll, ctx, pw, top, cellH, layout } = frame;
 	const rowY = roll._layerToScreen(layer);
 	if (rowY + cellH < top || rowY > frame.h) return;
 
 	const trackInfo = roll.getTrackInfo(layer);
-	let color: string = INSTRUMENT_COLORS[0]; // 默认颜色
+	let color: string = instrumentColor(0); // default colour
 
-	// 使用缓存的层→乐器映射 (避免每帧遍历所有音符)
+	// Use the cached layer → instrument map (avoids walking every note each frame)
 	if (roll._noteIndexDirty) roll._rebuildNoteIndex();
 	const instrument = roll._layerInstrument[layer];
-	if (instrument !== undefined) color = instrumentColor(roll, instrument);
+	if (instrument !== undefined) color = instrumentColor(instrument, { customColors: roll._customColorMap });
 
-	// 行背景
+	// Row backdrop
 	if (trackInfo.muted) {
 		ctx.fillStyle = 'rgba(255,255,255,0.02)';
 	} else {
@@ -128,7 +123,7 @@ function paintTrackRow(frame: PanelFrame, layer: number): void {
 	paintTrackHighlights(frame, layer, rowY, trackInfo.muted);
 	paintSelectedTrackBand(frame, layer, rowY);
 
-	// 左侧颜色条
+	// Left colour bar
 	ctx.fillStyle = color;
 	ctx.globalAlpha = trackInfo.muted ? 0.3 : 0.7;
 	ctx.fillRect(0, rowY, 3, cellH);
@@ -145,10 +140,10 @@ function paintTrackRow(frame: PanelFrame, layer: number): void {
 	paintRowDivider(ctx, pw, rowY + cellH);
 }
 
-/** 播放触发的轨道光带: 同一轨道可有多个实例, 中心按音量或音调定位, 两侧淡出. */
+/** Track glow band from playback: one track may have several instances, their centres anchored by volume or by pitch, fading to both sides. */
 function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, muted: boolean): void {
 	const { roll, ctx, pw, cellH } = frame;
-	// 静音轨道不显示播放特效 (避免误以为仍在发声)
+	// Muted tracks show no playback effect (so they are not mistaken for audible)
 	const highlights = muted ? null : roll._trackHighlights[layer] as TrackHighlightEntry[] | undefined;
 	if (!highlights || !highlights.length) return;
 
@@ -156,10 +151,10 @@ function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, mu
 	for (const highlight of highlights) {
 		const progress = (now - highlight.startTime) / highlight.duration;
 		if (progress >= 1) continue;
-		// 单实例透明度按并发数分摊, 避免多层叠加过曝成白色
+		// The per-instance alpha is split across concurrent instances so stacked layers never blow out to white
 		const alpha = (1 - progress) * 0.55 / Math.min(3, Math.sqrt(highlights.length));
 		const glowColor = roll.trackHighlightColorEnabled ? (highlight.color || '#6fa9e6') : '#6fa9e6';
-		// 中心位置: 按音量 或 按音调 (Minecraft 音域 F#3-F#5 线性映射)
+		// Centre: by volume or by pitch (Minecraft's F#3-F#5 range, mapped linearly)
 		const centerX = roll.trackHighlightPositionMode === 'pitch'
 			? pitchToPanelX(highlight.key, pw)
 			: pw * (highlightVolumeOf(highlight) / 100);
@@ -173,7 +168,7 @@ function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, mu
 	}
 }
 
-/** 选轨模式 (演奏模式 / 通用选轨) 下高亮选中的音轨. */
+/** Highlights the selected tracks in track-select mode (performance / general). */
 function paintSelectedTrackBand(frame: PanelFrame, layer: number, rowY: number): void {
 	const { roll, ctx, pw, cellH } = frame;
 	const selected = roll._trackSelectMode ? roll.compressionSelectedLayers
@@ -181,12 +176,12 @@ function paintSelectedTrackBand(frame: PanelFrame, layer: number, rowY: number):
 	if (!selected || selected.indexOf(layer) < 0) return;
 	ctx.fillStyle = 'rgba(111,169,230, 0.15)';
 	ctx.fillRect(0, rowY, pw, cellH);
-	// 左侧高亮条
+	// Left highlight bar
 	ctx.fillStyle = '#6fa9e6';
 	ctx.fillRect(0, rowY, 3, cellH);
 }
 
-/** 音轨名称 (单行, 静音时仍保持白色) + 所属片段轨道的颜色圆点. */
+/** Track name (one line, still white while muted). */
 function paintTrackName(frame: PanelFrame, layer: number, rowY: number, rawName: string): void {
 	const { roll, ctx, cellH, layout } = frame;
 	const textY = rowY + cellH / 2;
@@ -195,31 +190,19 @@ function paintTrackName(frame: PanelFrame, layer: number, rowY: number, rawName:
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'middle';
 
-	let nameLeft = layout.nameStart;
-	// 标注片段轨道信息: 名称前加所属片段轨道颜色的圆点
-	const annColor = frame.annColors[layer];
-	if (frame.showAnnInPanel && annColor) {
-		const dotR = 3.5;
-		ctx.beginPath();
-		ctx.arc(nameLeft + dotR, textY, dotR, 0, Math.PI * 2);
-		ctx.fillStyle = annColor;
-		ctx.fill();
-		nameLeft += dotR * 2 + 5;
-		ctx.fillStyle = '#cccccc';
-	}
-
+	const nameLeft = layout.nameStart;
 	const maxTextW = layout.nameEnd - nameLeft;
 	const displayName = truncateTrackName(roll, ctx, rawName || ('Layer ' + (layer + 1)), maxTextW);
 	ctx.fillText(displayName, nameLeft, textY);
 }
 
-/** 桌面端一行: 音量旋钮 + 百分比、静音/独奏圆形开关、全选 (A)、删除 (✕)、拖动手柄. */
+/** One desktop row: volume knob + percentage, the mute/solo circle switch, select-all (A), delete (✕) and the drag grip. */
 function paintDesktopTrackButtons(frame: PanelFrame, layer: number, rowY: number, trackInfo: { muted: boolean; solo: boolean; volume: number }): void {
 	const { roll, ctx, cellH, layout } = frame;
 	const textY = rowY + cellH / 2;
 	const btnSize = layout.btnSize;
 
-	// 音量旋钮 (270° 弧 + 指针 + 数值), 按下垂直拖动/滚轮微调/双击复位
+	// Volume knob (270° arc + pointer + value): press and drag vertically, wheel to fine-tune, double-click to reset
 	const volW = layout.volEnd - layout.volStart;
 	const volY = textY - btnSize / 2;
 	const volH = btnSize;
@@ -227,7 +210,7 @@ function paintDesktopTrackButtons(frame: PanelFrame, layer: number, rowY: number
 	ctx.fillStyle = 'rgba(255,255,255,0.04)';
 	ctx.fillRect(layout.volStart, volY, volW, volH);
 	paintButtonGlow(frame, layer, 'volume', layout.volStart, volY, volW, volH);
-	// 旋钮贴左, 直径不超过行高; 数值只占用旋钮右侧的剩余空间, 与 M 按钮互不侵占
+	// The knob hugs the left and is never taller than the row; the value only takes the space right of it, so it never crowds the M button
 	const knobD = Math.max(8, Math.min(volH - 2, 18));
 	const knobX = layout.volStart + 1;
 	drawVolumeKnob(ctx, knobX, textY, knobD, volume,
@@ -249,7 +232,7 @@ function paintDesktopTrackButtons(frame: PanelFrame, layer: number, rowY: number
 
 	paintMuteSoloSwitch(frame, layer, textY, trackInfo);
 
-	// 全选本轨音符 (叠加选择); 文字必须居中, 否则 A / ✕ 会偏到按钮右半边
+	// Select every note of this track (adds to the selection); the label must be centred or A / ✕ drift to the right half of the button
 	ctx.textAlign = 'center';
 	ctx.fillStyle = 'rgba(111,169,230,0.15)';
 	ctx.fillRect(layout.selX, textY - btnSize / 2, layout.selW, btnSize);
@@ -261,11 +244,11 @@ function paintDesktopTrackButtons(frame: PanelFrame, layer: number, rowY: number
 	ctx.fillText('A', layout.selX + layout.selW / 2, textY);
 
 	paintDeleteChip(frame, layer, 'delete', layout.deleteX, textY, layout.deleteW, btnSize);
-	// 拖动手柄 (共用 grip dots 绘制)
+	// Drag grip (drawn by the shared grip-dot painter)
 	drawTrackDragHandle(ctx, layout.dragX, layout.dragW, btnSize, textY, true);
 }
 
-/** 静音/独奏圆形开关: 绿色圆点 = 发声, 空心红圈 = 静音; 独奏外圈金色; 悬浮/按下有圆形光晕. */
+/** Mute/solo circle switch: a green dot means audible, a hollow red ring means muted; solo adds a golden outer ring, and hover/press adds a round glow. */
 function paintMuteSoloSwitch(frame: PanelFrame, layer: number, textY: number, trackInfo: { muted: boolean; solo: boolean }): void {
 	const { roll, ctx, layout } = frame;
 	const swR = Math.max(4, Math.min(layout.muteW, layout.btnSize) / 2 - 1.5);
@@ -282,7 +265,7 @@ function paintMuteSoloSwitch(frame: PanelFrame, layer: number, textY: number, tr
 		ctx.fillStyle = '#00d4a3';
 		ctx.fill();
 	}
-	// 独奏状态: 外圈高亮
+	// Solo: highlighted outer ring
 	if (trackInfo.solo) {
 		ctx.beginPath();
 		ctx.arc(swCx, textY, swR + 2, 0, Math.PI * 2);
@@ -290,7 +273,7 @@ function paintMuteSoloSwitch(frame: PanelFrame, layer: number, textY: number, tr
 		ctx.lineWidth = 1.2;
 		ctx.stroke();
 	}
-	// 悬停/按下: 圆形光晕 (缓动)
+	// Hover/press: round glow (eased)
 	const muteGlow = buttonGlow(roll, layer, 'mute');
 	if (muteGlow > 0.01) {
 		ctx.beginPath();
@@ -300,7 +283,7 @@ function paintMuteSoloSwitch(frame: PanelFrame, layer: number, textY: number, tr
 	}
 }
 
-/** 移动端一行: 全选 (双勾)、拖动柄 (≡)、更多 (⋮); M/S/音量/删除在更多菜单内. */
+/** One mobile row: select-all (double tick), drag grip (≡), more (⋮); M/S/volume/delete live in the more menu. */
 function paintMobileTrackButtons(frame: PanelFrame, layer: number, rowY: number): void {
 	const { ctx, cellH, layout } = frame;
 	const textY = rowY + cellH / 2;
@@ -327,10 +310,10 @@ function paintMobileTrackButtons(frame: PanelFrame, layer: number, rowY: number)
 		ctx.stroke();
 	}
 
-	// 拖动手柄 (共用 ≡ 绘制, 长按拖动调整顺序)
+	// Drag grip (drawn by the shared ≡ painter; long-press and drag to reorder)
 	drawTrackDragHandle(ctx, layout.dragX, btnSize, btnSize, textY, false);
 
-	// 更多按钮 (⋮): 点击展开 M/S/音量/删除 菜单
+	// More button (⋮): opens the M/S/volume/delete menu
 	ctx.fillStyle = 'rgba(255,255,255,0.08)';
 	ctx.fillRect(layout.moreX, textY - btnSize / 2, btnSize, btnSize);
 	paintButtonGlow(frame, layer, 'more', layout.moreX, textY - btnSize / 2, btnSize, btnSize);
@@ -341,22 +324,22 @@ function paintMobileTrackButtons(frame: PanelFrame, layer: number, rowY: number)
 	ctx.fillText('⋮', layout.moreX + btnSize / 2, textY + 1);
 }
 
-// ============ 歌词 / 音频轨道行 ============
-/** 画歌词轨道行: 与 NBS 轨道行同高、同底色、同分隔线, 只保留 名称 / 删除 / 拖动排序. */
+// ============ Lyric / audio rows ============
+/** Paints the lyric rows: same height, backdrop and divider as an NBS row, keeping only name / delete / drag reorder. */
 function paintLyricRows(frame: PanelFrame): void {
 	const { roll, ctx, pw, top, cellH } = frame;
 	const laneCount = roll._lyricLaneCount();
 	if (laneCount <= 0) return;
 	const layout = getLyricLaneButtonLayout(roll, cellH);
-	const word = '歌词';
+	const word = translate('roll.lyric');
 
 	for (let lane = 0; lane < laneCount; lane++) {
 		const row = roll._lyricRow(lane);
-		const rowY = roll._lyricRowScreenY(lane);   // 含轨道排序动画偏移
+		const rowY = roll._lyricRowScreenY(lane);   // includes the reorder animation offset
 		if (rowY + cellH < top || rowY > frame.h) continue;
 		const info = roll.lyricLanes[lane] || ({} as LyricLane);
 
-		// 行背景: 与 NBS 轨道行完全相同的奇偶底色 (不额外加歌词色)
+		// Row backdrop: the exact parity shading of the NBS rows (no extra lyric tint)
 		ctx.fillStyle = (row % 2 === 0)
 			? 'rgba(255, 255, 255, 0.03)'
 			: 'rgba(255, 255, 255, 0.01)';
@@ -365,7 +348,7 @@ function paintLyricRows(frame: PanelFrame): void {
 		const textY = rowY + cellH / 2;
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'middle';
-		// 音符符号 + 轨道名 (中性配色, 与 NBS 轨道行一致)
+		// Note glyph + track name (neutral colours, matching the NBS rows)
 		ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
 		ctx.font = 'bold 11px "Segoe UI", sans-serif';
 		ctx.fillText('\u266A', layout.nameStart, textY);
@@ -383,27 +366,27 @@ function paintLyricRows(frame: PanelFrame): void {
 	}
 }
 
-/** 画音频轨道行: 与歌词轨道行同布局, 符号 🔊 + 青蓝色点缀, 静音态灰显并加 M 标记. */
+/** Paints the audio rows: same layout as the lyric rows, 🔊 glyph + cyan accent, greyed out with an M marker while muted. */
 function paintAudioRows(frame: PanelFrame): void {
 	const { roll, ctx, pw, top, cellH } = frame;
 	const laneCount = roll._audioLaneCount();
 	if (laneCount <= 0) return;
 	const layout = getLyricLaneButtonLayout(roll, cellH);
-	const word = '音频';
+	const word = translate('roll.audio');
 
 	for (let lane = 0; lane < laneCount; lane++) {
 		const row = roll._rowIndexOfAudio(lane);
-		const rowY = roll._audioRowScreenY(lane);   // 含轨道排序动画偏移
+		const rowY = roll._audioRowScreenY(lane);   // includes the reorder animation offset
 		if (rowY + cellH < top || rowY > frame.h) continue;
 		const info = roll.audioLanes[lane] || ({} as AudioLane);
 
-		// 行背景: 与 NBS/歌词轨道行相同的奇偶底色
+		// Row backdrop: the same parity shading as the NBS/lyric rows
 		ctx.fillStyle = (row % 2 === 0)
 			? 'rgba(255, 255, 255, 0.03)'
 			: 'rgba(255, 255, 255, 0.01)';
 		ctx.fillRect(0, rowY, pw, cellH);
 
-		// 选中音频块所在轨道高亮 (青蓝)
+		// The row holding the selected audio clip is highlighted (cyan)
 		if (roll.audioSelectedId != null) {
 			const selectedClip = findAudioById(roll, roll.audioSelectedId);
 			if (selectedClip && (selectedClip.lane || 0) === lane) {
@@ -415,7 +398,7 @@ function paintAudioRows(frame: PanelFrame): void {
 		const textY = rowY + cellH / 2;
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'middle';
-		// 🔊 符号 + 轨道名 (青蓝色点缀; 静音态灰显)
+		// 🔊 glyph + track name (cyan accent; greyed out while muted)
 		ctx.fillStyle = 'rgba(72,217,230, 0.55)';
 		ctx.font = 'bold 10px "Segoe UI", sans-serif';
 		ctx.fillText('\uD83D\uDD0A', layout.nameStart, textY);
@@ -429,7 +412,7 @@ function paintAudioRows(frame: PanelFrame): void {
 			ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
 			ctx.font = 'bold 9px "Segoe UI", sans-serif';
 			ctx.textAlign = 'left';
-			// 名称宽度按当前 (9px bold) 字体测量, 与 legacy 的求值顺序一致
+			// The name width is measured with the current (9px bold) font, matching the legacy evaluation order
 			ctx.fillText('M', layout.nameStart + 14 + ctx.measureText(name).width + 6, textY);
 		}
 
@@ -440,8 +423,8 @@ function paintAudioRows(frame: PanelFrame): void {
 	}
 }
 
-// ============ 「+ 添加」下拉按钮 ============
-/** 画轨道最下方的添加按钮: 按下缩放、展开时 chevron 翻转、与下拉层相接一侧变直角. */
+// ============ The "+ Add" drop button ============
+/** Paints the add button under the last track: scales on press, flips the chevron while open and squares off the side it shares with the dropdown. */
 function paintAddEntryButton(frame: PanelFrame): void {
 	const { roll, ctx, pw, h, top, cellH } = frame;
 	const addTrackY = roll._rowCount() * cellH - roll.scrollY + top;
@@ -450,7 +433,7 @@ function paintAddEntryButton(frame: PanelFrame): void {
 
 	if (!(addTrackY + addBtnH < h && roll.trackCount > 0)) return;
 
-	// 宽度固定 (面板足够宽时恒为 148), 避免面板微调时按钮忽宽忽窄
+	// Fixed width (148 while the panel is wide enough) so the button never jitters as the panel resizes
 	const addBtnW = Math.min(148, Math.max(60, pw - 16));
 	const addBtnX = Math.max(4, Math.round((pw - addBtnW) / 2));
 	const btnY = Math.round(addTrackY + 5);
@@ -473,14 +456,14 @@ function paintAddEntryButton(frame: PanelFrame): void {
 	const addFillAlpha = openDir ? 0.22 : (btnState === 2 ? 0.26 : (btnState === 1 ? 0.18 : 0.12));
 	const addStrokeAlpha = openDir ? 0.62 : (btnState ? 0.56 : 0.4);
 
-	// 填充 + 描边 (展开时与菜单相接的一侧为直角, 且不描该边)
+	// Fill + stroke (the side shared with the menu stays square while open and is not stroked)
 	roundRectCorners(ctx, addBtnX, btnY, addBtnW, addBtnH, addTl, addTr, addBr, addBl);
 	ctx.fillStyle = 'rgba(111,169,230, ' + addFillAlpha + ')';
 	ctx.fill();
 	ctx.strokeStyle = 'rgba(111,169,230, ' + addStrokeAlpha + ')';
 	ctx.lineWidth = 1;
 	if (openDir === 'down') {
-		// 只画 上/左/右 三边, 底边留给下拉层
+		// Draw only the top/left/right edges; the bottom edge belongs to the dropdown
 		ctx.beginPath();
 		ctx.moveTo(addBtnX + 0.5, btnY + addBtnH);
 		ctx.lineTo(addBtnX + 0.5, btnY + addTl);
@@ -490,7 +473,7 @@ function paintAddEntryButton(frame: PanelFrame): void {
 		ctx.lineTo(addBtnX + addBtnW - 0.5, btnY + addBtnH);
 		ctx.stroke();
 	} else if (openDir === 'up') {
-		// 只画 下/左/右 三边, 顶边留给下拉层
+		// Draw only the bottom/left/right edges; the top edge belongs to the dropdown
 		ctx.beginPath();
 		ctx.moveTo(addBtnX + 0.5, btnY);
 		ctx.lineTo(addBtnX + 0.5, btnY + addBtnH - addBl);
@@ -503,8 +486,8 @@ function paintAddEntryButton(frame: PanelFrame): void {
 		ctx.stroke();
 	}
 
-	// 文字 + chevron (展开时箭头朝向收起方向)
-	const label = '+ 添加';
+	// Label + chevron (the arrow points toward collapsing while open)
+	const label = translate('roll.addButton');
 	ctx.font = 'bold 11px "Segoe UI", "Microsoft YaHei", sans-serif';
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'middle';
@@ -531,19 +514,19 @@ function paintAddEntryButton(frame: PanelFrame): void {
 	ctx.lineCap = 'round';
 	ctx.stroke();
 	ctx.restore();
-	// 结束按下缩放变换
+	// End the press-scale transform
 	ctx.restore();
 }
 
-// ============ 拖拽排序指示 ============
-/** 拖拽排序视觉: 被拖行跟随动画偏移高亮, 落点行用基准坐标画虚线框. */
+// ============ Reorder indicators ============
+/** Reorder visuals: the dragged row is highlighted along its animated offset, and the drop row gets a dashed frame at its base coordinates. */
 function paintTrackDragIndicators(frame: PanelFrame): void {
 	const { roll, ctx, pw, cellH } = frame;
 	if (!roll._isDraggingTrack) return;
 	const dragged = roll._draggedTrackLayer;
 	if (dragged === undefined || dragged < 0) return;
 
-	// 高亮被拖拽的轨道 (跟随其动画偏移, 与移动中的行内容贴合)
+	// Highlight the dragged track (following its animated offset so it hugs the moving row content)
 	const dragY = roll._rowScreenY(dragged);
 	ctx.fillStyle = 'rgba(111,169,230,0.2)';
 	ctx.fillRect(0, dragY, pw, cellH);
@@ -551,7 +534,7 @@ function paintTrackDragIndicators(frame: PanelFrame): void {
 	ctx.lineWidth = 2;
 	ctx.strokeRect(0.5, dragY + 0.5, pw - 1, cellH - 1);
 
-	// 落点提示: 目标行用不含动画偏移的基准坐标画虚线框 (标记轨道将落下的位置)
+	// Drop hint: the target row gets a dashed frame at its base coordinates without the animation offset, marking where the track will land
 	const target = roll._dragTargetLayer;
 	if (target === undefined || target < 0 || target === dragged) return;
 	const targetY = roll._rowY(target);

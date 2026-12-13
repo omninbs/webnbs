@@ -15,8 +15,8 @@
 import type { TrackPanelHit } from './interactions';
 import type { Roll, RollNote } from './roll';
 
-// ============ 触摸状态 ============
-/** 触摸状态机的模式; 每次按下/抬起只在其中一种. */
+// ============ Touch state ============
+/** Mode of the touch state machine; each press/release stays in exactly one of them. */
 export type TouchMode =
 	| 'none'
 	| 'tap'
@@ -34,10 +34,9 @@ export type TouchMode =
 	| 'track-drag-pending'
 	| 'track-drag'
 	| 'lyric-blank'
-	| 'audio-blank'
-	| 'seg-blank';
+	| 'audio-blank';
 
-/** 选区矩形: 网格坐标 (tick/layer), 因此滚动时不会漂移. */
+/** Selection rect: grid coordinates (tick/layer), so scrolling cannot make it drift. */
 export interface SelectionRect {
 	tick1: number;
 	layer1: number;
@@ -45,7 +44,7 @@ export interface SelectionRect {
 	layer2: number;
 }
 
-/** 音量旋钮的触摸拖动状态. */
+/** Touch drag state of the volume knob. */
 interface VolumeKnobDrag {
 	layer: number;
 	startY: number;
@@ -55,11 +54,12 @@ interface VolumeKnobDrag {
 }
 
 /**
- * 触摸层自己的瞬时状态.
+ * Transient state owned by the touch layer.
  *
- * 与鼠标共用的字段 (`_timelineDrag*`, `_trackDrag*`, `_edge*`, `_lastPaint*`, `_lastMouse*`,
- * `_suppressNextClick`) 由 `interactions.ts` 增补到 `Roll` 上, 这里不再重复声明; 只有纯触摸状态才
- * 进入这个接口, 以免两个输入层各写一份初值.
+ * The fields shared with the mouse (`_timelineDrag*`, `_trackDrag*`, `_edge*`, `_lastPaint*`,
+ * `_lastMouse*`, `_suppressNextClick`) are augmented onto `Roll` by `interactions.ts` and are not
+ * redeclared here; only pure touch state enters this interface, so the two input layers do not each
+ * write their own copy of the initial values.
  */
 export interface TouchState {
 	_touchMode: TouchMode;
@@ -69,7 +69,7 @@ export interface TouchState {
 	_lastTouchX: number;
 	_lastTouchY: number;
 	_touchMoved: boolean;
-	/** 双指间距: 总距离与初始横/纵间距 (分轴自由缩放). */
+	/** Pinch spacing: total distance plus the initial horizontal/vertical spacing (free per-axis zoom). */
 	_pinchDist: number;
 	_pinchMidX: number;
 	_pinchMidY: number;
@@ -82,7 +82,7 @@ export interface TouchState {
 	_longPressFired: boolean;
 	_longPressIsOnNote: boolean;
 	_touchedNote: RollNote | null;
-	/** 长按反馈动画: 放大到 1.22 并保持最后一帧, 松开时缩小回 1. */
+	/** Long-press feedback animation: grows to 1.22 and holds the last frame, shrinking back to 1 on release. */
 	_lpActive: boolean;
 	_lpAnimStart: number;
 	_lpAnimDuration: number;
@@ -94,9 +94,7 @@ export interface TouchState {
 	_animShrinking: boolean;
 	_shrinkStartTime: number;
 	_shrinkFromScale: number;
-	/** 片段编辑模式空白区的滑动主轴: null / 'scroll' (上下滚动) / 'seek' (拖动播放头). */
-	_segBlankAxis: 'scroll' | 'seek' | null;
-	/** 音轨面板按下等待 touchend 触发的按钮. */
+	/** Track panel button pressed and waiting for touchend to fire. */
 	_pendingTrackButton: TrackPanelHit | null;
 	_pendingTrackClientX: number;
 	_pendingTrackClientY: number;
@@ -104,14 +102,15 @@ export interface TouchState {
 	_trackDragStartY: number;
 }
 
-/** 触摸层读写的 roll: 公共相机/布局方法 + 触摸瞬时状态. */
+/** The roll the touch layer reads and writes: public camera/layout methods plus the transient touch state. */
 export type TouchRoll = Roll & TouchState;
 
 /**
- * 写入触摸状态机的初值, 与 legacy 构造函数一致.
+ * Seeds the touch state machine with its initial values, matching the legacy constructor.
  *
- * 监听装上之前模式/间距/动画字段全部归零, 长按时长取反馈的默认值, 因此同一个 `Roll` 重新绑定时
- * 不会带着上一次手势的残留. 由 `bindTouchEvents` 在挂监听之前调用一次.
+ * Mode/spacing/animation fields are all zeroed before the listeners exist and the long-press duration
+ * takes the feedback default, so rebinding the same `Roll` cannot carry residue from the previous
+ * gesture. Called once by `bindTouchEvents` before the listeners are attached.
  */
 export function initTouchState(roll: TouchRoll): void {
 	roll._touchMode = 'none';
@@ -129,7 +128,6 @@ export function initTouchState(roll: TouchRoll): void {
 	roll._pinchLastDX = 0;
 	roll._pinchLastDY = 0;
 	roll._pinchAxis = null;
-	roll._segBlankAxis = null;
 	roll._longPressTimer = null;
 	roll._longPressFired = false;
 	roll._longPressIsOnNote = false;
@@ -151,32 +149,32 @@ export function initTouchState(roll: TouchRoll): void {
 	roll._trackDragTimer = null;
 }
 
-// ============ 状态转换 ============
-// `roll.ts` 把 `_selectionRect` 声明成屏幕矩形, 但本机、legacy 与绘制层都用网格矩形.
-/** 读取选框的网格矩形 (声明处的屏幕矩形形状只用于兼容). */
+// ============ State conversions ============
+// `roll.ts` declares `_selectionRect` as a screen rect, but this module, the legacy code and the painters all use a grid rect.
+/** Reads the marquee as a grid rect (the declared screen-rect shape is only kept for compatibility). */
 export function selectionRect(roll: Roll): SelectionRect | null {
 	return roll._selectionRect as unknown as SelectionRect | null;
 }
 
-/** 写入选框的网格矩形. */
+/** Writes the marquee as a grid rect. */
 export function setSelectionRect(roll: Roll, rect: SelectionRect | null): void {
 	roll._selectionRect = rect as unknown as Roll['_selectionRect'];
 }
 
-/** 读取音量旋钮的触摸拖动状态. */
+/** Reads the touch drag state of the volume knob. */
 export function volumeKnobDrag(roll: Roll): VolumeKnobDrag | null {
 	return roll._volumeKnobDrag as VolumeKnobDrag | null;
 }
 
-/** 框选坐标收敛到有效网格: 指针移到音轨栏/时间栏/画布外时跟到边缘. */
+/** Clamps marquee coordinates to the valid grid: a pointer over the track panel, timeline or outside the canvas sticks to the edge. */
 function clampSelTick(tick: number): number {
-	return Number.isFinite(tick) ? Math.max(0, tick) : 0;
+	return Number.isFinite(tick) ? tick : 0;
 }
 
 function clampSelLayer(roll: Roll, layer: number, y: number): number {
 	const maxLayer = Math.max(0, (roll.trackCount | 0) - 1);
 	if (!Number.isFinite(layer) || layer < 0) {
-		// 无法映射到轨道行 (时间栏 / 歌词行 / 画布外): 按上下位置贴到边缘
+		// Cannot map to a track row (timeline / lyric row / outside the canvas): stick to the edge by vertical position
 		if (typeof y === 'number' && roll.trackCount > 0) {
 			const lastRow = roll._rowIndexOfTrack(roll.trackCount - 1);
 			if (lastRow >= 0) {
@@ -189,7 +187,7 @@ function clampSelLayer(roll: Roll, layer: number, y: number): number {
 	return Math.min(maxLayer, layer);
 }
 
-/** 从屏幕坐标创建选择矩形: 只保存网格坐标 (tick/layer). */
+/** Builds a selection rect from screen coordinates: only grid coordinates (tick/layer) are stored. */
 export function makeSelectionRect(roll: Roll, x1: number, y1: number, x2: number, y2: number): SelectionRect {
 	return {
 		tick1: clampSelTick(roll._screenToTick(x1)),
@@ -199,7 +197,7 @@ export function makeSelectionRect(roll: Roll, x1: number, y1: number, x2: number
 	};
 }
 
-/** 由固定的网格锚点与当前指针位置生成选择矩形 (滚动翻页后锚点仍指向同一格). */
+/** Builds the selection rect from the fixed grid anchor and the current pointer (the anchor still points at the same cell after scrolling). */
 export function selectionRectTo(roll: Roll, x2: number, y2: number): SelectionRect {
 	return {
 		tick1: roll._selectStartTick,
@@ -209,20 +207,9 @@ export function selectionRectTo(roll: Roll, x2: number, y2: number): SelectionRe
 	};
 }
 
-/** 片段模式纵向滚动 (legacy `_setSegmentScrollY`): 写入后立即夹紧. */
-export function setSegmentScrollY(roll: Roll, value: number): void {
-	roll._segScrollY = value;
-	roll._segClampScroll();
-}
-
-/** 片段模式空白区是否命中片段绘画区 (时间栏之外). */
-export function segmentAreaContains(roll: Roll, y: number): boolean {
-	return y >= roll.getSegmentAreaTop() && y < roll._editAreaBottom();
-}
-
-/** 时间值跟随指针: 标尺与播放头拖动共用, 不取整. */
+/** Time follows the pointer: shared by ruler and playhead drags, without rounding. */
 export function scrubTo(roll: TouchRoll, x: number): void {
-	const tick = Math.max(0, roll._screenToTickFloat(x));
+	const tick = roll._screenToTickFloat(x);
 	roll.playheadTick = tick;
 	roll.redrawPlaybackOverlay();
 	roll._fullRedrawNeeded = true;
@@ -230,14 +217,7 @@ export function scrubTo(roll: TouchRoll, x: number): void {
 	roll._intents?.onSeek?.(tick);
 }
 
-/** 片段模式空白区水平滑动: 时间连续跟随手指. */
-export function segSeekToX(roll: TouchRoll, x: number): void {
-	const tick = roll._screenToTickFloat(x);
-	if (!Number.isFinite(tick)) return;
-	roll.seekToTick(Math.max(0, tick));
-}
-
-/** 结束音量旋钮拖动: 提交最终音量 (触摸不走指针锁定). */
+/** Ends a volume knob drag: commits the final volume (touch has no pointer lock). */
 export function finishKnobDrag(roll: Roll): void {
 	const drag = volumeKnobDrag(roll);
 	if (!drag) return;
@@ -250,12 +230,13 @@ export function finishKnobDrag(roll: Roll): void {
 	roll._commitTrackVolume(drag.layer, finalValue);
 }
 
-// ============ 双指缩放 ============
+// ============ Pinch zoom ============
 /**
- * 双指移动: 分轴自由缩放, 两指中点跟随手指平移.
+ * Two-finger move: free per-axis zoom, with the midpoint of the fingers panning the view.
  *
- * 横向间距比例驱动时间轴缩放, 纵向间距比例驱动行高缩放, 两个方向各自变化超过 2px 才应用 (避免抖
- * 动); 片段模式下分别走 `zoomSegment` / `zoomSegmentLanes`, 中点的位移转成滚动量.
+ * The horizontal spacing ratio drives the time-axis zoom and the vertical spacing ratio drives the row
+ * height; each direction is applied only once it has moved more than 2px (to avoid jitter), and the
+ * midpoint shift becomes a scroll delta.
  */
 export function applyPinchZoom(roll: TouchRoll, e: TouchEvent): void {
 	const t1 = e.touches[0];
@@ -268,34 +249,29 @@ export function applyPinchZoom(roll: TouchRoll, e: TouchEvent): void {
 	const cy = (t1.clientY + t2.clientY) / 2 - rect.top;
 	const dxAbs = Math.abs(pinchDx);
 	const dyAbs = Math.abs(pinchDy);
-	// 自由缩放: 横向间距比例 → 时间轴缩放, 纵向间距比例 → 行高缩放, 无主轴锁定
-	// 两个方向相互独立, 各自变化超过 2px 才应用, 避免抖动
+	// Free zoom: horizontal spacing ratio → time-axis zoom, vertical spacing ratio → row height, no dominant-axis lock
+	// The two directions are independent and each is applied only past a 2px change, to avoid jitter
 	const lastDX = roll._pinchLastDX || 1;
 	const lastDY = roll._pinchLastDY || 1;
 	if (Math.abs(dxAbs - lastDX) > 2) {
 		const fx = dxAbs / Math.max(1, lastDX);
 		roll._pinchLastDX = dxAbs;
-		if (roll.segmentsEditMode) roll.zoomSegment(fx);
-		else roll._pinchZoomHorizontal(fx, cx, cy, true);
+		roll._pinchZoomHorizontal(fx, cx, cy, true);
 	}
 	if (Math.abs(dyAbs - lastDY) > 2) {
 		const fy = dyAbs / Math.max(1, lastDY);
 		roll._pinchLastDY = dyAbs;
-		if (roll.segmentsEditMode) roll.zoomSegmentLanes(fy);
-		else roll.setZoomAxis('y', fy, cx, cy);
+		roll.setZoomAxis('y', fy, cx, cy);
 	}
 	roll._pinchDist = dist;
 	const panX = roll._lastTouchX - cx;
 	const panY = roll._lastTouchY - cy;
 	if (Math.abs(panX) > 1 || Math.abs(panY) > 1) {
 		roll._touchMoved = true;
-		roll.scrollX = Math.max(0, roll.scrollX + panX);
-		if (roll.segmentsEditMode) {
-			setSegmentScrollY(roll, Math.max(0, (roll._segScrollY || 0) + panY));
-		} else {
-			roll.scrollY = roll.scrollY + panY;
-			roll._clampScrollY();
-		}
+		roll.scrollX = roll.scrollX + panX;
+		roll.scrollY = roll.scrollY + panY;
+		roll._clampScrollX();
+		roll._clampScrollY();
 	}
 	roll._lastTouchX = cx;
 	roll._lastTouchY = cy;
@@ -303,18 +279,19 @@ export function applyPinchZoom(roll: TouchRoll, e: TouchEvent): void {
 	roll.requestRender();
 }
 
-// ============ 长按反馈 ============
-/** 长按触发延迟 (ms), 与 legacy 的 LONG_PRESS_DELAY 一致. */
+// ============ Long-press feedback ============
+/** Long-press trigger delay (ms), matching the legacy LONG_PRESS_DELAY. */
 const LONG_PRESS_DELAY = 600;
-/** 长按反馈/收起的时长 (ms). */
+/** Duration (ms) of the long-press feedback grow and shrink. */
 export const LONG_PRESS_ANIM_MS = 360;
 const LONG_PRESS_FADE_MS = 160;
 
 /**
- * 启动长按计时; 到期后播放反馈动画并切到 `longpress-anim`.
+ * Starts the long-press timer; when it fires the feedback animation plays and the mode becomes `longpress-anim`.
  *
- * 无论按在音符还是空白处都播放 (legacy 的稳定触控反馈): 音符放大 + 手指位置的扩散环, 完成后
- * 保持最后一帧, 松手弹菜单, 移动则转成拖拽/框选.
+ * It plays whether the press landed on a note or on empty space (the legacy steady touch feedback): the
+ * note grows plus a ripple at the finger, the last frame is held, a release opens the menu, and moving
+ * turns it into a drag/marquee.
  */
 export function _startLongPressTimer(roll: TouchRoll, note: RollNote | null): void {
 	_cancelLongPress(roll);
@@ -328,7 +305,7 @@ export function _startLongPressTimer(roll: TouchRoll, note: RollNote | null): vo
 	}, LONG_PRESS_DELAY);
 }
 
-/** 取消长按计时并复位触发标记. */
+/** Cancels the long-press timer and resets the fired flag. */
 export function _cancelLongPress(roll: TouchRoll): void {
 	if (roll._longPressTimer) {
 		clearTimeout(roll._longPressTimer);
@@ -337,12 +314,12 @@ export function _cancelLongPress(roll: TouchRoll): void {
 	roll._longPressFired = false;
 }
 
-/** 长按反馈: 360ms 内放大到 1.22 并保持最后一帧. */
+/** Long-press feedback: grows to 1.22 within 360ms and holds the last frame. */
 export function _startLongPressAnimation(roll: TouchRoll, noteIds: string[]): void {
 	roll._isAnimating = true;
 	roll._animHoldAtEnd = false;
 	roll._animShrinking = false;
-	// 长按反馈使用更快的独立时长, 避免沿用播放高亮的 1000ms 而显得迟钝
+	// The long-press feedback uses its own faster duration instead of reusing the 1000ms playback highlight, which felt sluggish
 	roll._lpAnimDuration = LONG_PRESS_ANIM_MS;
 	roll._animStartTime = performance.now();
 	roll._animNoteIds = noteIds;
@@ -362,7 +339,7 @@ export function _startLongPressAnimation(roll: TouchRoll, noteIds: string[]): vo
 	requestAnimationFrame(animate);
 }
 
-/** 淡出长按反馈: 从当前 scale 缓出到 1, 并收起扩散环. */
+/** Fades the long-press feedback out: eases from the current scale back to 1 and retracts the ripple. */
 export function _fadeOutAnimation(roll: TouchRoll): void {
 	roll._lpActive = false;
 	if (roll._isAnimating || roll._animHoldAtEnd) {
@@ -392,7 +369,7 @@ export function _fadeOutAnimation(roll: TouchRoll): void {
 	}
 }
 
-/** 长按反馈当前的音符缩放倍数 (放大 ease-out, 缩小 ease-out cubic). */
+/** Current note scale of the long-press feedback (ease-out growth, cubic ease-out shrink). */
 function _getAnimationScale(roll: TouchRoll): number {
 	if (roll._animShrinking) {
 		const t = Math.min(1, (performance.now() - roll._shrinkStartTime) / LONG_PRESS_FADE_MS);
@@ -410,7 +387,7 @@ function _getAnimationScale(roll: TouchRoll): number {
 	return 1 + 0.22 * easedT;
 }
 
-/** 长按松手: 先缩小再弹菜单; 音符菜单走交互层, 空白菜单直接请求应用层. */
+/** Long-press release: shrink first, then open the menu; the note menu goes through the interaction layer, the blank-area menu straight to the app layer. */
 export function _showLongPressMenu(roll: TouchRoll, onNote: boolean, hasSelection: boolean): void {
 	_fadeOutAnimation(roll);
 	window.setTimeout(() => {
@@ -419,25 +396,26 @@ export function _showLongPressMenu(roll: TouchRoll, onNote: boolean, hasSelectio
 	}, 80);
 }
 
-// ============ 边缘自动滚动 ============
+// ============ Edge auto-scroll ============
 /**
- * 指针进入编辑区边缘 80px 内时启动逐帧滚动; 越靠近边缘越快, 速度夹在 1..24px/帧.
+ * Starts a per-frame scroll once the pointer is within 80px of the edit area edge; the closer to the
+ * edge, the faster, with the speed clamped to 1..24px per frame.
  *
- * 左边界外 (relX <= 0) 全速向左: 快速拖动会跳过触发窗口, 按比例调速会"贴边不滚". 片段模式
- * 的纵向滚动走独立的 `_segScrollY`; 滚动后按固定的网格锚点重算选框.
+ * Outside the left edge (relX <= 0) it scrolls left at full speed: a fast drag skips the trigger
+ * window, and scaling the speed proportionally would leave it hugging the edge without scrolling.
+ * After scrolling, the marquee is recomputed from its fixed grid anchor.
  */
 export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: number): void {
 	const EDGE = 80;
 	const MAX_SPEED = 24;
 	const MIN_SPEED = 1;
 	const pw = roll._currentPanelWidth;
-	// 片段模式的编辑区从片段区顶部开始 (时间栏在顶部/底部两种布局都适用)
-	const th = roll.segmentsEditMode ? roll.getSegmentAreaTop() : roll._cfg.timelineHeight;
+	const th = roll._cfg.timelineHeight;
 	const editW = roll.displayWidth - pw;
 	const editH = roll._editAreaBottom() - th;
 	let dx = 0;
 	let dy = 0;
-	// 纵向只在编辑区域内检测
+	// Vertically the check only runs inside the edit area
 	if (screenY > th) {
 		const relX = screenX - pw;
 		const relY = screenY - th;
@@ -464,15 +442,11 @@ export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: 
 			roll._edgeScrollDy = dy;
 			roll._edgeScrollRAF = requestAnimationFrame(function loop(): void {
 				const maxSx = roll._getMaxScrollX();
-				roll.scrollX = Math.max(0, Math.min(maxSx, roll.scrollX + (roll._edgeScrollDx || 0)));
-				if (roll.segmentsEditMode) {
-					// 片段模式纵向滚动使用独立 _segScrollY
-					if (roll._edgeScrollDy) setSegmentScrollY(roll, (roll._segScrollY || 0) + roll._edgeScrollDy);
-				} else {
-					roll.scrollY = roll.scrollY + (roll._edgeScrollDy || 0);
-					roll._clampScrollY();
-				}
-				// 滚动后重新计算选择框: 锚点固定为网格坐标, 当前角跟随指针
+				roll.scrollX = Math.min(maxSx, roll.scrollX + (roll._edgeScrollDx || 0));
+				roll.scrollY = roll.scrollY + (roll._edgeScrollDy || 0);
+				roll._clampScrollX();
+				roll._clampScrollY();
+				// Recompute the marquee after scrolling: the anchor is a fixed grid cell, the current corner follows the pointer
 				if (roll._edgeCurrentX != null) {
 					const curY = roll._edgeCurrentY ?? 0;
 					if (roll._isSelecting && selectionRect(roll)) {
@@ -489,13 +463,13 @@ export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: 
 		roll._edgeScrollDx = dx;
 		roll._edgeScrollDy = dy;
 	} else {
-		// 在非边缘区域, 更新方向但不停止 RAF (保持平滑)
+		// Away from the edges, update the direction but keep the RAF running (stays smooth)
 		roll._edgeScrollDx = 0;
 		roll._edgeScrollDy = 0;
 	}
 }
 
-/** 记录指针位置并重算边缘滚动速度. */
+/** Records the pointer position and recomputes the edge scroll speed. */
 export function _updateEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: number, additive: boolean): void {
 	roll._edgeCurrentX = screenX;
 	roll._edgeCurrentY = screenY;
@@ -503,7 +477,7 @@ export function _updateEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY:
 	_startEdgeAutoScroll(roll, screenX, screenY);
 }
 
-/** 停止边缘滚动并清空指针位置. */
+/** Stops the edge scroll and clears the pointer position. */
 export function _stopEdgeAutoScroll(roll: TouchRoll): void {
 	if (roll._edgeScrollRAF) {
 		cancelAnimationFrame(roll._edgeScrollRAF);

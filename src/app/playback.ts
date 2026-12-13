@@ -12,7 +12,7 @@
 import { createAudioEngine, createTransport } from '@/engine/audio';
 import { effect } from '@preact/signals';
 import type { Note } from '@/core/song/types';
-import { contentLength, loopWindow } from '@/core/song/song';
+import { contentLength, contentStart, loopWindow } from '@/core/song/song';
 import { song } from './store/document';
 import { audibleNotes } from './store/mixer';
 import { playing, pause, play, position, seek, stop } from './store/transport';
@@ -38,7 +38,7 @@ const transport = createTransport(engine, {
 	onEnd: () => {
 		// The playhead rests where the pass ended; the exact end tick, never one before it.
 		pause();
-		seek(Math.max(0, contentLength(song.value)));
+		seek(contentLength(song.value));
 	},
 	onPositionChange: (tick) => seek(tick),
 });
@@ -63,12 +63,13 @@ effect(() => {
  * Starts playback from the current position, resuming the audio context if suspended.
  *
  * A transport parked on the last tick (a finished pass) starts over instead of playing silence:
- * pressing play at the end is the legacy gesture for "from the top".
+ * pressing play at the end is the legacy gesture for "from the top", and the top of a document
+ * that reaches before the origin is its own first tick, so no negative note is skipped.
  */
 export function startPlayback(): void {
 	void engine.ready().then(() => {
 		const end = contentLength(song.value);
-		const from = position.value >= Math.max(0, end - 1) ? 0 : position.value;
+		const from = position.value >= end - 1 ? contentStart(song.value) : position.value;
 		if (from !== position.value) transport.seek(from);
 		transport.setTempo(song.value.tempo);
 		transport.setLoop(loopWindow(song.value));

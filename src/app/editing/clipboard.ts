@@ -65,14 +65,15 @@ export function cutSelection(song: Song, ids: ReadonlySet<number>): EditOp[] {
 /**
  * Adds the clipboard at a tick and layer, keeping relative timing and pitch.
  *
- * A note whose layer offset runs past the last existing layer is folded back onto it, and a paste
- * onto an occupied slot replaces the note standing there: the removal and the addition are one
- * undo step, so a paste is still undone at once.
+ * The target tick is the anchor, so a paste below the origin lands there and the phrase keeps its
+ * offsets around it. A note whose layer offset runs past the last existing layer is folded back
+ * onto it, and a paste onto an occupied slot replaces the note standing there: the removal and the
+ * addition are one undo step, so a paste is still undone at once.
  */
 export function pasteSelection(song: Song, target: PasteTarget): PasteResult {
 	const current = clipboard;
 	if (!current) return { ops: [], notes: [] };
-	const tick = Math.max(0, Math.round(target.tick));
+	const tick = Math.round(target.tick);
 	const lastLayer = Math.max(0, song.layers.length - 1);
 	const occupied = noteSlots(song);
 	const replaced = new Map<string, Note>();

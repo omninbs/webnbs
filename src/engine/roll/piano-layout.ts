@@ -8,10 +8,8 @@
 
 import type { Note, Song } from '@/core/song/types';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
-import { contentLength } from '@/core/song/song';
-import { TICKS_PER_BEAT } from '@/core/song/time';
-import { MINECRAFT_PITCH_MAX, MINECRAFT_PITCH_MIN, instrumentBaseOffset } from './config';
-import type { PianoWindowRange, PianoWindowScope } from './piano-window';
+import { contentLength, contentStart } from '@/core/song/song';
+import { registerOf } from '@/core/music/register';
 
 /** Width of the keyboard gutter. */
 export const KEYBOARD_WIDTH = 54;
@@ -93,47 +91,43 @@ export function* visibleTicks(index: NoteIndex, first: number, last: number): Ge
 	}
 }
 
-/**
- * The rows an instrument can play, in axis terms.
- *
- * Vanilla instruments share Minecraft's two-octave window and differ only in where it sits, so the
- * band is that window shifted by the instrument's register offset.
- */
-export function instrumentBand(instrument: number): AxisSpan {
-	const offset = Math.round(instrumentBaseOffset(instrument));
-	return { low: MINECRAFT_PITCH_MIN + offset, high: MINECRAFT_PITCH_MAX + offset };
-}
-
-/** A camera that frames the scoped content with the legacy 5% padding on each side. */
-export function fitCamera(
-	size: SurfaceSize,
-	song: Song,
-	bounds: AxisSpan,
-	scope: PianoWindowScope,
-	range: PianoWindowRange | null,
-): PianoCamera {
+/** A camera that frames the song — every note row, the negative region and the 5% side padding included. */
+export function fitCamera(size: SurfaceSize, song: Song, bounds: AxisSpan): PianoCamera {
 	const width = Math.max(1, size.width - KEYBOARD_WIDTH);
 	const height = Math.max(1, size.height - RULER_HEIGHT);
-	const startTick = scope === 'segment' && range ? range.startTick : 0;
-	const endTick = Math.max(
-		startTick + 1,
-		scope === 'segment' && range ? range.endTick : contentLength(song),
-	);
-	// The legacy window opens at the default row height around the song's register band, not zoomed
-	// to fill the stage: the empty margins above and below are part of the piano look.
-	const rows = Math.max(1, bounds.high - bounds.low + 1);
-	const pxPerKey = DEFAULT_ROW_HEIGHT;
-	const topKey = bounds.high + (height - rows * pxPerKey) / (2 * pxPerKey);
-	const span = Math.max(1, endTick - startTick);
+	const startTick = Math.min(0, contentStart(song));
+	const endTick = Math.max(startTick + 1, contentLength(song));
+	const span = rowExtent(song, bounds);
+	const rows = Math.max(1, span.high - span.low + 1);
+	// The default row height keeps the legacy margins while the song stays inside the register band;
+	// a song that reaches further zooms out just enough to hold every note, readable floor or not.
+	const pxPerKey = clamp(Math.min(DEFAULT_ROW_HEIGHT, height / rows), Math.min(MIN_ROW_HEIGHT, height / rows), MAX_ROW_HEIGHT);
+	const topKey = span.high + (height - rows * pxPerKey) / (2 * pxPerKey);
+	const ticks = Math.max(1, endTick - startTick);
 	const padX = Math.max(8, width * 0.05);
-	const pxPerTick = clamp((width - 2 * padX) / span, MIN_TICK_WIDTH, MAX_TICK_WIDTH);
+	const pxPerTick = clamp((width - 2 * padX) / ticks, MIN_TICK_WIDTH, MAX_TICK_WIDTH);
 	const leftTick = startTick - padX / pxPerTick;
-	return clampCamera({ leftTick, topKey, pxPerTick, pxPerKey }, size, song);
+	// A fit is already inside every limit, and the camera must hold the whole song even when that
+	// means rows thinner than the interactive floor.
+	return { leftTick, topKey, pxPerTick, pxPerKey };
 }
 
-/** Holds the camera one viewport beyond the playable keys and the song, never further. */
+/** Rows the song occupies: the register band widened by every note's own register. */
+function rowExtent(song: Song, bounds: AxisSpan): AxisSpan {
+	let low = bounds.low;
+	let high = bounds.high;
+	for (const note of song.notes) {
+		const row = registerOf(song, note.instrument).rowOf(note);
+		if (row < low) low = row;
+		if (row > high) high = row;
+	}
+	return { low, high };
+}
+
+/** Holds the camera one viewport beyond the playable keys and the song's own extent, never further. */
 export function clampCamera(camera: PianoCamera, size: SurfaceSize, song: Song): PianoCamera {
-	const contentEnd = Math.max(1, contentLength(song));
+	const startTick = Math.min(0, contentStart(song));
+	const contentEnd = Math.max(startTick + 1, contentLength(song));
 	const width = Math.max(1, size.width - KEYBOARD_WIDTH);
 	const height = Math.max(1, size.height - RULER_HEIGHT);
 	const pxPerTick = clamp(camera.pxPerTick, MIN_TICK_WIDTH, MAX_TICK_WIDTH);
@@ -142,10 +136,11 @@ export function clampCamera(camera: PianoCamera, size: SurfaceSize, song: Song):
 	const keySpan = height / pxPerKey;
 	// The view may travel one full window past each edge, so the content can be parked at the border
 	// in any direction, and no further: an empty screen is the end of the range, not a new one.
+	const firstTick = startTick - tickSpan;
 	return {
 		pxPerTick,
 		pxPerKey,
-		leftTick: clamp(camera.leftTick, -tickSpan, Math.max(-tickSpan, contentEnd)),
+		leftTick: clamp(camera.leftTick, firstTick, Math.max(firstTick, contentEnd)),
 		topKey: clamp(camera.topKey, KEY_MIN, KEY_MAX + keySpan),
 	};
 }
@@ -155,16 +150,6 @@ export function velocityAlpha(velocity: number): number {
 	if (velocity < 50) return 0.55;
 	if (velocity < 85) return 0.78;
 	return 1;
-}
-
-/** The row a note sits on: its NBS key shifted by the register of its own instrument. */
-export function axisOfNote(note: Note): number {
-	return Math.round(note.key + instrumentBaseOffset(note.instrument));
-}
-
-/** The NBS key that lands on a row for one instrument, the inverse of `axisOfNote`. */
-export function keyFromAxis(axis: number, instrument: number): number {
-	return Math.round(axis - instrumentBaseOffset(instrument));
 }
 
 /** Legacy pitch spelling: key 0 is MIDI A0, so the pitch class comes from key + 9. */
@@ -220,11 +205,6 @@ export function gridWidth(size: SurfaceSize): number {
 /** Height of the grid alone; the ruler is not part of it. */
 export function gridHeight(size: SurfaceSize): number {
 	return Math.max(1, size.height - RULER_HEIGHT);
-}
-
-/** Ticks between two bar lines, read from the song's time signature. */
-export function barTicks(song: Song): number {
-	return Math.max(1, Math.floor(song.timeSignature) || 1) * TICKS_PER_BEAT;
 }
 
 /** Screen X of a tick. */

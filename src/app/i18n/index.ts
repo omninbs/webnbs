@@ -1,15 +1,13 @@
 /**
- * Chinese-source translation lookup and the active interface locale.
+ * Symbolic translation lookup and the active interface locale.
  *
- * Dictionaries are keyed by the Chinese text itself, mirroring the legacy editor: a visible
- * source string is the lookup key, and a missing entry falls back to English and then to that
- * source. The active locale is a signal, survives reloads under `webnbs_language`, and defaults
- * to English.
+ * Every message is addressed by a dotted id declared in the English base dictionary, so wording
+ * changes never move a lookup. A locale that lacks an id resolves to English; the active locale
+ * is a signal, survives reloads under `webnbs_language`, and defaults to English.
  */
 
 import { signal } from '@preact/signals';
-import { TEXT, type TextId } from './text';
-import { UI_TEXT } from './ui-text';
+import { BASE_TEXT, UI_TEXT, type TextKey } from './ui-text';
 
 /** Locale ids accepted by the legacy editor, in its picker order. */
 export const LOCALES = [
@@ -31,9 +29,8 @@ export type LocaleId = (typeof LOCALES)[number];
 /** Lower-case alias kept for the existing language pickers. */
 export const locales = LOCALES;
 
-/** Chrome labels keyed by stable id, exposed for shell-level messages. */
-export { TEXT };
-export type { TextId };
+/** Symbolic id of any interface message. */
+export type { TextKey };
 
 /** Locale used before a stored preference is found. */
 const DEFAULT_LOCALE: LocaleId = 'en-US';
@@ -81,12 +78,13 @@ export function setLocale(next: LocaleId): void {
 function applyDocumentLocale(next: LocaleId): void {
 	if (typeof document === 'undefined') return;
 	document.documentElement.lang = next;
-	document.title = TEXT[next].page_title;
+	document.title = UI_TEXT[next]['app.title'] ?? BASE_TEXT['app.title'];
 }
 
-/** Resolves Chinese source text in the active locale, interpolating `{name}` placeholders. */
-export function t(source: string, params?: Record<string, string | number>): string {
-	const text = UI_TEXT[locale.value][source] ?? source;
+/** Resolves one message id in the active locale, interpolating `{name}` placeholders. */
+export function t(key: TextKey, params?: Record<string, string | number>): string {
+	const text = UI_TEXT[locale.value][key];
+	if (typeof text !== 'string') throw new Error(`webnbs: ${locale.value} has no definition for ${key}`);
 	if (!params) return text;
 	return text.replace(/\{(\w+)\}/g, (match, name: string) =>
 		name in params ? String(params[name]) : match,

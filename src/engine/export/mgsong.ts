@@ -12,6 +12,7 @@
  * bytes, and the manifest only says how loud and how late they start.
  */
 
+import { KEY_WINDOW } from '@/core/music/register';
 import { writeJsonText } from '@/core/project/json-io';
 import type { Note } from '@/core/song/types';
 
@@ -19,12 +20,6 @@ import { safeFileName } from './assets';
 import { zipEntries, type ZipEntry } from './zip';
 
 export const MGSONG_FORMAT_VERSION = 1;
-
-/** Lowest key the format addresses, written as note `0`. */
-export const MGSONG_KEY_MIN = 33;
-
-/** Highest key the format addresses, written as note `24`. */
-export const MGSONG_KEY_MAX = 57;
 
 /** Fastest chart the format accepts, in ticks per second. */
 export const MGSONG_TPS_MAX = 1000;
@@ -54,7 +49,7 @@ export interface MgsongChartNote {
 	tick: number;
 	/** NBS instrument id, `0`–`15`, written as a name by the manifest. */
 	instrument: number;
-	/** Semitone offset from `MGSONG_KEY_MIN`, `0`–`24`. */
+	/** Semitone offset from the lowest key the format addresses, `0`–`24`. */
 	note: number;
 }
 
@@ -219,11 +214,11 @@ function isChartable(note: Note, issues: MgsongIssue[]): boolean {
 		});
 		return false;
 	}
-	if (note.key < MGSONG_KEY_MIN || note.key > MGSONG_KEY_MAX) {
+	if (note.key < KEY_WINDOW.low || note.key > KEY_WINDOW.high) {
 		issues.push({
 			kind: 'key',
 			tick: note.tick,
-			message: `key ${note.key} is outside the format's ${MGSONG_KEY_MIN}–${MGSONG_KEY_MAX}`,
+			message: `key ${note.key} is outside the format's ${KEY_WINDOW.low}–${KEY_WINDOW.high}`,
 		});
 		return false;
 	}
@@ -281,7 +276,7 @@ function pickChartNote(
 		}
 	}
 	const kept = group.reduce((best, note) => (beats(best, note, chordFix) ? note : best));
-	return { tick, instrument: kept.instrument, note: kept.key - MGSONG_KEY_MIN };
+	return { tick, instrument: kept.instrument, note: kept.key - KEY_WINDOW.low };
 }
 
 /** Whether the second note of a chord wins over the first under the chosen fix. */

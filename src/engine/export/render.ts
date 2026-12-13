@@ -12,12 +12,18 @@
  *
  * A song longer than `MAX_RENDER_SECONDS` rejects with `RenderLimitError` instead of allocating a
  * buffer a browser tab cannot hold: the ceiling is a refusal, never a truncation of the audio.
+ *
+ * The file starts at the first audible tick, which may sit left of zero: a negative tick cannot be a
+ * negative time in an audio file, so every onset shifts by the same amount and the rhythm is kept.
  */
 
-import { INSTRUMENT_GAIN } from '@/core/song/palette';
 import { DEFAULT_TEMPO, type Layer, type Note, type Song } from '@/core/song/types';
 
+import { limitBuffer } from '../audio/mastering';
+import { clampRate, keyOf, pitchRate } from '@/core/music/register';
 import { SAMPLE_URLS, sampleNameFor } from '../audio/samples';
+import { onsetJitter } from '../audio/jitter';
+import { panPosition } from '../audio/pan';
 
 export interface RenderOptions {
 	/** Notes to render; defaults to every note whose layer is not locked. */
@@ -55,16 +61,11 @@ const RENDER_CHANNELS = 2;
 /** Progress granularity, in seconds of rendered audio — 344 render quanta. */
 const PROGRESS_STEP_SECONDS = 1;
 
-/** The samples are recorded at A0 (NBS key `33`); every other key transposes from it. */
-const PITCH_CENTRE_KEY = 33;
-
-/** Gain for an instrument missing from the palette table, matching playback. */
-const FALLBACK_GAIN = 0.75;
-
 export async function renderSong(song: Song, options: RenderOptions = {}): Promise<AudioBuffer> {
 	const sampleRate = options.sampleRate ?? RENDER_SAMPLE_RATE;
 	const notes = notesToRender(song, options.notes);
-	const onset = onsetSeconds(song, notes);
+	const origin = renderOrigin(notes);
+	const onset = onsetSeconds(song, notes, origin);
 	refuseLongRender(onset);
 	const samples = await decodeSamples(notes, sampleRate);
 	const seconds = onset + tailSeconds(notes, samples);
@@ -72,10 +73,11 @@ export async function renderSong(song: Song, options: RenderOptions = {}): Promi
 	// Whole frames only, and at least one: an empty song still needs a buffer of its own length.
 	const frames = Math.max(1, Math.ceil(seconds * sampleRate));
 	const context = new OfflineAudioContext(RENDER_CHANNELS, frames, sampleRate);
-	scheduleNotes(context, song, notes, samples);
+	scheduleNotes(context, song, notes, samples, origin);
 	reportProgress(options, 0);
 	watchProgress(context, options, frames, sampleRate);
 	const buffer = await settleRender(context.startRendering(), options.signal);
+	limitBuffer(buffer);
 	reportProgress(options, 1);
 	return buffer;
 }
@@ -100,7 +102,7 @@ async function decodeSamples(
 			const url = SAMPLE_URLS.get(name);
 			if (!url) return;
 			try {
-				const response = await fetch(url);
+				const response = await fetch(url, { cache: 'no-store' });
 				samples.set(name, await context.decodeAudioData(await response.arrayBuffer()));
 			} catch {
 				samples.delete(name);
@@ -110,12 +112,24 @@ async function decodeSamples(
 	return samples;
 }
 
-/** Seconds the last onset sits at, before any sample rings out. */
-function onsetSeconds(song: Song, notes: readonly Note[]): number {
+/**
+ * Tick the rendered file starts at: the first onset, which may sit left of zero.
+ *
+ * An audio file cannot begin at a negative time, so the first audible tick becomes second zero and
+ * every note shifts by the same amount. A song that starts at zero or later renders unchanged.
+ */
+function renderOrigin(notes: readonly Note[]): number {
+	let first = 0;
+	for (const note of notes) first = Math.min(first, note.tick);
+	return first;
+}
+
+/** Seconds from the render origin to the last onset, before any sample rings out. */
+function onsetSeconds(song: Song, notes: readonly Note[], origin: number): number {
 	const tempo = tempoOf(song);
-	let lastTick = 0;
+	let lastTick = origin;
 	for (const note of notes) lastTick = Math.max(lastTick, note.tick);
-	return lastTick / tempo;
+	return (lastTick - origin) / tempo;
 }
 
 /** Longest ring-out any note needs after its onset, at the pitch it plays at. */
@@ -139,8 +153,11 @@ function scheduleNotes(
 	song: Song,
 	notes: readonly Note[],
 	samples: ReadonlyMap<string, AudioBuffer>,
+	origin: number,
 ): void {
 	const tempo = tempoOf(song);
+	// Every strike is its own source, as in the game: tails overlap rather than replace, so a run of
+	// one pitch rings on instead of being chopped.
 	for (const note of notes) {
 		const buffer = samples.get(sampleNameFor(note.instrument));
 		if (!buffer || note.velocity <= 0) continue;
@@ -148,11 +165,14 @@ function scheduleNotes(
 		source.buffer = buffer;
 		source.playbackRate.value = playbackRate(note);
 		const gain = context.createGain();
+		const position = panPosition(note.pan);
 		gain.gain.value = noteGain(note, song.layers[note.layer]);
 		const panner = context.createStereoPanner();
-		panner.pan.value = panPosition(note.pan);
+		panner.pan.value = position;
 		source.connect(gain).connect(panner).connect(context.destination);
-		source.start(Math.max(0, note.tick) / tempo);
+		// The export drifts with the transport, so a file sounds like the take it was written from.
+		const start = (note.tick - origin) / tempo + onsetJitter(note, tempo);
+		source.start(Math.max(0, start));
 	}
 }
 
@@ -168,12 +188,17 @@ function watchProgress(
 	frames: number,
 	sampleRate: number,
 ): void {
+	// Progress is a nicety: a engine without offline suspend still renders, it just cannot report.
+	if (typeof context.suspend !== 'function' || typeof context.resume !== 'function') return;
 	const step = Math.max(1, Math.round(sampleRate * PROGRESS_STEP_SECONDS));
 	for (let frame = step; frame < frames; frame += step) {
-		void context.suspend(frame / sampleRate).then(() => {
-			reportProgress(options, frame / frames);
-			return context.resume();
-		});
+		void context
+			.suspend(frame / sampleRate)
+			.then(() => {
+				reportProgress(options, frame / frames);
+				return context.resume();
+			})
+			.catch(() => undefined);
 	}
 }
 
@@ -210,20 +235,18 @@ function tempoOf(song: Song): number {
 	return song.tempo > 0 ? song.tempo : DEFAULT_TEMPO;
 }
 
-/** Minecraft note-block pitch law: A0 at key `33`, one octave per twelve keys, detune in cents. */
+/** Minecraft note-block pitch law, then its pitch clamp: keys outside the band sound like its edge. */
 function playbackRate(note: Note): number {
-	return 0.5 * 2 ** ((note.key - PITCH_CENTRE_KEY) / 12) * 2 ** (note.detune / 1200);
+	return clampRate(pitchRate(keyOf(note.key)) * 2 ** (note.detune / 1200));
 }
 
-/** Loudness of one voice: instrument trim, velocity and the volume of its layer. */
+/** Level a note sounds at, matching playback: the sample's own amplitude. */
+const NOTE_VOLUME = 1;
+
+/** Loudness of one voice: velocity and the volume of its layer, as the document records them. */
 function noteGain(note: Note, layer?: Layer): number {
-	const instrument = INSTRUMENT_GAIN[note.instrument] ?? FALLBACK_GAIN;
 	const velocity = Math.max(0, Math.min(100, note.velocity)) / 100;
 	const layerVolume = Math.max(0, Math.min(100, layer?.volume ?? 100)) / 100;
-	return instrument * velocity * layerVolume;
+	return NOTE_VOLUME * velocity * layerVolume;
 }
 
-/** NBS pan to the stereo position a `StereoPannerNode` takes, which is already equal power. */
-function panPosition(pan: number): number {
-	return Math.max(-1, Math.min(1, (pan - 100) / 100));
-}

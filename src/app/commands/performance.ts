@@ -77,12 +77,12 @@ export function registerPerformanceCommands(): void {
 	defineCommands([
 		{
 			id: 'performance.setup',
-			labelKey: '演奏模式设置',
+			labelKey: 'cmd.performanceModeSettings',
 			run: selectPerformance,
 		},
 		{
 			id: 'performance.toggleRecord',
-			labelKey: '开始演奏录制',
+			labelKey: 'cmd.startPerformanceRecording',
 			run() {
 				if (performancePhase.value !== 'idle') stopPerformance();
 				else selectPerformance();

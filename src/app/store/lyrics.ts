@@ -427,7 +427,7 @@ function clampLane(lane: number): number {
 
 /** A row's fallback name: the translated word and its one-based number. */
 function defaultLaneName(index: number): string {
-	return `${t('歌词')} ${index + 1}`;
+	return `${t('store.lyrics')} ${index + 1}`;
 }
 
 /** Keeps the picked lane beside the picked clip when a caller rewrites both. */

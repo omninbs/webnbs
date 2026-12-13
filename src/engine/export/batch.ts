@@ -2,9 +2,9 @@
  * Batch export: every open song as its own archive member, described by one manifest.
  *
  * A batch is a backup of a whole session rather than of one song, so each entry is written as the
- * files a single-song export would produce — `<name>.nbs` and, when the song has one, its lyrics and
- * its segment windows — and `manifest.json` lists every `.nbs` with its SHA-256, which is what an
- * import checks a member against before it trusts the group data beside it.
+ * files a single-song export would produce — `<name>.nbs` and, when the song has one, its lyrics —
+ * and `manifest.json` lists every `.nbs` with its SHA-256, which is what an import checks a member
+ * against before it trusts the group data beside it.
  *
  * The builder returns the entries it wrote as well as the archive, so an app that would rather save
  * the files one by one than hand over a zip never has to render them twice. Two entries whose names
@@ -12,7 +12,7 @@
  */
 
 import { serializeNbs } from '@/core/nbs';
-import { writeJsonText, type LyricsJson, type SegmentsJson } from '@/core/project/json-io';
+import { writeJsonText, type LyricsJson } from '@/core/project/json-io';
 import type { Song } from '@/core/song/types';
 
 import { safeFileName, sha256Ref } from './assets';
@@ -29,8 +29,6 @@ export interface BatchSong {
 	song: Song;
 	/** Lyrics as `core/project/json-io` writes them; omitted when the song has none. */
 	lyrics?: LyricsJson | null;
-	/** Segment windows as `core/project/json-io` writes them; omitted when the song is one piece. */
-	segments?: SegmentsJson | null;
 }
 
 /** One written song: its bytes for a download of its own, and the text beside it. */
@@ -40,8 +38,6 @@ export interface BatchItem {
 	nbs: Uint8Array;
 	/** `lyrics.json` text, or `null` when the song has no lyrics. */
 	lyrics: string | null;
-	/** `segments.json` text, or `null` when the song is one piece. */
-	segments: string | null;
 	/** `sha256:<hex>`, or an empty string when the browser has no digest. */
 	hash: string;
 }
@@ -58,7 +54,7 @@ export interface BatchManifest {
 }
 
 export interface BatchPackOptions {
-	/** Archive name; defaults to `rsnbs_batch.zip`. */
+	/** Archive name; defaults to `webnbs_batch.zip`. */
 	fileName?: string;
 	/** Called once per note a `.nbs` writer cannot hold. */
 	onWarning?: (message: string) => void;
@@ -96,14 +92,14 @@ export async function exportBatch(
 	entries.push({ name: BATCH_MANIFEST_FILE, data: writeJsonText(manifest) });
 	return {
 		bytes: await zipEntries(entries),
-		fileName: options.fileName ?? 'rsnbs_batch.zip',
+		fileName: options.fileName ?? 'webnbs_batch.zip',
 		manifest,
 		items,
 		warnings,
 	};
 }
 
-/** Writes the song, its lyrics and its segments under one title. */
+/** Writes the song and its lyrics under one title. */
 async function writeItem(
 	entry: BatchSong,
 	title: string,
@@ -115,7 +111,6 @@ async function writeItem(
 		fileName: `${title}.nbs`,
 		nbs,
 		lyrics: entry.lyrics ? writeJsonText(entry.lyrics) : null,
-		segments: entry.segments ? writeJsonText(entry.segments) : null,
 		hash: await sha256Ref(nbs),
 	};
 }
@@ -126,7 +121,6 @@ function archiveEntries(items: readonly BatchItem[]): ZipEntry[] {
 	for (const item of items) {
 		entries.push({ name: item.fileName, data: item.nbs });
 		if (item.lyrics) entries.push({ name: `${item.title}.lyrics.json`, data: item.lyrics });
-		if (item.segments) entries.push({ name: `${item.title}.segments.json`, data: item.segments });
 	}
 	return entries;
 }

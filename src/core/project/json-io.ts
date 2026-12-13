@@ -1,16 +1,15 @@
 /**
- * The JSON side of a pack: lyrics, segment windows and audio lanes, read and written as pure values.
+ * The JSON side of a pack: lyrics and audio lanes, read and written as pure values.
  *
- * These three files travel beside an `.nbs` inside a pack, and a project file carries the same data
- * in its extras, so the shapes live here once: a writer that fixes the order of every key it emits,
- * and a reader that validates what it understands, keeps what it does not and reports each value it
- * had to settle. Nothing here touches a DOM, a store or a file.
+ * These files travel beside an `.nbs` inside a pack, and a project file carries the same data in its
+ * extras, so the shapes live here once: a writer that fixes the order of every key it emits, and a
+ * reader that validates what it understands, keeps what it does not and reports each value it had
+ * to settle. Nothing here touches a DOM, a store or a file.
  *
- * The shapes are the reference build's own — `noteblock-web-lyrics` version 3, `noteblock-web-segments`
- * version 2 and the audio pack the `.mnb` container writes — so a pack this build writes opens in the
- * original. What the song model has no field for — a lyric's lane, the lane definitions of either
- * file, the whole audio lane and clip graph — enters and leaves through the caller's own bag, never
- * through invented document state.
+ * The shapes are the reference build's own — `noteblock-web-lyrics` version 3 and the audio pack the
+ * `.mnb` container writes — so a pack this build writes opens in the original. What the song model
+ * has no field for — a lyric's lane, the definitions of a lyrics file, the whole audio lane and clip
+ * graph — enters and leaves through the caller's own bag, never through invented document state.
  *
  * A reader raises `ProjectFormatError` only when the document cannot be understood at all; every
  * value it drops or clamps becomes a warning, so a partly damaged file still opens.
@@ -18,14 +17,10 @@
 
 import type { LyricLine } from './format';
 import { ProjectFormatError } from './format';
-import type { Segment } from '@/core/segments/types';
-import { takeId } from '@/core/song/song';
 import { DEFAULT_TEMPO } from '@/core/song/types';
 
 export const LYRICS_JSON_TYPE = 'noteblock-web-lyrics';
 export const LYRICS_JSON_VERSION = 3;
-export const SEGMENTS_JSON_TYPE = 'noteblock-web-segments';
-export const SEGMENTS_JSON_VERSION = 2;
 
 /** Duration a line takes when neither it nor the file says one, in ticks; the reference default. */
 export const LYRIC_DEFAULT_DURATION = 4;
@@ -178,7 +173,7 @@ function readLyricLine(
 		return null;
 	}
 	const tick = Math.round(numberOf(entry['tick'], -1));
-	if (!Number.isFinite(tick) || tick < 0) {
+	if (!Number.isFinite(tick)) {
 		warnings.push(`lyrics: the entry at tick ${String(entry['tick'])} was skipped`);
 		return null;
 	}
@@ -209,156 +204,6 @@ function readAlignment(entry: Record<string, unknown>, written: LyricsJsonLine):
 function settleDuration(value: number): number {
 	if (!Number.isFinite(value) || value < 1) return LYRIC_DEFAULT_DURATION;
 	return Math.min(MAX_LYRIC_DURATION, Math.round(value));
-}
-
-/* -------------------------------------------------------------- segments */
-
-/** One segment lane as `segments.json` carries it; every field is the reference build's own. */
-export interface SegmentLaneJson {
-	name?: string;
-	muted?: boolean;
-	solo?: boolean;
-	volume?: number;
-	height?: number;
-	color?: string;
-	/** MIDI channel the lane came from, when the lane was imported. */
-	channel?: number;
-	voice?: string;
-	isDrum?: boolean;
-	/** One global NBS layer the lane maps to, when it maps to exactly one. */
-	layerKey?: number;
-	/** Every global NBS layer the lane maps to, which is what an import slices by. */
-	layerKeys?: number[];
-	/** Layers the lane's windows hold, as the writer found them. */
-	layers?: number[];
-}
-
-/** One window as `segments.json` carries it: half-open ticks plus the lane it sits on. */
-export interface SegmentJson {
-	lane: number;
-	start: number;
-	end: number;
-	name: string;
-}
-
-export interface SegmentsJson {
-	type: typeof SEGMENTS_JSON_TYPE;
-	formatVersion: number;
-	lanes: SegmentLaneJson[];
-	segments: SegmentJson[];
-	/** Sum of every window's length, in ticks: the packed length of the song they describe. */
-	totalLength: number;
-}
-
-/** What a caller supplies for a segments file: the lane graph the model does not hold. */
-export interface SegmentsJsonOptions {
-	/** Lane definitions written as they arrive; a window's lane indexes this list. */
-	lanes?: readonly SegmentLaneJson[];
-	/** Lane a window is written under; `0` for a project the model has no lanes for. */
-	laneOf?: (segment: Segment) => number;
-}
-
-/** A segments file read back: windows in start order, plus the lanes the file carried. */
-export interface SegmentsReadResult {
-	segments: Segment[];
-	lanes: SegmentLaneJson[];
-	warnings: string[];
-}
-
-/** Writes the windows as a `segments.json` value, sorted by start then lane. */
-export function buildSegmentsJson(
-	segments: readonly Segment[],
-	options: SegmentsJsonOptions = {},
-): SegmentsJson {
-	const laneOf = options.laneOf ?? (() => 0);
-	const written: SegmentJson[] = segments
-		.map((segment) => ({
-			lane: wholeAtLeast(laneOf(segment), 0),
-			start: wholeAtLeast(segment.startTick, 0),
-			end: wholeAtLeast(segment.endTick, wholeAtLeast(segment.startTick, 0) + 1),
-			name: segment.name,
-		}))
-		.sort((first, second) => first.start - second.start || first.lane - second.lane);
-	return {
-		type: SEGMENTS_JSON_TYPE,
-		formatVersion: SEGMENTS_JSON_VERSION,
-		lanes: (options.lanes ?? []).map((lane) => writeSegmentLane(lane)),
-		segments: written,
-		totalLength: written.reduce((total, segment) => total + Math.max(1, segment.end - segment.start), 0),
-	};
-}
-
-/** Reads `segments.json` text; a bare array of windows also reads. */
-export function parseSegmentsJson(text: string): SegmentsReadResult {
-	const value = parseText(text, 'segments');
-	const warnings: string[] = [];
-	const container = Array.isArray(value) ? null : recordOf(value, 'segments');
-	const entries = Array.isArray(value) ? value : container?.['segments'];
-	if (!Array.isArray(entries)) {
-		throw new ProjectFormatError('bad-field', 'segments', 'holds no segments array');
-	}
-	return {
-		segments: entries.flatMap((entry, index) => readSegment(entry, index, warnings)),
-		lanes: readSegmentLanes(container?.['lanes'], warnings),
-		warnings,
-	};
-}
-
-/** Copies the lane fields a caller set, leaving out the ones it did not rather than writing null. */
-function writeSegmentLane(lane: SegmentLaneJson): SegmentLaneJson {
-	const written: SegmentLaneJson = {};
-	if (typeof lane.name === 'string') written.name = lane.name;
-	if (lane.muted) written.muted = true;
-	if (lane.solo) written.solo = true;
-	if (Number.isFinite(lane.volume)) written.volume = lane.volume;
-	if (Number.isFinite(lane.height)) written.height = lane.height;
-	if (typeof lane.color === 'string') written.color = lane.color;
-	if (Number.isFinite(lane.channel)) written.channel = lane.channel;
-	if (lane.voice !== undefined) written.voice = lane.voice;
-	if (lane.isDrum !== undefined) written.isDrum = lane.isDrum;
-	if (Number.isFinite(lane.layerKey)) written.layerKey = lane.layerKey;
-	if (lane.layerKeys?.length) written.layerKeys = [...lane.layerKeys];
-	if (lane.layers?.length) written.layers = [...lane.layers];
-	return written;
-}
-
-function readSegmentLanes(value: unknown, warnings: string[]): SegmentLaneJson[] {
-	if (value === undefined) return [];
-	if (!Array.isArray(value)) {
-		warnings.push('segments.lanes: not an array, the windows are read as one lane');
-		return [];
-	}
-	return value.map((entry, index) => {
-		if (!isRecord(entry)) {
-			warnings.push(`segments.lanes[${index}]: not an object, read as an empty lane`);
-			return {};
-		}
-		return writeSegmentLane(entry as SegmentLaneJson);
-	});
-}
-
-/** One window, or nothing when it has no readable position; a window is at least one tick long. */
-function readSegment(entry: unknown, index: number, warnings: string[]): Segment[] {
-	const path = `segments[${index}]`;
-	if (!isRecord(entry)) {
-		warnings.push(`${path}: not an object and was skipped`);
-		return [];
-	}
-	const start = Math.round(numberOf(entry['start'], -1));
-	const end = Math.round(numberOf(entry['end'], -1));
-	if (!Number.isFinite(start) || start < 0 || !Number.isFinite(end)) {
-		warnings.push(`${path}: no readable window and was skipped`);
-		return [];
-	}
-	if (end <= start) warnings.push(`${path}: ended at ${end}, widened to one tick past ${start}`);
-	return [
-		{
-			id: takeId(),
-			name: typeof entry['name'] === 'string' ? entry['name'] : '',
-			startTick: start,
-			endTick: Math.max(start + 1, end),
-		},
-	];
 }
 
 /* ----------------------------------------------------------------- audio */

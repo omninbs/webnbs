@@ -50,16 +50,16 @@ export function MidiImportDialog({ entry, onClose }: DialogViewProps) {
 function UnreadableMidi({ onClose }: { onClose: () => void }) {
 	return (
 		<Dialog
-			title={t('MIDI 导入')}
+			title={t('dialog.importMidi')}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<Button variant="primary" onClick={onClose}>
-					{t('关闭')}
+					{t('common.close')}
 				</Button>
 			}
 		>
-			<p class="dlg-text">{t('无法导入 MIDI')}</p>
+			<p class="dlg-text">{t('dialog.couldNotImportMidi')}</p>
 		</Dialog>
 	);
 }
@@ -143,7 +143,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 			id="midi-popup"
 			role="dialog"
 			aria-modal="true"
-			aria-label={t('MIDI 导入')}
+			aria-label={t('dialog.importMidi')}
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
@@ -159,10 +159,10 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 						<i class="fa-solid fa-file-import" />
 					</span>
 					<div class="midi-header-copy">
-						<h4>{t('MIDI 导入')}</h4>
+						<h4>{t('dialog.importMidi')}</h4>
 						<span class="midi-header-file">{payload.name}</span>
 					</div>
-					<button class="settings-close-btn" type="button" aria-label={t('关闭')} onClick={onClose}>
+					<button class="settings-close-btn" type="button" aria-label={t('common.close')} onClick={onClose}>
 						×
 					</button>
 				</div>
@@ -170,7 +170,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 				<div class="midi-file-info">
 					<span class="midi-meta-chip">
 						<i class="fa-solid fa-file-audio" />
-						<span>{t('格式')} {file.format}</span>
+						<span>{t('dialog.format')} {file.format}</span>
 					</span>
 					<span class="midi-meta-chip">
 						<i class="fa-regular fa-clock" />
@@ -178,11 +178,11 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 					</span>
 					<span class="midi-meta-chip">
 						<i class="fa-solid fa-layer-group" />
-						<span>{file.tracks.length} {t('轨道')}</span>
+						<span>{file.tracks.length} {t('dialog.find.track')}</span>
 					</span>
 					<span class="midi-meta-chip">
 						<i class="fa-solid fa-music" />
-						<span>{noteTotal(file)} {t('个音符')}</span>
+						<span>{noteTotal(file)} {t('unit.notes')}</span>
 					</span>
 				</div>
 
@@ -196,7 +196,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 							onClick={() => setTab('basic')}
 						>
 							<i class="fa-solid fa-sliders" />
-							<span>{t('基本设置')}</span>
+							<span>{t('dialog.basic')}</span>
 						</button>
 						<button
 							class={`midi-tab${tab === 'tracks' ? ' active' : ''}`}
@@ -206,7 +206,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 							onClick={() => setTab('tracks')}
 						>
 							<i class="fa-solid fa-list-ul" />
-							<span>{t('音轨')}</span>
+							<span>{t('dialog.midi.track')}</span>
 						</button>
 					</nav>
 
@@ -221,34 +221,34 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
 											<i class="fa-solid fa-gauge-high" />
-											{t('节奏与精度')}
+											{t('dialog.timingPrecision')}
 										</h5>
 										<p class="midi-group-desc">
-											{t('整首歌使用同一个速度和拍号，导入后仍可在编辑器里修改')}
+											{t('dialog.midi.uniformHint')}
 										</p>
 									</div>
 									<div class="midi-card">
 										<div class="midi-row">
-											<span class="midi-row-label">{t('速度 (Tick/秒)')}</span>
+											<span class="midi-row-label">{t('dialog.tempoTicksSec')}</span>
 											<input
 												class="midi-control"
 												type="number"
 												min={TEMPO_MIN}
 												max={TEMPO_MAX}
 												step={0.01}
-												aria-label={t('速度 (Tick/秒)')}
+												aria-label={t('dialog.tempoTicksSec')}
 												value={tempo}
 												onInput={(event) => setTempo(event.currentTarget.value)}
 											/>
 											<span class="midi-hint-text">
-												{t('文件速度: {value}', { value: defaults.song.tempo })}
+												{t('dialog.midi.fileTempo', { value: defaults.song.tempo })}
 											</span>
 										</div>
 										<div class="midi-row">
-											<span class="midi-row-label">{t('拍号')}</span>
+											<span class="midi-row-label">{t('dialog.midi.timeSignature')}</span>
 											<select
 												class="midi-control midi-control-sm"
-												aria-label={t('拍号')}
+												aria-label={t('dialog.midi.timeSignature')}
 												value={timeSignature}
 												onChange={(event) => setTimeSignature(event.currentTarget.value)}
 											>
@@ -262,7 +262,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 										{tempoValid ? null : (
 											<div class="midi-row midi-row-warn">
 												<i class="fa-solid fa-triangle-exclamation" />
-												<span>{t('速度必须在 {min} 到 {max} 之间', { min: TEMPO_MIN, max: TEMPO_MAX })}</span>
+												<span>{t('toast.tempoRange', { min: TEMPO_MIN, max: TEMPO_MAX })}</span>
 											</div>
 										)}
 									</div>
@@ -272,10 +272,10 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
 											<i class="fa-solid fa-list-ul" />
-											{t('轨道处理')}
+											{t('dialog.trackHandling')}
 										</h5>
 										<p class="midi-group-desc">
-											{t('决定 General MIDI 的音色与轨道如何成为原版音符盒音轨')}
+											{t('dialog.midi.mappingHint')}
 										</p>
 									</div>
 									<div class="midi-card">
@@ -286,11 +286,11 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 													checked={smart}
 													onChange={(event) => setSmart(event.currentTarget.checked)}
 												/>
-												<span>{t('启用智能音色替代')}</span>
+												<span>{t('dialog.enableSmartTimbreSubstitution')}</span>
 											</label>
 											<i
 												class="fa-solid fa-circle-question midi-help"
-												title={t('按 General MIDI 音色为每个通道选择最接近的原版乐器；关闭后旋律统一使用竖琴')}
+												title={t('dialog.midi.smartTimbreHint')}
 											/>
 										</div>
 										<div class="midi-row">
@@ -300,11 +300,11 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 													checked={merge}
 													onChange={(event) => setMerge(event.currentTarget.checked)}
 												/>
-												<span>{t('合并同音色轨道')}</span>
+												<span>{t('dialog.midi.mergeSameTimbre')}</span>
 											</label>
 											<i
 												class="fa-solid fa-circle-question midi-help"
-												title={t('音色相同的轨道合并为一组音轨；鼓组仍按 MIDI 音符自动映射大鼓、小鼓与击打声')}
+												title={t('dialog.midi.mergeHint')}
 											/>
 										</div>
 									</div>
@@ -314,15 +314,15 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
 											<i class="fa-solid fa-circle-info" />
-											{t('MIDI 信息')}
+											{t('dialog.midiInformation')}
 										</h5>
 									</div>
 									<p class="midi-note-bar">
 										<i class="fa-solid fa-circle-info" />
 										<span>
 											{noteCount === 0
-												? t('当前没有音符')
-												: t('导入后: {layers} 条音轨 · {notes} 个音符', {
+												? t('toast.noNotes')
+												: t('dialog.midi.importSummary', {
 														layers: layerCount,
 														notes: noteCount,
 													})}
@@ -332,7 +332,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 										<p class="midi-note-bar midi-import-warnings">
 											<i class="fa-solid fa-triangle-exclamation" />
 											<span>
-												{t('{count} 条近似处理会在导入时写入控制台', {
+												{t('dialog.midi.approxCount', {
 													count: preview.warnings.length,
 												})}
 											</span>
@@ -348,18 +348,18 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 							role="tabpanel"
 						>
 							{file.tracks.length === 0 ? (
-								<p class="midi-note-bar">{t('暂无 MIDI 音轨数据')}</p>
+								<p class="midi-note-bar">{t('dialog.noMidiTrackData')}</p>
 							) : (
 								<div class="midi-table-wrap">
 									<table class="midi-table midi-import-table">
 										<thead>
 											<tr>
 												<th>#</th>
-												<th>{t('名称')}</th>
-												<th>{t('通道')}</th>
-												<th>{t('音符')}</th>
-												<th>{t('音色')}</th>
-												<th>{t('导入')}</th>
+												<th>{t('dialog.name')}</th>
+												<th>{t('dialog.channel')}</th>
+												<th>{t('unit.note')}</th>
+												<th>{t('dialog.timbre')}</th>
+												<th>{t('dialog.import')}</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -385,10 +385,10 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 
 				<div class="popup-actions">
 					<button class="popup-btn popup-btn-cancel" type="button" onClick={onClose}>
-						{t('取消')}
+						{t('common.cancel')}
 					</button>
 					<button class="popup-btn popup-btn-primary" type="button" disabled={!canImport} onClick={confirm}>
-						{t('导入')}
+						{t('dialog.import')}
 					</button>
 				</div>
 			</div>
@@ -415,11 +415,11 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 		<tr class={included ? undefined : 'excluded'}>
 			<td class="midi-import-index">{index + 1}</td>
 			<td class="midi-import-name" title={track.name || undefined}>
-				{track.name || `${t('音轨')} ${index + 1}`}
+				{track.name || `${t('dialog.midi.track')} ${index + 1}`}
 			</td>
 			<td class="midi-import-channels">
 				{channels.length === 0 ? '—' : channels.map((channel) => channel + 1).join(', ')}
-				{drums ? <i class="fa-solid fa-drum midi-import-drum" title={t('打击乐')} /> : null}
+				{drums ? <i class="fa-solid fa-drum midi-import-drum" title={t('dialog.percussion')} /> : null}
 			</td>
 			<td class="midi-import-notes">{track.notes.length}</td>
 			<td class="midi-import-timbre">
@@ -427,11 +427,11 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 					{melodic ? (
 						<select
 							class="midi-control midi-control-sm"
-							aria-label={t('音色')}
+							aria-label={t('dialog.timbre')}
 							value={String(choice)}
 							onChange={(event) => onChoose(index, Number.parseInt(event.currentTarget.value, 10))}
 						>
-							<option value={String(AUTOMATIC)}>{t('自动(用拟合音色)')}</option>
+							<option value={String(AUTOMATIC)}>{t('dialog.automaticUseFittedTimbre')}</option>
 							{INSTRUMENT_IDS.map((id) => (
 								<option key={id} value={String(id)}>
 									{vanillaInstrumentLabel(id)}
@@ -448,7 +448,7 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 				<input
 					type="checkbox"
 					checked={included}
-					aria-label={`${t('导入')} ${index + 1}`}
+					aria-label={`${t('dialog.import')} ${index + 1}`}
 					onChange={(event) => onToggle(index, event.currentTarget.checked)}
 				/>
 			</td>

@@ -1,18 +1,18 @@
-/* 04-popups.css — 通用弹窗骨架与各类设置弹窗 */
+/* 04-popups.css — shared popup skeleton and the various settings popups */
 /* ==================================================================
-   6. 乐器选择弹窗 —— 毛玻璃
+   6. Instrument picker popup — frosted glass
    ================================================================== */
 .instrument-popup {
     position: fixed;
     z-index: 9998;
-    background: rgba(29,29,29, 0.95);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: var(--radius-lg);
     min-width: 220px;
     max-width: 280px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
     display: none;
-    /* 内容超出时纵向滚动, 而不是被裁掉 */
+    /* Scroll vertically when the content overflows instead of letting it be clipped */
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -50,7 +50,7 @@
 }
 
 .instrument-popup-close:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: #2f2f2f;
     color: #ffffff;
 }
 
@@ -73,11 +73,11 @@
 }
 
 .instrument-popup-item:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: #282828;
 }
 
 .instrument-popup-item.selected {
-    background: rgba(237,87,0, 0.15);
+    background: #3c2619;
     color: #ffffff;
 }
 
@@ -95,7 +95,7 @@
 }
 
 /* ==================================================================
-   7. 弹窗通用 — WinUI 3 Acrylic 背景
+   7. Popups in general — WinUI 3 Acrylic background
    ================================================================== */
 .popup {
     display: none;
@@ -104,10 +104,10 @@
     left: 0;
     right: 0;
     bottom: 0;
-    /* 遮罩层: 仅半透明黑色, 不使用模糊 (兼容性更好) */
-    background: rgba(0, 0, 0, 0.55);
-    /* 模态弹窗统一层级: 覆盖一切常驻 UI 与悬浮菜单 (工具栏菜单/右键菜单/抽屉/浮层面板 均在 10006 以下)
-       所有模态弹窗共用一个层级, 由 DOM 顺序决定前后 (后打开的在上面), 避免「弹窗盖弹窗」 */
+    /* Backdrop: translucent black only, no blur (better compatibility) */
+    background: #0d0d0d;
+    /* Shared z-index for modal popups: sits above all persistent UI and floating menus (toolbar menus/context menus/drawers/floating panels are all below 10006)
+       All modal popups share one level; DOM order decides stacking (later opened on top), so a popup never covers another popup */
     z-index: 100400;
     align-items: center;
     justify-content: center;
@@ -118,11 +118,11 @@
     animation: popupFadeIn var(--anim-control);
 }
 
-/* 音色替代设置弹窗: 需显示在 MIDI 导入弹窗之上 */
+/* Instrument substitute settings popup: must appear above the MIDI import popup */
 #midi-substitute-popup {
     z-index: 100410;
 }
-/* 音色替代槽位选择菜单: 需显示在替代弹窗与自定义下拉之上 */
+/* Instrument substitute slot menu: must appear above the substitute popup and custom dropdowns */
 #substitute-slot-menu {
     z-index: 100430;
 }
@@ -132,7 +132,7 @@
     to { opacity: 1; }
 }
 
-/* 悬浮小弹窗 (右键菜单 → 功能): 无全屏遮罩, 点击空白不关闭, 只能取消/确定 */
+/* Small floating popup (context menu → features): no full-screen backdrop, clicking outside does not close it, only Cancel/OK */
 .popup.popup-float {
     display: block;
     background: transparent;
@@ -154,10 +154,7 @@
 }
 
 .popup-content {
-    /* WinUI 3 Acrylic 表面: 半透明 + 背景模糊 */
-    background: rgba(29,29,29, 0.86);
-    backdrop-filter: blur(24px) saturate(160%);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 12px;
     padding: 8px;
@@ -166,12 +163,10 @@
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     animation: dialogShow var(--anim-control);
 }
-/* 不支持 backdrop-filter 的浏览器: 回退为高不透明度实底 */
+/* Browsers without backdrop-filter support: fall back to a high-opacity solid fill */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .popup-content {
-        background: rgba(29,29,29, 0.98);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
+        background: #1d1d1d;
     }
 }
 
@@ -195,8 +190,8 @@
     width: 100%;
     margin: var(--space-2) 0;
     height: 16px;
-    /* 原生 accent 渲染: 已填充轨道 + 同色滑块自动跟随强调色,
-       浏览器 (Chromium/Firefox) 原生样式即 Fluent 风格细轨道, 无需手写伪元素 */
+    /* Native accent rendering: the filled track and thumb follow the accent color automatically,
+       and the browser (Chromium/Firefox) native style is already a Fluent thin track, so no hand-written pseudo-elements are needed */
     accent-color: var(--accent);
     -webkit-appearance: auto;
     appearance: auto;
@@ -206,7 +201,7 @@
     cursor: pointer;
 }
 
-/* WinUI 3 ContentDialog 底部按钮 */
+/* WinUI 3 ContentDialog bottom buttons */
 .popup-actions {
     display: flex;
     justify-content: flex-end;
@@ -229,7 +224,7 @@
     border: 1px solid transparent;
     user-select: none;
     line-height: 1.3;
-    /* 默认暗色背景: 无修饰类 (如"关于 MiauNoteBlock") 时不显示白色 */
+    /* Dark background by default: no white flash when no modifier class is present (e.g. "About MiauNoteBlock") */
     background: var(--ctrl-fill-default);
     color: var(--text-primary);
     border-color: var(--ctrl-stroke-default);
@@ -280,7 +275,7 @@
 }
 
 .popup-content button {
-    /* 仅重置基础字体/颜色, 不强制尺寸背景, 避免污染 .midi-tab / .midi-sub-tab 等专用按钮 */
+    /* Reset only the base font/color, never force size or background, so dedicated buttons like .midi-tab / .midi-sub-tab are not affected */
     font-family: var(--font-family);
     font-size: 13px;
     color: var(--text-primary);
@@ -295,12 +290,10 @@
 }
 
 /* ==================================================================
-   7a. MIDI 导入弹窗 — WinUI 3 ContentDialog 风格
+   7a. MIDI import popup — WinUI 3 ContentDialog style
    ================================================================== */
 .midi-import-dialog {
-    background: rgba(29,29,29, 0.86);
-    backdrop-filter: blur(24px) saturate(160%);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 12px;
     width: 620px;
@@ -312,15 +305,7 @@
     overflow: hidden;
     animation: dialogShow var(--anim-control);
 }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .midi-import-dialog {
-        background: rgba(29,29,29, 0.98);
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-}
-
-/* 大屏幕: MIDI 导入弹窗自动放大 */
+/* Large screens: the MIDI import popup scales up automatically */
 @media (min-width: 1200px) {
     .midi-import-dialog {
         width: 860px;
@@ -339,7 +324,7 @@
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* WinUI 3 ContentDialog Header: 标题 20px Subtitle 字体 */
+/* WinUI 3 ContentDialog header: 20px Subtitle title font */
 .midi-import-header {
     display: flex;
     align-items: center;
@@ -387,7 +372,7 @@
     background: var(--ctrl-fill-pressed);
 }
 
-/* 文件信息 */
+/* File info */
 .midi-file-info {
     background: var(--ctrl-fill-tertiary);
     border-bottom: 1px solid var(--ctrl-stroke-default);
@@ -401,7 +386,7 @@
 }
 .midi-file-info strong { color: var(--accent-teal); }
 
-/* WinUI 3 PivotView 标签页: 透明文字按钮, 选中时底部横条 + 文字亮起 */
+/* WinUI 3 PivotView tabs: transparent text buttons; the active one gets a bottom bar and brighter text */
 .midi-tabs {
     display: flex;
     border-bottom: 1px solid var(--ctrl-stroke-default);
@@ -434,7 +419,7 @@
     border-bottom-color: var(--accent);
 }
 
-/* 标签页内容 */
+/* Tab content */
 .midi-tab-content {
     flex: 1;
     overflow: auto;
@@ -445,7 +430,7 @@
 .midi-tab-panel { display: none; }
 .midi-tab-panel.active { display: block; }
 
-/* MIDI 子标签页 */
+/* MIDI sub-tabs */
 .midi-sub-tabs {
     display: flex;
     border-bottom: 1px solid var(--border);
@@ -477,7 +462,7 @@
     border-bottom-color: var(--accent-default, #6fa9e6);
 }
 
-/* 音色拟合 · 推荐选项 (档位缩放拟合槽数) */
+/* Instrument fitting · recommended options (slot count scaled by tier) */
 .fitting-level {
     margin-left: auto;
     align-self: center;
@@ -514,11 +499,11 @@
     border-color: var(--accent-default, #6fa9e6);
 }
 .fitting-level-btn.active {
-    background: rgba(111,169,230, 0.22);
+    background: #2f3c49;
     border-color: rgba(111,169,230, 0.7);
     color: #99c6ff;
 }
-/* 副槽音量模式: 单独一行, 不参与右上角对齐 */
+/* Sub-slot volume mode: on its own row, not part of the top-right alignment */
 .fitting-level-inline {
     margin-left: 0;
     padding: 6px 16px 2px;
@@ -528,7 +513,7 @@
     margin-right: 2px;
 }
 
-/* 音色替代弹窗 tab bar (与 .midi-sub-tabs 统一样式) */
+/* Instrument substitute popup tab bar (styled consistently with .midi-sub-tabs) */
 .midi-sub-tab-bar {
     display: flex;
     padding: 0 16px;
@@ -539,10 +524,10 @@
 .midi-sub-panel { display: none; }
 .midi-sub-panel.active { display: block; }
 
-/* 表格: 滚动统一由外层 .midi-tab-content 负责。
-   原先内层固定 max-height(360px / 移动端 54vh) + overflow:auto 自行滚动,
-   当可视区较矮时 wrap 底部被裁掉, 内层滚动条滚到底也看不到最后一行。
-   用 !important 压过文件末尾 "Final WinUI flyout pass" 与移动端媒体查询的同名规则。 */
+/* Table: scrolling is handled solely by the outer .midi-tab-content.
+   The inner element used to scroll by itself with a fixed max-height (360px / 54vh on mobile) + overflow:auto,
+   which clipped the bottom of the wrapper on short viewports and hid the last row even when the inner scroll reached the end.
+   !important overrides the same-named rules from "Final WinUI flyout pass" at the end of the file and from the mobile media queries. */
 .midi-table-wrap {
     max-height: none !important;
     overflow: visible !important;
@@ -552,7 +537,7 @@
     min-width: 560px;
 }
 
-/* MIDI 轨道子面板 */
+/* MIDI track sub-panel */
 .midi-track-panel-wrap {
     display: flex;
     flex-direction: column;
@@ -592,18 +577,18 @@
     position: relative;
 }
 
-/* 静音行：半透明黑色蒙版 (用 td 背景色, 避免 tr::after 在表格中不可靠) */
+/* Muted row: translucent black overlay (using the td background, since tr::after is unreliable in tables) */
 .midi-track-table tbody tr.muted td {
-    background: rgba(0, 0, 0, 0.45);
+    background: #101010;
 }
 
-/* 排除生成行：黑色遮罩（只读状态） */
+/* Excluded/generated row: black overlay (read-only state) */
 .midi-track-table tbody tr.excluded td {
-    background: rgba(0, 0, 0, 0.55);
+    background: #0d0d0d;
 }
 
 .midi-track-table tbody tr.muted.excluded td {
-    background: rgba(0, 0, 0, 0.55);
+    background: #0d0d0d;
 }
 
 .midi-track-btn {
@@ -653,7 +638,7 @@
     cursor: not-allowed;
 }
 
-/* MIDI 轨道播放器 */
+/* MIDI track player */
 .midi-track-player {
     display: flex;
     align-items: center;
@@ -763,7 +748,7 @@
     z-index: 1;
 }
 .midi-table th {
-    background: rgba(0, 0, 0, 0.4);
+    background: #111111;
     color: var(--text-dim);
     font-weight: 500;
     padding: 4px 8px;
@@ -792,7 +777,7 @@
 .midi-table .percussion-note { font-weight: 600; color: var(--accent-teal); font-size: 12px; }
 .midi-table .midi-use-fitting-label {
     display: inline-block;
-    background: rgba(72,217,230, 0.1);
+    background: #213031;
     color: var(--accent-teal);
     border: 1px solid rgba(72,217,230, 0.25);
     border-radius: 4px;
@@ -817,7 +802,7 @@
     transition: all 0.15s ease;
 }
 .midi-preview-btn:hover {
-    background: rgba(72,217,230, 0.12);
+    background: #223435;
     color: var(--accent-teal);
     border-color: rgba(72,217,230, 0.35);
 }
@@ -825,7 +810,7 @@
     transform: scale(0.95);
 }
 .midi-preview-btn.playing {
-    background: rgba(72,217,230, 0.18);
+    background: #253f41;
     color: var(--accent-teal);
     border-color: rgba(72,217,230, 0.5);
 }
@@ -844,12 +829,12 @@
     animation: midi-notice-in 0.2s ease;
 }
 .midi-notice-info {
-    background: rgba(72,217,230, 0.12);
+    background: #223435;
     color: var(--accent-teal);
     border: 1px solid rgba(72,217,230, 0.3);
 }
 .midi-notice-error {
-    background: rgba(240,64,64, 0.15);
+    background: #3d2222;
     color: #ff8500;
     border: 1px solid rgba(240,64,64, 0.35);
 }
@@ -858,7 +843,7 @@
     to { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
-/* 设置 */
+/* Settings */
 .midi-settings {
     border-top: 1px solid var(--border);
     padding: 8px 12px;
@@ -904,7 +889,7 @@
     cursor: pointer;
 }
 
-/* WinUI 3 ContentDialog Footer - 主按钮在右 */
+/* WinUI 3 ContentDialog footer - primary button on the right */
 .midi-import-footer {
     display: flex;
     justify-content: flex-end;
@@ -914,7 +899,7 @@
     border-top: 1px solid var(--ctrl-stroke-default);
 }
 
-/* WinUI 3 Button 标准样式 */
+/* WinUI 3 standard button style */
 .midi-btn {
     display: inline-flex;
     align-items: center;
@@ -933,7 +918,7 @@
     line-height: 1.4;
 }
 
-/* WinUI 3 StandardButton (次要按钮) */
+/* WinUI 3 StandardButton (secondary button) */
 .midi-btn-cancel {
     background: var(--ctrl-fill-default);
     color: var(--text-primary);
@@ -948,7 +933,7 @@
     transform: scale(0.98);
 }
 
-/* WinUI 3 AccentButton / FilledButton (主按钮) */
+/* WinUI 3 AccentButton / FilledButton (primary button) */
 .midi-btn-import {
     background: var(--accent);
     color: var(--accent-on-accent);
@@ -973,7 +958,7 @@
 
 .midi-import-body { display: none; }
 
-/* --- 音色拟合 --- */
+/* --- Instrument fitting --- */
 
 .midi-table-timbre th {
     font-size: 11px;
@@ -989,9 +974,9 @@
     vertical-align: middle;
 }
 
-/* 水平紧凑: 除「乐器」列外, 其余列收缩到内容宽度,
-   剩余宽度全部给乐器名列, 避免按钮之间出现大片空白。
-   垂直方向保持舒适的 3px 行距 (不压缩上下留白)。 */
+/* Horizontal compacting: all columns except "Instrument" shrink to their content width,
+   handing the remaining width to the instrument name column and avoiding large gaps between buttons.
+   Vertically a comfortable 3px row gap is kept (top/bottom padding is not compressed). */
 .midi-table-timbre thead th {
     width: 1%;
 }
@@ -1006,7 +991,7 @@
     white-space: nowrap;
 }
 
-/* 试听内容靠右贴紧下一列, 消除按钮与音色槽之间的空白 */
+/* Audition content hugs the next column on the right, removing the gap between the buttons and the instrument slots */
 .midi-table-timbre td.timbre-col-preview {
     text-align: right;
     padding-right: 4px;
@@ -1015,7 +1000,7 @@
     justify-content: flex-end;
 }
 
-/* 拟合表内自定义下拉与槽位同高 */
+/* Custom dropdowns in the fitting table match the height of the slots */
 .midi-table-timbre .cdd-trigger {
     padding: 2px 3px;
     gap: 2px;
@@ -1097,10 +1082,10 @@
 
 .timbre-select.has-value {
     border-color: var(--accent);
-    background: rgba(111,169,230, 0.08);
+    background: #24282d;
 }
 
-/* 音色槽可点击按钮样式 */
+/* Clickable instrument slot button style */
 .timbre-slot-btn {
     padding: 2px 4px;
     background: var(--ctrl-fill-default);
@@ -1120,13 +1105,13 @@
 }
 .timbre-slot-btn:hover {
     border-color: var(--accent);
-    background: rgba(111,169,230, 0.08);
+    background: #24282d;
 }
 .timbre-slot-btn:active {
-    background: rgba(111,169,230, 0.15);
+    background: #29323b;
 }
 
-/* 音色槽: 选择框 + 右侧紧凑音量输入框 (0-100, 可拖动调节) */
+/* Instrument slot: dropdown + compact volume input on the right (0-100, adjustable by dragging) */
 .timbre-slot-inner {
     display: flex;
     align-items: center;
@@ -1144,7 +1129,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-/* 提高优先级以覆盖通用 input[type="number"] 的 32px 最小高度 */
+/* Higher specificity to override the 32px min-height of the generic input[type="number"] */
 .midi-table-timbre .timbre-slot-vol {
     flex: 0 0 40px;
     width: 40px;
@@ -1161,7 +1146,7 @@
     border: 1px solid var(--ctrl-stroke-default);
     border-radius: var(--radius-sm);
     cursor: ns-resize;
-    /* 防止拖动调节时选中文本 */
+    /* Prevent text selection while dragging to adjust */
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
@@ -1172,7 +1157,7 @@
 .midi-table-timbre .timbre-slot-vol:focus {
     outline: none;
     border-color: var(--accent);
-    background: rgba(111,169,230, 0.08);
+    background: #24282d;
 }
 .midi-table-timbre .timbre-slot-vol:disabled {
     opacity: 0.35;
@@ -1183,9 +1168,9 @@
     opacity: 0.4;
 }
 
-/* 拟合表: channel 被排除的行 — 黑色遮罩 + 只读 */
+/* Fitting table: rows with an excluded channel — black overlay + read-only */
 .midi-table-timbre tbody tr.channel-excluded td {
-    background: rgba(0, 0, 0, 0.55);
+    background: #0d0d0d;
 }
 .midi-table-timbre tbody tr.channel-excluded .timbre-slot-btn,
 .midi-table-timbre tbody tr.channel-excluded .timbre-preview-btn,
@@ -1194,7 +1179,7 @@
     opacity: 0.4;
 }
 
-/* 延音轨道试听按钮 */
+/* Sustain track audition button */
 .sustain-track-preview-btn:hover {
     background: var(--ctrl-fill-hover) !important;
     color: var(--accent) !important;
@@ -1239,24 +1224,24 @@
     }
 }
 
-/* 设置弹窗标签页 */
+/* Settings popup tabs */
 .settings-tabs {
     display: flex;
     gap: 2px;
     padding: 0 10px;
     border-bottom: 1px solid var(--ctrl-stroke-default);
-    background: rgba(255, 255, 255, 0.02);
-    /* 标签栏不参与 flex 收缩: 弹窗变矮时不能被压扁, 否则文字会被裁掉并与下方子标签重叠 */
+    background: #222222;
+    /* The tab bar must not flex-shrink: it cannot be squashed when the popup gets shorter, otherwise the text is clipped and overlaps the sub-tabs below */
     flex: 0 0 auto;
     min-height: 30px;
     position: relative;
     z-index: 3;
-    /* 窄屏 / 长语种: 标签页横向滚动, 不挤压也不换行 */
+    /* Narrow screens / long locales: tabs scroll horizontally instead of being squeezed or wrapped */
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
-    /* 横向滑动标签页, 同时保留纵向滚动静止区外的默认行为 */
+    /* Horizontally swipeable tabs, while keeping the default vertical scrolling outside the resting area */
     touch-action: pan-x pan-y;
 }
 .settings-tabs::-webkit-scrollbar {
@@ -1317,21 +1302,8 @@
     background: var(--ctrl-fill-default);
     color: var(--text-primary);
 }
-#fps-indicator {
-    position: fixed;
-    left: 8px;
-    bottom: 8px;
-    z-index: 10010;
-    display: none;
-    padding: 3px 7px;
-    border-radius: 4px;
-    background: rgba(0, 0, 0, 0.68);
-    color: #48d9e6;
-    font: 12px/1.2 monospace;
-    pointer-events: none;
-}
 
-/* 音色槽左侧小图标 (不加边框/发光/阴影) */
+/* Small icon on the left of an instrument slot (no border/glow/shadow) */
 .timbre-slot-icon {
     width: 16px;
     height: 16px;
@@ -1348,7 +1320,7 @@
     height: 16px;
     font-size: 10px;
     color: var(--text-secondary);
-    background: rgba(255,255,255,0.06);
+    background: #2b2b2b;
     border-radius: 3px;
 }
 .timbre-slot-text {
@@ -1362,18 +1334,18 @@
 .timbre-slot-menu {
     position: fixed;
     z-index: 10002;
-    background: rgba(42,42,42, 0.97);
+    background: #2a2a2a;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 8px;
     padding: 2px 0;
     min-width: 150px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     overflow-y: auto;
-    /* 默认最大高度, JS 会根据视口动态覆盖 */
+    /* Default max-height; JS overrides it dynamically based on the viewport */
     max-height: min(260px, calc(100vh - 32px));
 }
 
-/* 右键音色菜单项 (默认舒适模式) */
+/* Right-click instrument menu item (comfortable mode by default) */
 .timbre-menu-item {
     box-sizing: border-box;
     padding: 4px 10px;
@@ -1389,14 +1361,14 @@
 
 .timbre-menu-item:hover,
 .timbre-menu-item:focus {
-    background: rgba(255, 255, 255, 0.08);
+    background: #2f2f2f;
 }
 
 .timbre-menu-item.selected {
-    background: rgba(111,169,230, 0.15);
+    background: #29323b;
 }
 
-/* 紧凑模式: 当菜单被动态标记为 compact 时进一步压缩 */
+/* Compact mode: compress further when the menu is dynamically marked as compact */
 .timbre-slot-menu.compact .timbre-menu-item {
     padding: 2px 8px;
     min-height: 22px;
@@ -1423,7 +1395,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.08);
+    background: #2f2f2f;
     color: #838383;
     font-size: 11px;
     font-style: italic;
@@ -1448,7 +1420,7 @@
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-/* 音色拟合行内乐器名称 */
+/* Instrument name inside the fitting rows */
 .midi-inst-name {
     display: block;
     font-size: 12px;
@@ -1469,7 +1441,7 @@
 }
 
 /* ==================================================================
-   7b. 任务进度弹窗 — WinUI 3 ContentDialog
+   7b. Task progress popup — WinUI 3 ContentDialog
    ================================================================== */
 .task-progress-dialog {
     background: var(--mica-base);
@@ -1589,7 +1561,7 @@
 
 
 /* ==================================================================
-   8.5. 设置弹窗 (Settings) — WinUI 3 ContentDialog
+   8.5. Settings popup (Settings) — WinUI 3 ContentDialog
    ================================================================== */
 .settings-dialog {
     width: 460px;
@@ -1606,7 +1578,7 @@
     animation: dialogShow var(--anim-control);
 }
 
-/* 大屏幕: 设置弹窗适度放大 */
+/* Large screens: the settings popup scales up moderately */
 @media (min-width: 1200px) {
     .settings-dialog {
         width: 540px;
@@ -1757,10 +1729,10 @@
     gap: var(--space-2);
 }
 
-/* 个性化: 背景图片文件选择按钮 (原生 file input 套用 Fluent 控件样式) */
+/* Personalization: background image file picker button (native file input styled as a Fluent control) */
 .settings-file-input {
     font-size: 12px;
-    color: transparent; /* 隐藏原生"未选择文件"文字, 文件名由右侧 span 显示 */
+    color: transparent; /* Hide the native "no file selected" text; the file name is shown by the span on the right */
     max-width: 170px;
     cursor: pointer;
 }
@@ -1799,7 +1771,7 @@
     align-items: center;
     gap: var(--space-2);
 }
-/* 下拉框紧贴标题文字, 不再靠右拉伸 */
+/* The dropdown sits right next to the title text instead of stretching to the right */
 .settings-inline-row > select.settings-control {
     min-width: 140px;
 }
@@ -1817,7 +1789,7 @@
     flex: 1;
 }
 
-/* 滑块 + 数字 行 (用于音符间隔等) */
+/* Slider + number row (used for note interval and similar) */
 .settings-range-row {
     display: flex;
     align-items: center;
@@ -1842,7 +1814,7 @@
     min-width: auto;
 }
 
-/* 通用提示文字 (用于弹窗中说明性文字) */
+/* Generic hint text (explanatory text inside popups) */
 .hint-text {
     color: var(--text-tertiary);
     font-size: var(--font-size-caption);
@@ -1850,7 +1822,7 @@
     margin: 0;
 }
 
-/* 弹窗内的链接 (WinUI 3 Hyperlink 风格) */
+/* Links inside popups (WinUI 3 Hyperlink style) */
 .popup-link {
     display: inline-flex;
     align-items: center;
@@ -1891,7 +1863,7 @@
 .settings-toggle-btn:hover { background: var(--accent-hover); }
 .settings-toggle-btn:active { background: var(--accent-pressed); }
 
-/* WinUI 3 ToggleSwitch (iOS 风格开关) */
+/* WinUI 3 ToggleSwitch (iOS-style switch) */
 .settings-switch {
     position: relative;
     display: inline-block;
@@ -1932,7 +1904,7 @@
     background-color: var(--accent-on-accent);
 }
 
-/* 速度 (TPS) 设置 — WinUI 3 Slider */
+/* Tempo (TPS) setting — WinUI 3 Slider */
 .settings-tempo-block {
     display: flex;
     flex-direction: column;
@@ -1952,7 +1924,7 @@
     padding: var(--space-2) 0;
 }
 
-/* 收音机式 (指针居中) 速度滑块 */
+/* Radio-style tempo slider (thumb centered) */
 .settings-tempo-radio-wrap {
     display: flex;
     flex-direction: column;
@@ -1976,18 +1948,18 @@
     top: 8px;
     left: 0;
     height: 40px;
-    /* 实际宽度由 JS 设置 (511 * 4 = 2044px) */
+    /* Actual width is set by JS (511 * 4 = 2044px) */
     will-change: transform;
 }
 .settings-tempo-tick {
     position: absolute;
     top: 0;
     width: 1px;
-    background: rgba(255, 255, 255, 0.15);
+    background: #3f3f3f;
 }
 .settings-tempo-tick-major {
     height: 24px;
-    background: rgba(255, 255, 255, 0.35);
+    background: #6c6c6c;
     top: 0;
 }
 .settings-tempo-tick-num {
@@ -2029,7 +2001,7 @@
     gap: 6px;
     font-size: 12px;
     color: #ffbe33;
-    background: rgba(255,190,51, 0.08);
+    background: #2f2a1f;
     border: 1px solid rgba(255,190,51, 0.3);
     border-radius: var(--radius-sm);
     padding: 4px 10px;
@@ -2101,7 +2073,7 @@
     border-bottom-color: var(--accent);
 }
 
-/* WinUI 3 通用输入控件基础样式 */
+/* WinUI 3 generic input control base style */
 input[type="text"],
 input[type="number"],
 input[type="password"],

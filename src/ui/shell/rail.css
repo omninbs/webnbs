@@ -1,0 +1,114 @@
+/* The VSCode-shaped frame: a narrow activity rail, then the page host. */
+
+:root {
+	--rail-width: 48px;
+	--rail-bg: #181818;
+	--rail-line: rgba(255, 255, 255, 0.07);
+	--rail-fg: #8b8b8b;
+	--rail-fg-hover: #d7d7d7;
+	--rail-fg-active: #f2f2f2;
+	--rail-hover: rgba(255, 255, 255, 0.06);
+	--rail-accent: var(--accent);
+}
+
+.app-frame {
+	display: flex;
+	flex: 1 1 auto;
+	min-height: 0;
+	width: 100%;
+	overflow: hidden;
+}
+
+.rail {
+	flex: 0 0 var(--rail-width);
+	width: var(--rail-width);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 6px 0 8px;
+	gap: 2px;
+	background: var(--rail-bg);
+	border-right: 1px solid var(--rail-line);
+	z-index: 5;
+}
+
+.rail-group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	width: 100%;
+}
+
+.rail-spacer {
+	flex: 1 1 auto;
+	min-height: 8px;
+}
+
+.rail-btn {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--rail-fg);
+	font-size: 16px;
+	cursor: pointer;
+	transition: color 120ms linear, background-color 120ms linear;
+}
+
+.rail-btn:hover {
+	color: var(--rail-fg-hover);
+	background: var(--rail-hover);
+}
+
+.rail-btn.active {
+	color: var(--rail-fg-active);
+}
+
+.rail-btn.active::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 9px;
+	bottom: 9px;
+	width: 2px;
+	border-radius: 0 2px 2px 0;
+	background: var(--rail-accent);
+}
+
+/* The browser paints its own ring on a focused button; the rail keeps one ring, and only for
+   keyboard focus, so a mouse press never draws a box the rest of the rail does not have. */
+.rail-btn:focus {
+	outline: none;
+}
+
+.rail-btn:focus-visible {
+	outline: 1px solid var(--rail-accent);
+	outline-offset: -4px;
+	border-radius: 4px;
+}
+
+.page-host {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	position: relative;
+}
+
+/* A page fills the host; each page owns its own scrolling and never the shell's. */
+.page {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}

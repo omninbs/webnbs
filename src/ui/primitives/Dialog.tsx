@@ -44,7 +44,7 @@ export interface DialogProps {
 export function Dialog({
 	title,
 	onClose,
-	closeLabel = t('关闭'),
+	closeLabel = t('common.close'),
 	children,
 	footer,
 	class: extra,

@@ -8,20 +8,18 @@
  * history commits through, and they fold a batch of either layer into one step.
  *
  * Applying an operation returns a new document and leaves the input untouched, the same contract
- * the song ops keep. The extras are small — a lyric line, a segment and an audio clip are a handful
- * of fields — so a history step may hold a whole previous list; the song is never copied into a step.
+ * the song ops keep. The extras are small — a lyric line and an audio clip are a handful of fields —
+ * so a history step may hold a whole previous list; the song is never copied into a step.
  */
 
 import type { AudioClip } from '../audio/clip';
 import type { LyricLine } from '../lyrics/lines';
-import type { Segment } from '../segments/types';
 import type { Song } from '../song/types';
 import { applyOp, type BatchOp, type EditOp } from './ops';
 
 /** The project data that a song does not describe, kept in the order a project file writes it. */
 export interface EditExtras {
 	lyrics: readonly LyricLine[];
-	segments: readonly Segment[];
 	/** Clips on the audio lanes; optional so a caller that predates audio still builds extras. */
 	audioClips?: readonly AudioClip[];
 }
@@ -35,7 +33,6 @@ export interface EditDocument {
 /** An operation over the extras half; it replaces a whole list and inverts to the list before it. */
 export type ExtrasOp =
 	| { kind: 'set-lyrics'; lines: readonly LyricLine[] }
-	| { kind: 'set-segments'; segments: readonly Segment[] }
 	| { kind: 'set-audio'; clips: readonly AudioClip[] };
 
 /** What the history commits: a song op, an extras op, or a batch of either. */
@@ -46,9 +43,9 @@ export interface AppliedDocumentOp {
 	inverse: DocumentOp;
 }
 
-/** The extras an empty document has: no lyric lines, no windows and no audio clips. */
+/** The extras an empty document has: no lyric lines and no audio clips. */
 export function emptyExtras(): EditExtras {
-	return { lyrics: [], segments: [], audioClips: [] };
+	return { lyrics: [], audioClips: [] };
 }
 
 /**
@@ -78,11 +75,6 @@ export function applyDocumentOp(document: EditDocument, op: DocumentOp): Applied
 		if (op.lines === document.extras.lyrics) return { document, inverse: op };
 		const inverse: ExtrasOp = { kind: 'set-lyrics', lines: document.extras.lyrics };
 		return { document: withExtras(document, { lyrics: op.lines }), inverse };
-	}
-	if (op.kind === 'set-segments') {
-		if (op.segments === document.extras.segments) return { document, inverse: op };
-		const inverse: ExtrasOp = { kind: 'set-segments', segments: document.extras.segments };
-		return { document: withExtras(document, { segments: op.segments }), inverse };
 	}
 	if (op.kind === 'set-audio') {
 		const current = document.extras.audioClips ?? [];

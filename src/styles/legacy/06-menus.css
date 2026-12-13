@@ -1,6 +1,6 @@
-/* 06-menus.css — 工具栏菜单、文件菜单、轨道面板与缩放控件 */
+/* 06-menus.css — toolbar menus, file menu, track panel and zoom controls */
 /* ==================================================================
-   14. 工具按钮禁用状态
+   14. Disabled state of tool buttons
    ==================================================================*/
 .toolbar-btn.disabled {
     opacity: 0.35;
@@ -9,7 +9,7 @@
 }
 
 /* ==================================================================
-   15. 文件菜单
+   15. File menu
    ================================================================== */
 .file-menu {
     position: fixed;
@@ -45,7 +45,7 @@
 .file-menu-has-sub { position: relative; }
 .file-menu-arrow { margin-left: auto; font-size: 10px; opacity: 0.7; }
 
-/* 轨道右键菜单 — WinUI 3 MenuFlyout */
+/* Track context menu — WinUI 3 MenuFlyout */
 .track-menu-item {
     display: flex;
     align-items: center;
@@ -64,7 +64,7 @@
 .track-menu-danger i { color: var(--accent-red); }
 
 /* ==================================================================
-   15.1 历史文件弹窗 — WinUI 3 ContentDialog
+   15.1 Recent files popup — WinUI 3 ContentDialog
    ================================================================== */
 .history-dialog {
     min-width: 480px;
@@ -204,12 +204,12 @@
 }
 
 /* ==================================================================
-   16. 状态栏进度条
+   16. Status bar progress bar
    ================================================================== */
 .status-progress {
     flex: 1;
     height: 6px;
-    background: rgba(255, 255, 255, 0.1);
+    background: #343434;
     border-radius: 3px;
     cursor: pointer;
     position: relative;
@@ -220,7 +220,7 @@
     height: 100%;
     background: var(--accent-teal);
     border-radius: 3px;
-    /* 线性过渡, 让底部状态栏进度条追平播放进度 */
+    /* Linear transition so the bottom status bar progress catches up with playback */
     transition: width 0.08s linear;
 }
 .status-progress-thumb {
@@ -234,12 +234,12 @@
     border: 2px solid #ffffff;
     cursor: pointer;
     box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
-    /* 线性过渡, 同步进度条 */
+    /* Linear transition, synced with the progress bar */
     transition: left 0.08s linear;
 }
 
 /* ==================================================================
-   17. 轨道面板折叠按钮
+   17. Track panel collapse button
    ================================================================== */
 #track-panel-toggle.track-panel-toggle,
 .track-panel-toggle {
@@ -252,7 +252,7 @@
     display: flex !important;
     align-items: center;
     justify-content: center;
-    background: rgba(29,29,29, 0.94);
+    background: #1d1d1d;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 8px;
     color: #ffffff;
@@ -262,12 +262,11 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
     transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
     visibility: visible !important;
-    opacity: 0.8 !important;
     pointer-events: auto !important;
 }
 #track-panel-toggle.track-panel-toggle:hover,
 .track-panel-toggle:hover {
-    background: rgba(42,42,42, 0.98);
+    background: #2a2a2a;
     color: var(--text-primary);
     transform: translateY(-1px);
 }
@@ -277,10 +276,10 @@
 }
 
 /* ==================================================================
-   18. 移动端浮动按钮可见性修复
+   18. Mobile floating button visibility fix
    ================================================================== */
 @media (max-width: 768px) {
-    /* 确保移动端悬浮按钮和取消选择按钮始终可见 */
+    /* Keep the mobile floating buttons and the deselect button always visible */
     #mobile-fab-single.mobile-fab-single,
     #mobile-fab-deselect.mobile-fab-deselect,
     .mobile-fab-single,
@@ -302,7 +301,7 @@
 }
 
 /* ==================================================================
-   19. MIDI 导入标签页移动端布局修复
+   19. MIDI import tab layout fix for mobile
    ================================================================== */
 @media (max-width: 768px) {
     .midi-import-dialog {
@@ -445,7 +444,7 @@
     .timbre-slot-text {
         max-width: 54px;
     }
-    /* 音色替代弹窗移动端适配 */
+    /* Instrument substitute popup mobile adaptation */
     #midi-substitute-popup .popup-content {
         max-width: 96vw;
         width: 96vw;
@@ -490,7 +489,7 @@
 }
 
 /* ==================================================================
-   20. 缩放精度弹窗按钮样式与移动端网格布局
+   20. Zoom precision popup button styles and mobile grid layout
    ================================================================== */
 .scale-btn {
     padding: 6px 10px;
@@ -534,7 +533,7 @@
 }
 
 /* ==================================================================
-   21. Mini roll 拖拽禁用（改为指针光标）
+   21. Mini roll dragging disabled (pointer cursor instead)
    ================================================================== */
 .sustain-track-mini-roll, .midi-track-mini-roll {
     cursor: pointer !important;
@@ -542,7 +541,7 @@
     touch-action: none;
 }
 
-/* ========== 音色替代弹窗样式 ========== */
+/* ========== Instrument substitute popup styles ========== */
 .midi-substitute-table th { text-align: left; padding: 6px 8px; font-size: 11px; color: var(--text-secondary); border-bottom: 1px solid var(--ctrl-stroke-default); background: rgba(0,0,0,0.2); }
 .midi-substitute-table td { border-bottom: 1px solid rgba(255,255,255,0.04); }
 .midi-substitute-table tr:hover td { background: rgba(255,255,255,0.03); }
@@ -628,8 +627,8 @@
     .toolbar { padding-right: 8px !important; }
     .toolbar-right { margin-left: auto !important; }
     #btn-settings, #btn-about, #btn-functions { display: inline-flex !important; }
-    /* 触控端横屏: 汉堡按钮/抽屉由 max-width:768px 横屏媒体查询控制 (顶部工具栏已移入抽屉),
-       这里不再强制隐藏 */
+    /* Touch landscape: the hamburger button/drawer are controlled by the max-width:768px landscape media query (the top toolbar has moved into the drawer),
+       so they are no longer force-hidden here */
 }
 
 @media (hover: none) and (pointer: coarse) and (min-width: 769px) {
@@ -669,12 +668,10 @@
 #instrument-submenu,
 #instrument-popup,
 #history-submenu {
-    background: rgba(34,34,34, 0.82) !important;
+    background: #212121 !important;
     border: 0 !important;
     border-radius: 8px !important;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36) !important;
-    backdrop-filter: blur(28px) saturate(1.25);
-    -webkit-backdrop-filter: blur(28px) saturate(1.25);
     overflow-x: auto;
     overscroll-behavior: contain;
 }

@@ -8,6 +8,8 @@
  * touches a document or a style sheet.
  */
 
+import { VANILLA_INSTRUMENT_COUNT } from './types';
+
 /** Hue per vanilla instrument, index-aligned with `VANILLA_INSTRUMENTS`. */
 export const INSTRUMENT_COLORS = [
 	'#e8a840', // harp
@@ -32,14 +34,27 @@ export const INSTRUMENT_COLORS = [
 	'#3d7a6b', // oxidized copper horn
 ] as const;
 
-/** Per-instrument loudness trim, index-aligned with the colours above. */
-export const INSTRUMENT_GAIN = [
-	0.8, 0.8, 0.75, 0.7, 0.65, 0.75, 0.72, 0.78, 0.7, 0.75, 0.75, 0.7, 0.75, 0.7, 0.72, 0.78, 0.8,
-	0.8, 0.8, 0.8,
-] as const;
+/** Per-instrument colours the caller supplies, keyed by NBS instrument id. */
+export interface InstrumentColorOptions {
+	/** Colours of custom instruments (`20 + slot`); a slot without one takes the palette colour of its index. */
+	readonly customColors?: Readonly<Record<number, string>> | null;
+}
 
-const FALLBACK_COLOR = '#9a9a9a';
-
-export function instrumentColor(instrument: number): string {
-	return INSTRUMENT_COLORS[instrument] ?? FALLBACK_COLOR;
+/**
+ * Colour of one instrument.
+ *
+ * A vanilla id indexes the palette; a custom id (`20 + slot`) takes the caller's colour for that
+ * slot and otherwise the palette colour of the slot; an id past the table wraps around it, and a
+ * non-numeric id reads as the harp. This is the rule the running canvas shows, so no surface falls
+ * back to a colour of its own.
+ */
+export function instrumentColor(instrument: number, options: InstrumentColorOptions = {}): string {
+	const id = Number.isFinite(instrument) ? Math.trunc(instrument) : 0;
+	const count = INSTRUMENT_COLORS.length;
+	if (id >= VANILLA_INSTRUMENT_COUNT) {
+		const custom = options.customColors?.[id];
+		if (custom) return custom;
+	}
+	const index = ((id % count) + count) % count;
+	return INSTRUMENT_COLORS[index];
 }

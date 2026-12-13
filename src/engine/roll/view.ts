@@ -19,23 +19,19 @@ import { rollChromeMethods } from './view-chrome';
 
 export type {
 	BandRect,
-	LayerGroup,
-	SegmentAnnotationMode,
-	SegmentMuteInfo,
-	SegmentPreviewMode,
 	TimelineMapMode,
 	TimelinePosition,
 } from './view-chrome';
 
-// ============ 行模型类型 ============
-/** 歌词轨道 (额外轨道): 显示在第 `after` 条 NBS 轨道下方, -1 表示所有轨道之上. */
+// ============ Row model types ============
+/** Lyric lane (an extra lane): drawn below NBS track `after`, with -1 meaning above every track. */
 export interface LyricLane {
 	id: string;
 	name: string;
 	after?: number | null;
 }
 
-/** 音频轨道 (额外轨道): 机制同歌词轨道, 行内放音频块. */
+/** Audio lane (an extra lane): same mechanism as lyric lanes, its row holds audio clips. */
 export interface AudioLane {
 	id: string;
 	name: string;
@@ -44,17 +40,17 @@ export interface AudioLane {
 	muted?: boolean;
 }
 
-/** 外部注入的音频波形来源; 仅存引用, Roll 不拥有 buffer. */
+/** Externally injected audio waveform sources; only references are held and the Roll never owns a buffer. */
 export interface AudioBufferEntry {
 	name?: string;
 	buffer: AudioBuffer;
 	duration: number;
 }
 
-/** 音频 buffer 表, key 为 bufferId. */
+/** Audio buffer table, keyed by bufferId. */
 export type AudioBufferMap = Record<string, AudioBufferEntry>;
 
-/** 音频块 (外部数据快照, 拖动期间由手势直接改字段再回调提交). */
+/** Audio clip (a snapshot of external data; a drag mutates the fields directly and commits through a callback). */
 export interface AudioClip {
 	id: string;
 	lane: number;
@@ -67,7 +63,7 @@ export interface AudioClip {
 	missing?: boolean;
 }
 
-/** 歌词块 (固定时长, 恒 >= 1 tick). */
+/** Lyric clip (fixed duration, always >= 1 tick). */
 export interface LyricClip {
 	id: string;
 	tick: number;
@@ -76,24 +72,13 @@ export interface LyricClip {
 	lane: number;
 }
 
-/** 片段编辑模式的一条轨道; 只保留布局需要的字段, 片段渲染由片段子系统负责. */
-export interface SegmentLane {
-	id?: string;
-	name?: string;
-	height: number;
-	muted?: boolean;
-	solo?: boolean;
-	volume?: number;
-	special?: { kind: string };
-}
-
-/** 交集显示的一行: NBS 轨道 / 歌词轨道 / 音频轨道. */
+/** One interleaved row: NBS track / lyric lane / audio lane. */
 export type RowItem =
 	| { type: 'track'; layer: number }
 	| { type: 'lyric'; lane: number }
 	| { type: 'audio'; lane: number };
 
-/** 行布局: `rows` 是绘制顺序, 三个索引表把 layer / lyric lane / audio lane 映射到行号. */
+/** Row layout: `rows` is the paint order, and the three index tables map layer / lyric lane / audio lane to row numbers. */
 export interface RowLayout {
 	rows: RowItem[];
 	trackRow: number[];
@@ -101,13 +86,13 @@ export interface RowLayout {
 	audioRow: number[];
 }
 
-/** 一行的纵向显示范围: 顶边与高度 (已含行内内边距). */
+/** Vertical extent of one row: top edge and height (the row inset is already included). */
 export interface RowRect {
 	top: number;
 	h: number;
 }
 
-/** 轨道排序动画状态: `off` / `target` 以行号为键. */
+/** Track reorder animation state: `off` / `target` are keyed by row number. */
 export interface TrackAnimState {
 	off: Record<number, number>;
 	target: Record<number, number>;
@@ -122,67 +107,84 @@ export interface TrackAnimState {
  * body with `this._x` intact, so the caller sees the same fields and the same numbers.
  */
 export const rollViewMethods = {
-	// ============ 横向滚动 ============
-	/** 最大 scrollX: 内容宽度 − 可视宽度, 再额外留一屏余量, 允许滚出内容末尾. */
+	// ============ Horizontal scrolling ============
+	/** Max scrollX: the whole document width (the negative extent included) − visible width, plus one extra screen of margin so the end of the content can be scrolled past. */
 	_getMaxScrollX(this: Roll): number {
 		const cellW = this._cfg ? this._cfg.cellW * this._zoomX() : 16;
-		const contentWidth = Math.max(0, this.totalTicks * cellW);
-		// 片段模式按侧边板宽度计算可视区, 与 _tickToScreen 的原点保持一致
+		const startTick = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		const contentWidth = Math.max(0, (this.totalTicks - startTick) * cellW);
+		// The visible area uses the side panel width, matching the origin of _tickToScreen
 		const editWidth = Math.max(0, this.displayWidth - this._editOriginX());
 		if (contentWidth <= editWidth) return 0;
 		const extraMargin = editWidth;
 		return Math.max(0, contentWidth - editWidth + extraMargin);
 	},
 
-	/** 把 scrollX 钳制回 [0, maxScrollX]; 缩放/时间栏变化/画布尺寸变化后必须调用. */
-	_clampScrollX(this: Roll): void {
-		if (!Number.isFinite(this.scrollX)) this.scrollX = 0;
-		this.scrollX = Math.max(0, Math.min(this._getMaxScrollX(), this.scrollX));
+	/**
+	 * Least scrollX: the document's floor minus one screen of lead-in.
+	 *
+	 * Negative time is only reachable if there is somewhere left of zero to scroll to, so the camera
+	 * always allows one viewport of empty space before the document's first tick. A note drawn there
+	 * moves the floor itself: `contentStart` then includes it, and the lead-in moves with it.
+	 */
+	_getMinScrollX(this: Roll): number {
+		const cellW = this._cfg ? this._cfg.cellW * this._zoomX() : 16;
+		const startTick = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		const editWidth = Math.max(0, this.displayWidth - this._editOriginX());
+		return (startTick - editWidth / cellW) * cellW;
 	},
 
-	/** 纵向可滚动距离: 内容高度减去编辑区高度, 首行与末行都不会被滚出边界. */
+	/** Clamps scrollX to [minScrollX, maxScrollX]; must run after a zoom, timeline or canvas size change. */
+	_clampScrollX(this: Roll): void {
+		if (!Number.isFinite(this.scrollX)) this.scrollX = 0;
+		this.scrollX = Math.max(this._getMinScrollX(), Math.min(this._getMaxScrollX(), this.scrollX));
+	},
+
+	/** Vertical scroll range: content height minus the edit area height, so neither the first nor the last row can leave the view. */
 	_getMaxScrollY(this: Roll): number {
 		const cellH = this._cfg ? this._cfg.cellH * this._zoomY() : 16;
 		const contentHeight = Math.max(0, this._rowCount() * cellH);
 		return Math.max(0, contentHeight - this._visibleEditHeight());
 	},
 
-	/** 把 scrollY 钳制回 [0, maxScrollY]; 顶部始终是第一层的上边界. */
+	/** Clamps scrollY back to [0, maxScrollY]; the top is always the first layer's upper edge. */
 	_clampScrollY(this: Roll): void {
 		if (!Number.isFinite(this.scrollY)) this.scrollY = 0;
 		this.scrollY = Math.max(0, Math.min(this._getMaxScrollY(), this.scrollY));
 	},
 
-	/** 编辑区可见高度 (画布高度减去时间栏). */
+	/** Visible height of the edit area (canvas height minus the timeline bar). */
 	_visibleEditHeight(this: Roll): number {
 		return Math.max(0, this.displayHeight - this._editOriginY());
 	},
 
 	/**
-	 * 顶部导航条: 根据 x 比例滚动视图 (左右翻页).
+	 * Top navigator: scrolls the view by the x ratio (pages left/right).
 	 *
-	 * `animate = true` 时用快速缓动平滑过渡 (点击跳转), false 时直接跟手 (拖动).
+	 * With `animate = true` a quick easing smooths the jump (a click); with false the view follows the
+	 * pointer directly (a drag).
 	 */
 	_scrollFromSliderX(this: Roll, x: number, animate: boolean): void {
-		const ratio = Math.max(0, Math.min(1, x / Math.max(1, this.displayWidth)));
-		const maxScroll = this._getMaxScrollX();
-		const target = ratio * maxScroll;
+		const scale = this._cfg.cellW * this._zoomX();
+		const target = this._progressXToTick(x) * scale + this._editOriginX();
+		const clamped = Math.max(this._getMinScrollX(), Math.min(this._getMaxScrollX(), target));
 		if (animate) {
-			this._animateScrollTo(target);
+			this._animateScrollTo(clamped);
 			return;
 		}
 		this._cancelScrollAnim();
-		this.scrollX = target;
+		this.scrollX = clamped;
 		this._fullRedrawNeeded = true;
 		this.requestRender();
 	},
 
-	/** 平滑滚动到目标 scrollX (easeOutCubic, 120~260ms, 距离越远时长略长). */
+	/** Smoothly scrolls to the target scrollX (easeOutCubic, 120~260ms, a little longer for longer distances). */
 	_animateScrollTo(this: Roll, target: number): void {
+		const minScroll = this._getMinScrollX();
 		const maxScroll = this._getMaxScrollX();
 		if (!Number.isFinite(target)) return;
 		let destination = target;
-		if (destination < 0) destination = 0;
+		if (destination < minScroll) destination = minScroll;
 		if (destination > maxScroll) destination = maxScroll;
 		this._cancelScrollAnim();
 		const from = this.scrollX;
@@ -213,7 +215,7 @@ export const rollViewMethods = {
 		this._scrollAnimRAF = requestAnimationFrame(step);
 	},
 
-	/** 取消进行中的滚动缓动. */
+	/** Cancels the scroll easing in flight. */
 	_cancelScrollAnim(this: Roll): void {
 		if (this._scrollAnimRAF) {
 			cancelAnimationFrame(this._scrollAnimRAF);
@@ -221,37 +223,34 @@ export const rollViewMethods = {
 		}
 	},
 
-	// ============ 坐标转换 ============
-	/** 编辑区左原点: 片段模式固定为侧边板宽度, 不受 NBS 音轨栏折叠/展开影响. */
+	// ============ Coordinate conversions ============
+	/** Left origin of the edit area: the track panel width. */
 	_editOriginX(this: Roll): number {
-		return this.segmentsEditMode ? this.getSegmentPanelWidth() : this._currentPanelWidth;
+		return this._currentPanelWidth;
 	},
 
-	/** 编辑区上原点: 时间栏高度. */
+	/** Top origin of the edit area: the timeline height. */
 	_editOriginY(this: Roll): number {
 		return this._cfg.timelineHeight;
 	},
 
-	/** x → tick (向下取整). */
+	/** x → tick (rounded down). */
 	_screenToTick(this: Roll, screenX: number): number {
 		return Math.floor((screenX - this._editOriginX() + this.scrollX) / (this._cfg.cellW * this._zoomX()));
 	},
 
-	/** x → tick (就近取整). */
+	/** x → tick (rounded to the nearest). */
 	_screenToTickNearest(this: Roll, screenX: number): number {
 		return Math.round((screenX - this._editOriginX() + this.scrollX) / (this._cfg.cellW * this._zoomX()));
 	},
 
-	/** x → tick (浮点, 拖动时用于平滑位置). */
+	/** x → tick (float, for smooth positions while dragging). */
 	_screenToTickFloat(this: Roll, screenX: number): number {
 		return (screenX - this._editOriginX() + this.scrollX) / (this._cfg.cellW * this._zoomX());
 	},
 
-	/** y → NBS 轨道 (layer); 落在歌词轨道行或空白处返回 -1 (歌词行不允许放音符). */
+	/** y → NBS track (layer); a lyric row or empty space returns -1 (no notes on lyric rows). */
 	_screenToLayer(this: Roll, screenY: number): number {
-		if (this.segmentsEditMode) {
-			return Math.floor((screenY - this._editOriginY() + this.scrollY) / (this._cfg.cellH * this._zoomY()));
-		}
 		const row = this._rowAt(screenY);
 		if (!Number.isFinite(row) || row < 0) return -1;
 		const item = this._rowLayout().rows[row];
@@ -259,29 +258,43 @@ export const rollViewMethods = {
 		return item.layer;
 	},
 
-	/** tick → 屏幕 x. */
+	/** tick → screen x. */
 	_tickToScreen(this: Roll, tick: number): number {
 		return tick * this._cfg.cellW * this._zoomX() - this.scrollX + this._editOriginX();
 	},
 
-	/** NBS 轨道行号 (越界时落到首行 / 所有行之后, 便于绘制边界). */
+	/** Tick → x on the navigator: the bar spans the document from its floor to its end. */
+	_progressTickToX(this: Roll, tick: number): number {
+		const start = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		const span = Math.max(1, this.totalTicks - start);
+		return ((tick - start) / span) * this.displayWidth;
+	},
+
+	/** x on the navigator → tick, the inverse of `_progressTickToX`. */
+	_progressXToTick(this: Roll, x: number): number {
+		const start = Number.isFinite(this.startTick) ? Math.min(0, this.startTick) : 0;
+		const span = Math.max(1, this.totalTicks - start);
+		return start + (x / Math.max(1, this.displayWidth)) * span;
+	},
+
+	/** Row number of an NBS track (out of range falls to the first row / past all rows, which helps boundary painting). */
 	_trackRowOrEdge(this: Roll, layer: number): number {
 		const row = this._rowIndexOfTrack(layer);
 		if (row >= 0) return row;
 		return layer < 0 ? 0 : this._rowCount();
 	},
 
-	/** 轨道行的原始基准坐标 (不含轨道排序动画偏移, 用于命中判定/DOM 定位/落点指示). */
+	/** Raw base coordinate of a track row (without the track reorder animation offset; used for hit tests / DOM placement / drop indicators). */
 	_layerBaseY(this: Roll, layer: number): number {
 		return this._rowY(this._trackRowOrEdge(layer));
 	},
 
-	/** 轨道排序动画: 该 NBS 轨道当前的纵向动画偏移 (无动画时为 0). */
+	/** Track reorder animation: the current vertical animation offset of this NBS track (0 when idle). */
 	_trackOffsetOf(this: Roll, layer: number): number {
 		return this._rowOffsetOf(this._trackRowOrEdge(layer));
 	},
 
-	/** layer → 屏幕 y; 支持浮点 layer (拖动预览时整数部分定位行, 小数部分按行高偏移). */
+	/** layer → screen y; a float layer is supported (during a drag preview the integer part locates the row and the fraction offsets by row height). */
 	_layerToScreen(this: Roll, layer: number): number {
 		const baseLayer = Math.floor(layer);
 		const frac = layer - baseLayer;
@@ -289,12 +302,13 @@ export const rollViewMethods = {
 		return this._rowY(row) + this._rowOffsetOf(row) + frac * this._cfg.cellH * this._zoomY();
 	},
 
-	// ============ 行模型: NBS 轨道 + 歌词轨道 + 音频轨道 (交织显示) ============
+	// ============ Row model: NBS tracks + lyric lanes + audio lanes (interleaved) ============
 	/**
-	 * 注入歌词轨道列表.
+	 * Injects the lyric lane list.
 	 *
-	 * 入参是应用状态的快照, 这里复制成轻量对象再做变化检测, 只在真正变化时重绘, 避免每帧
-	 * 同步都触发全量重绘.
+	 * The argument is a snapshot of app state, so it is copied into lightweight objects first and then
+	 * diffed; a repaint only happens on a real change, keeping every frame of synchronisation from
+	 * triggering a full redraw.
 	 */
 	setLyricLanes(this: Roll, lanes: LyricLane[] | null | undefined): void {
 		const list: LyricLane[] = [];
@@ -332,12 +346,12 @@ export const rollViewMethods = {
 		this.requestRender();
 	},
 
-	/** 歌词轨道数量. */
+	/** Number of lyric lanes. */
 	_lyricLaneCount(this: Roll): number {
 		return this.lyricLanes && this.lyricLanes.length ? this.lyricLanes.length : 0;
 	},
 
-	/** 某条歌词轨道的插入位置 (第几条 NBS 轨道下方, -1 = 最上方), 已按当前轨道数钳制. */
+	/** Insertion position of a lyric lane (below which NBS track, -1 = topmost), clamped to the current track count. */
 	_lyricAfterOf(this: Roll, lane: number): number {
 		const trackCount = Math.max(0, this.trackCount | 0);
 		const src = this.lyricLanes ? this.lyricLanes[lane] : null;
@@ -350,11 +364,12 @@ export const rollViewMethods = {
 	},
 
 	/**
-	 * 行布局 (带签名缓存).
+	 * Row layout (with a signature cache).
 	 *
-	 * 行是 NBS 轨道行、歌词行、音频行的交集列表; 同一 after 桶内顺序为 NBS 轨道行 → 歌词行 →
-	 * 音频行. 因为歌词行可以插在任意两条 NBS 轨道之间, 行号不再等于 layer, 一切行号换算都必须
-	 * 走这里.
+	 * The rows are the interleaved list of NBS track rows, lyric rows and audio rows; inside one after
+	 * bucket the order is NBS track row → lyric row → audio row. Because a lyric row can sit between any
+	 * two NBS tracks, a row number is no longer a layer, so every row-number conversion must go through
+	 * here.
 	 */
 	_rowLayout(this: Roll): RowLayout {
 		const trackCount = Math.max(0, this.trackCount | 0);
@@ -418,72 +433,69 @@ export const rollViewMethods = {
 		return layout;
 	},
 
-	/** NBS 轨道所在行号 (未找到返回 -1). */
+	/** Row number of an NBS track (-1 when not found). */
 	_rowIndexOfTrack(this: Roll, layer: number): number {
 		const row = this._rowLayout().trackRow[layer];
 		return Number.isFinite(row) ? row : -1;
 	},
 
-	/** 歌词轨道所在行号 (未找到返回 -1). */
+	/** Row number of a lyric lane (-1 when not found). */
 	_rowIndexOfLyric(this: Roll, lane: number): number {
 		const row = this._rowLayout().lyricRow[lane];
 		return Number.isFinite(row) ? row : -1;
 	},
 
-	/** 总行数 (片段编辑模式使用自己的 lane 数). */
+	/** Total row count. */
 	_rowCount(this: Roll): number {
-		// legacy 在片段模式读一个从未赋值的 SEGMENT_LANE_COUNT, 因此恒回退到 1
-		if (this.segmentsEditMode) return 1;
 		return this._rowLayout().rows.length;
 	},
 
-	/** 某行的顶边 y (row 为 `_rowLayout().rows` 的索引, 不再等于 layer). */
+	/** Top y of a row (row is an index into `_rowLayout().rows` and no longer a layer). */
 	_rowY(this: Roll, row: number): number {
 		return row * this._cfg.cellH * this._zoomY() - this.scrollY + this._editOriginY();
 	},
 
-	/** 轨道排序动画: 该行的纵向动画偏移 (键为行号, 无动画时为 0). */
+	/** Track reorder animation: the vertical animation offset of this row (keyed by row number, 0 when idle). */
 	_rowOffsetOf(this: Roll, row: number): number {
 		if (!this._trackAnim || !this._trackAnim.off) return 0;
 		return this._trackAnim.off[row] || 0;
 	},
 
-	/** 行在屏幕上的 y (含轨道排序动画偏移). */
+	/** Screen y of a row (including the track reorder animation offset). */
 	_rowScreenY(this: Roll, row: number): number {
 		return this._rowY(row) + this._rowOffsetOf(row);
 	},
 
-	/** 歌词轨道行的屏幕 y (含动画偏移); 轨道不存在时落到所有行之后. */
+	/** Screen y of a lyric lane row (including the animation offset); a missing lane falls past all rows. */
 	_lyricRowScreenY(this: Roll, lane: number): number {
 		const row = this._rowIndexOfLyric(lane);
 		if (row < 0) return this._rowY(this._rowCount());
 		return this._rowScreenY(row);
 	},
 
-	/** 命中 y 落在哪一行 (可能越界, 调用方自行判断). */
+	/** Which row the y coordinate lands on (may be out of range; the caller decides). */
 	_rowAt(this: Roll, y: number): number {
 		const cellH = this._cfg.cellH * this._zoomY();
 		if (!(cellH > 0)) return 0;
 		return Math.floor((y - this._editOriginY() + this.scrollY) / cellH);
 	},
 
-	/** 歌词轨道所在行号 (未找到返回 -1). */
+	/** Row number of a lyric lane (-1 when not found). */
 	_lyricRow(this: Roll, lane: number): number {
 		return this._rowIndexOfLyric(lane);
 	},
 
-	/** y 命中的歌词轨道索引; 不是歌词行返回 -1. */
+	/** Lyric lane index under y; -1 when the row is not a lyric row. */
 	_lyricLaneAtY(this: Roll, y: number): number {
-		if (this.segmentsEditMode) return -1;
 		const row = this._rowAt(y);
 		const item = this._rowLayout().rows[row];
 		if (!item || item.type !== 'lyric') return -1;
 		return item.lane;
 	},
 
-	/** y 最接近的歌词轨道索引 (用于拖动歌词块时的纵向吸附). */
+	/** Lyric lane index closest to y (vertical snapping while dragging lyric clips). */
 	_screenToLyricLaneFloat(this: Roll, y: number): number {
-		if (this.segmentsEditMode || this._lyricLaneCount() <= 0) return 0;
+		if (this._lyricLaneCount() <= 0) return 0;
 		const cellH = this._cfg.cellH * this._zoomY();
 		if (!(cellH > 0)) return 0;
 		const fRow = (y - this._editOriginY() + this.scrollY) / cellH;
@@ -502,15 +514,15 @@ export const rollViewMethods = {
 		return bestLane;
 	},
 
-	/** 歌词轨道行的纵向显示范围 (与 NBS 轨道行同高, 块上下留少量内边距; 含动画偏移). */
+	/** Vertical extent of a lyric lane row (same height as an NBS track row, with a small inset above and below the clip; includes the animation offset). */
 	_lyricRowRect(this: Roll, lane: number): RowRect {
 		const cellH = this._cfg.cellH * this._zoomY();
 		const pad = Math.min(3, cellH * 0.12);
 		return { top: this._lyricRowScreenY(lane) + pad, h: Math.max(4, cellH - pad * 2) };
 	},
 
-	// ============ 音频轨道 (机制同歌词轨道, 行内放音频块) ============
-	/** 注入音频轨道列表 (外部数据, 复制成只读快照后做变化检测). */
+	// ============ Audio lanes (same mechanism as lyric lanes, the row holds audio clips) ============
+	/** Injects the audio lane list (external data, copied into a read-only snapshot and then diffed). */
 	setAudioLanes(this: Roll, lanes: AudioLane[] | null | undefined): void {
 		const list: AudioLane[] = [];
 		if (Array.isArray(lanes)) {
@@ -549,10 +561,10 @@ export const rollViewMethods = {
 	},
 
 	/**
-	 * 注入音频波形来源表 `{ id: { name, buffer, duration } }`.
+	 * Injects the audio waveform source table `{ id: { name, buffer, duration } }`.
 	 *
-	 * 仅在引用整体替换时清空波形缓存; 同一对象内追加 buffer 时保留已有峰值, 避免每次轨道编辑后
-	 * 把所有波形重算一遍.
+	 * The waveform cache is only dropped when the reference itself is replaced; buffers added to the same
+	 * object keep their existing peaks, so every track edit does not recompute every waveform.
 	 */
 	setAudioBuffers(this: Roll, map: AudioBufferMap | null | undefined): void {
 		const next = map || null;
@@ -566,12 +578,12 @@ export const rollViewMethods = {
 		this.requestRender();
 	},
 
-	/** 音频轨道数量. */
+	/** Number of audio lanes. */
 	_audioLaneCount(this: Roll): number {
 		return this.audioLanes && this.audioLanes.length ? this.audioLanes.length : 0;
 	},
 
-	/** 某条音频轨道的插入位置 (第几条 NBS 轨道下方, -1 = 最上方), 已按当前轨道数钳制. */
+	/** Insertion position of an audio lane (below which NBS track, -1 = topmost), clamped to the current track count. */
 	_audioAfterOf(this: Roll, lane: number): number {
 		const trackCount = Math.max(0, this.trackCount | 0);
 		const src = this.audioLanes ? this.audioLanes[lane] : null;
@@ -583,31 +595,30 @@ export const rollViewMethods = {
 		return after;
 	},
 
-	/** 音频轨道所在行号 (未找到返回 -1). */
+	/** Row number of an audio lane (-1 when not found). */
 	_rowIndexOfAudio(this: Roll, lane: number): number {
 		const row = this._rowLayout().audioRow[lane];
 		return Number.isFinite(row) ? row : -1;
 	},
 
-	/** 音频轨道行的屏幕 y (含动画偏移); 轨道不存在时落到所有行之后. */
+	/** Screen y of an audio lane row (including the animation offset); a missing lane falls past all rows. */
 	_audioRowScreenY(this: Roll, lane: number): number {
 		const row = this._rowIndexOfAudio(lane);
 		if (row < 0) return this._rowY(this._rowCount());
 		return this._rowScreenY(row);
 	},
 
-	/** y 命中的音频轨道索引; 不是音频行返回 -1. */
+	/** Audio lane index under y; -1 when the row is not an audio row. */
 	_audioLaneAtY(this: Roll, y: number): number {
-		if (this.segmentsEditMode) return -1;
 		const row = this._rowAt(y);
 		const item = this._rowLayout().rows[row];
 		if (!item || item.type !== 'audio') return -1;
 		return item.lane;
 	},
 
-	/** y 最接近的音频轨道索引 (用于拖动音频块时的纵向吸附). */
+	/** Audio lane index closest to y (vertical snapping while dragging audio clips). */
 	_screenToAudioLaneFloat(this: Roll, y: number): number {
-		if (this.segmentsEditMode || this._audioLaneCount() <= 0) return 0;
+		if (this._audioLaneCount() <= 0) return 0;
 		const cellH = this._cfg.cellH * this._zoomY();
 		if (!(cellH > 0)) return 0;
 		const fRow = (y - this._editOriginY() + this.scrollY) / cellH;
@@ -626,7 +637,7 @@ export const rollViewMethods = {
 		return bestLane;
 	},
 
-	/** 音频轨道行的纵向显示范围 (与 NBS 轨道行同高; 含动画偏移). */
+	/** Vertical extent of an audio lane row (same height as an NBS track row; includes the animation offset). */
 	_audioRowRect(this: Roll, lane: number): RowRect {
 		const cellH = this._cfg.cellH * this._zoomY();
 		const pad = Math.min(3, cellH * 0.12);
@@ -636,5 +647,5 @@ export const rollViewMethods = {
 	...rollChromeMethods,
 };
 
-/** 混入 `Roll` 的相机/布局方法签名. */
+/** Camera/layout method signatures mixed onto `Roll`. */
 export type RollViewMethods = typeof rollViewMethods;

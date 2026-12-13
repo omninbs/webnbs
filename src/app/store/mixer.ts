@@ -5,9 +5,13 @@
  * solo is session state that never reaches undo. Both the mixer panel and playback read the same
  * derived sets, so a row the panel shows as silent is exactly a row the transport skips.
  *
- * The piano view narrows what is heard beyond the mixer: its instrument filter and its scoped tick
- * window are session state too, and land in the same derived note list, so turning the filter on
- * silences the other instruments instead of only dimming them.
+ * Solo has exactly one owner: the `soloedLayers` set below. The canvas keeps no solo of its own — the
+ * mount pushes `soloedRows` into it as a display mirror — so a solo can never enter the document, the
+ * undo stack or the engine's own state.
+ *
+ * The piano view narrows what is heard beyond the mixer: its instrument filter is session state too
+ * and lands in the same derived note list, so turning the filter on silences the other instruments
+ * instead of only dimming them.
  *
  * Solo is a set of layer ids, not indices, so reordering or deleting layers cannot silence a row
  * that merely moved; an id no longer naming a layer contributes nothing.
@@ -17,7 +21,31 @@ import { computed, signal } from '@preact/signals';
 import type { Note } from '@/core/song/types';
 import { song } from './document';
 
+/** An empty solo set as one stable value, so a canvas push without solo is not a new array. */
+const NO_SOLO: readonly number[] = [];
+
 export const soloedLayers = signal<ReadonlySet<number>>(new Set());
+
+/** The same set in layer positions, the unit the canvas panel draws its rows in. */
+export const soloedRows = computed<readonly number[]>(() => {
+	const soloed = soloedLayers.value;
+	if (soloed.size === 0) return NO_SOLO;
+	const rows: number[] = [];
+	song.value.layers.forEach((layer, index) => {
+		if (soloed.has(layer.id)) rows.push(index);
+	});
+	return rows.length > 0 ? rows : NO_SOLO;
+});
+
+/** Layer indices that sound: solo overrides mute, and an empty solo set means every unlocked layer. */
+export const audibleLayers = computed<ReadonlySet<number>>(() => {
+	const soloed = new Set(soloedRows.value);
+	const audible = new Set<number>();
+	song.value.layers.forEach((layer, index) => {
+		if (soloed.size > 0 ? soloed.has(index) : !layer.locked) audible.add(index);
+	});
+	return audible;
+});
 
 /** The slice of the song the piano view listens to; `null` listens to the whole document. */
 export interface ListenFilter {
@@ -41,18 +69,6 @@ export function setListenFilter(next: ListenFilter | null): void {
 	) return;
 	listenFilter.value = next;
 }
-
-/** Layer indices that sound: solo overrides mute, and an empty solo set means every unlocked layer. */
-export const audibleLayers = computed<ReadonlySet<number>>(() => {
-	const layers = song.value.layers;
-	const present = new Set(layers.map((layer) => layer.id));
-	const soloed = new Set([...soloedLayers.value].filter((id) => present.has(id)));
-	const audible = new Set<number>();
-	layers.forEach((layer, index) => {
-		if (soloed.size > 0 ? soloed.has(layer.id) : !layer.locked) audible.add(index);
-	});
-	return audible;
-});
 
 /** Notes the transport plays; the identity changes only when the document, the solo set or the filter does. */
 export const audibleNotes = computed<readonly Note[]>(() => {

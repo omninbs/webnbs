@@ -1,5 +1,5 @@
 /**
- * 上下起伏 dialog: a step × layer matrix that sends each selected note to the layer its column names.
+ * The arpeggio-motion dialog: a step × layer matrix that sends each selected note to the layer its column names.
  *
  * The pattern repeats after the last column, column one is the topmost selected layer, and layers
  * the pattern needs beyond the song are created on apply. The whole assignment is one undo step.
@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { applyArpeggioTracks, selectedNoteList } from '@/app/commands/assist';
+import { t, type TextKey } from '@/app/i18n';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -18,17 +19,17 @@ interface ArpeggioState {
 	pattern: number[];
 }
 
-const PRESETS: readonly { label: string; build: (state: ArpeggioState) => number[] }[] = [
+const PRESETS: readonly { label: TextKey; build: (state: ArpeggioState) => number[] }[] = [
 	{
-		label: '上行',
+		label: 'assist.arpeggio.presetUp',
 		build: (state) => Array.from({ length: state.steps }, (_, index) => (index % state.lanes) + 1),
 	},
 	{
-		label: '下行',
+		label: 'assist.arpeggio.presetDown',
 		build: (state) => Array.from({ length: state.steps }, (_, index) => state.lanes - (index % state.lanes)),
 	},
 	{
-		label: '交替',
+		label: 'assist.arpeggio.presetAlternate',
 		build: (state) => Array.from(
 			{ length: state.steps },
 			(_, index) => (index % 2 === 0 ? 1 : Math.min(2, state.lanes)),
@@ -76,7 +77,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 					key={lane}
 					type="button"
 					class={`arp-lane-btn${active ? ' on' : ''}`}
-					title={`第 ${step + 1} 个音符 → 第 ${lane} 轨`}
+					title={t('assist.arpeggio.cellTitle', { step: step + 1, lane })}
 					onClick={() => setStep(step, lane)}
 				>
 					{lane}
@@ -97,7 +98,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 			id="arpeggio-tracks-popup"
 			role="dialog"
 			aria-modal="true"
-			aria-label="上下起伏"
+			aria-label={t('assist.arpeggio.title')}
 			onClick={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
@@ -105,30 +106,30 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 			<div class="popup-content arp-dialog">
 				<div class="settings-header">
 					<i class="fa-solid fa-arrow-up-right-dots" />
-					<h4>上下起伏</h4>
-					<button class="settings-close-btn" id="arpeggio-tracks-close-x" title="关闭" onClick={onClose}>
+					<h4>{t('assist.arpeggio.title')}</h4>
+					<button class="settings-close-btn" id="arpeggio-tracks-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
 					</button>
 				</div>
 				<div class="settings-body dlg-body">
 					<div
 						class="dlg-hint"
-						title={'按时间顺序把选中的音符依次分配到不同音轨；矩阵每一列代表一个音符，点亮第几行就放到第几轨，然后循环。\n例如 1 → 2 → 1 → 3：第 1 个音符放到第 1 轨，第 2 个放到第 2 轨，第 3 个回到第 1 轨，第 4 个放到第 3 轨。'}
+						title={t('assist.arpeggio.hint')}
 					>
 						<i class="fa-solid fa-circle-info" />
-						<span>{`已选择 ${selectedCount} 个音符 · 按列选择每个音符要放置的音轨`}</span>
+						<span>{t('assist.arpeggio.selection', { count: selectedCount })}</span>
 					</div>
 					<div class="dlg-field">
 						<div class="dlg-toolbar-row">
 							<span class="dlg-count">
-								步骤 <b id="arp-step-count">{state.steps}</b>
+								{t('assist.arpeggio.steps')} <b id="arp-step-count">{state.steps}</b>
 							</span>
 							<div class="dlg-step-btns">
 								<button
 									type="button"
 									class="dlg-step-btn"
 									id="arp-step-minus"
-									title="减少一个步骤"
+									title={t('assist.arpeggio.removeStep')}
 									onClick={() => change({ ...state, steps: state.steps - 1 })}
 								>
 									−
@@ -137,23 +138,23 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 									type="button"
 									class="dlg-step-btn"
 									id="arp-step-plus"
-									title="增加一个步骤"
+									title={t('assist.arpeggio.addStep')}
 									onClick={() => change({ ...state, steps: state.steps + 1 })}
 								>
-									＋
+									+
 								</button>
 							</div>
 						</div>
 						<div class="dlg-toolbar-row">
 							<span class="dlg-count">
-								可用音轨 <b id="arp-lane-count">{state.lanes}</b>
+								{t('assist.arpeggio.lanes')} <b id="arp-lane-count">{state.lanes}</b>
 							</span>
 							<div class="dlg-step-btns">
 								<button
 									type="button"
 									class="dlg-step-btn"
 									id="arp-lane-minus"
-									title="减少一条可用音轨"
+									title={t('assist.arpeggio.removeLane')}
 									onClick={() => change({ ...state, lanes: state.lanes - 1 })}
 								>
 									−
@@ -162,10 +163,10 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 									type="button"
 									class="dlg-step-btn"
 									id="arp-lane-plus"
-									title="增加一条可用音轨"
+									title={t('assist.arpeggio.addLane')}
 									onClick={() => change({ ...state, lanes: state.lanes + 1 })}
 								>
-									＋
+									+
 								</button>
 							</div>
 						</div>
@@ -173,7 +174,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 							{columns}
 						</div>
 						<div class="arp-pattern-text" id="arp-pattern-text">
-							{`规律: ${state.pattern.join(' → ')}`}
+							{t('assist.arpeggio.pattern', { pattern: state.pattern.join(' → ') })}
 						</div>
 						<div class="dlg-preset-row" id="arp-presets">
 							{PRESETS.map((preset) => (
@@ -182,19 +183,19 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 									class="dlg-preset"
 									onClick={() => change({ ...state, pattern: preset.build(state) })}
 								>
-									{preset.label}
+									{t(preset.label)}
 								</button>
 							))}
 						</div>
-						<span class="dlg-footnote">第 1 轨为选择区域的最上面的音轨；编号更大的音轨会自动创建</span>
+						<span class="dlg-footnote">{t('assist.arpeggio.footnote')}</span>
 					</div>
 				</div>
 				<div class="popup-actions">
 					<button class="popup-btn popup-btn-cancel" id="arpeggio-tracks-cancel-btn" onClick={onClose}>
-						取消
+						{t('assist.cancel')}
 					</button>
 					<button class="popup-btn popup-btn-primary" id="arpeggio-tracks-ok-btn" onClick={apply}>
-						应用
+						{t('assist.apply')}
 					</button>
 				</div>
 			</div>

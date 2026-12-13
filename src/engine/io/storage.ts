@@ -9,7 +9,7 @@
 
 import type { Note, Song } from '@/core/song/types';
 
-const DRAFT_KEY = 'rsnbs.draft';
+const DRAFT_KEY = 'webnbs.draft';
 const DRAFT_VERSION = 1;
 
 interface Draft {

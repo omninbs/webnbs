@@ -16,11 +16,10 @@
  * arrive; block maths, colours and text metrics are the legacy figures unchanged.
  */
 
+import { keyOf, registerFrom } from '@/core/music/register';
+import { instrumentColor } from '@/core/song/palette';
 import {
 	DEFAULT_NOTE_DISPLAY_CFG,
-	INSTRUMENT_COLORS,
-	MINECRAFT_PITCH_MAX,
-	MINECRAFT_PITCH_MIN,
 	NOTE_BLOCK_NAMES,
 	noteBlockClicks,
 	noteCornerFlags,
@@ -32,49 +31,51 @@ import {
 } from './config';
 import type { NoteAnim, Roll, RollNote } from './roll';
 
-// ============ 绘制所需的显示状态 ============
+// ============ Display state the painter reads ============
 /**
- * 绘制读取、但 `Roll` 尚未声明的字段: 显示偏好与长按脉冲的动画阶段.
+ * Fields the painter reads that `Roll` does not declare yet: display preferences and the animation phases of the
+ * long-press pulse.
  *
- * 应用层是这些值的唯一写入方; 字段缺失时按 `config.ts` 的出厂值绘制, 因此 `Roll` 长出新
- * 字段之前画面不会变. 字段名与 app/store/display.ts 的信号名一致, 接线只是逐项赋值.
+ * The app layer is the only writer of these values; when a field is missing the factory defaults from
+ * `config.ts` are used, so the picture does not change until `Roll` grows new fields. The names match the
+ * signals in app/store/display.ts, so wiring them up is a plain per-field assignment.
  */
 export interface RollPaintState {
-	/** 音符上的图标/文字尺寸、位置与颜色 (设置 → 显示 → 音符显示). */
+	/** Icon/text size, position and colour on a note (Settings → Display → Note display). */
 	noteDisplay?: NoteDisplayConfig;
-	/** 音符显示右键点击次数 (noteblock.show_note_clicks). */
+	/** Show the right-click count on a note (noteblock.show_note_clicks). */
 	noteClicks?: boolean;
-	/** 音符显示 Minecraft 方块名 (noteblock.show_note_block). */
+	/** Show the Minecraft block name on a note (noteblock.show_note_block). */
 	noteBlockNames?: boolean;
-	/** 音高标签带八度数字; 缺省开启. */
+	/** Pitch labels carry the octave number; on by default. */
 	octaveLabels?: boolean;
-	/** 降号记号 (Db/Eb); 缺省升号. */
+	/** Flat notation (Db/Eb); sharps by default. */
 	flatNotation?: boolean;
-	/** 笔刷配置: 只有 `mode === 'sustain'` 才画延音预览. */
+	/** Brush config: the sustain preview is only painted when `mode === 'sustain'`. */
 	brushConfig?: { mode?: string } | null;
-	/** 自定义音色 (instrument >= 20) 的颜色, 缺失时用内置色板. */
+	/** Colours of custom instruments (instrument >= 20); the built-in palette is used when absent. */
 	customInstrumentColors?: Record<number, string> | null;
-	/** 长按脉冲: 放大阶段是否进行中. */
+	/** Long-press pulse: whether the grow phase is running. */
 	_isAnimating?: boolean;
-	/** 长按脉冲: 停在放大终点. */
+	/** Long-press pulse: holding at the end of the grow phase. */
 	_animHoldAtEnd?: boolean;
-	/** 长按脉冲: 参与放大的音符 id. */
+	/** Long-press pulse: ids of the notes taking part in the scale-up. */
 	_animNoteIds?: string[];
-	/** 长按脉冲: 放大起点时刻 (performance.now). */
+	/** Long-press pulse: start time of the grow phase (performance.now). */
 	_animStartTime?: number;
-	/** 长按脉冲: 放大时长. */
+	/** Long-press pulse: duration of the grow phase. */
 	_animDuration?: number;
-	/** 长按反馈的快速时长 (360ms), 优先于 `_animDuration`. */
+	/** Fast duration of the long-press feedback (360ms), taking precedence over `_animDuration`. */
 	_lpAnimDuration?: number;
-	/** 长按脉冲: 收起阶段是否进行中. */
+	/** Long-press pulse: whether the shrink phase is running. */
 	_animShrinking?: boolean;
-	/** 收起阶段起点时刻. */
+	/** Start time of the shrink phase. */
 	_shrinkStartTime?: number;
-	/** 收起阶段起始缩放 (缺省 1.22). */
+	/** Scale the shrink phase starts from (1.22 by default). */
 	_shrinkFromScale?: number;
 }
 
-/** 拖动预览快照 (legacy `_dragPreview`): 浮点预览位置与吸附目标格. */
+/** Drag preview snapshot (legacy `_dragPreview`): the float preview position and the snapped target cell. */
 interface DragPreview {
 	baseTick: number;
 	baseLayer: number;
@@ -84,16 +85,16 @@ interface DragPreview {
 	targetLayer: number;
 }
 
-/** 拖动起点快照 (legacy `_dragNoteStart[id]`). */
+/** Drag origin snapshot (legacy `_dragNoteStart[id]`). */
 interface DragOrigin {
 	tick: number;
 	layer: number;
 }
 
-/** 动画队列项: `NoteAnim` 在 legacy 里还带音符快照, 用于隐藏原音符并画出乐器/音高. */
+/** Animation queue item: in the legacy code `NoteAnim` also carried the note snapshot, used to hide the original note and paint its instrument/pitch. */
 type AnimQueueItem = NoteAnim & { id?: string; instrument?: number; key?: number };
 
-/** 一次分组绘制所需的单音符数据. */
+/** Per-note data one grouped draw needs. */
 interface NoteBlockDraw {
 	note: RollNote;
 	drawX: number;
@@ -105,11 +106,11 @@ interface NoteBlockDraw {
 	highlightAlpha: number;
 }
 
-// ============ 精灵 ============
+// ============ Sprites ============
 /** 2D note-block texture, a 12px tile supplied by the operator. */
 const NOTE_BLOCK_SPRITE_URL = new URL('../../assets/sprites/spr_block/note_block_12.png', import.meta.url).href;
 
-/** 音色图标 (legacy `static/sprites/spr_instrumenticons/inst_<index>.png`), 按音色序号索引. */
+/** Instrument icons (legacy `static/sprites/spr_instrumenticons/inst_<index>.png`), indexed by instrument number. */
 const INSTRUMENT_SPRITE_MODULES = import.meta.glob<string>('../../assets/sprites/spr_instrumenticons/inst_*.png', {
 	eager: true,
 	query: '?url',
@@ -122,17 +123,17 @@ for (const path of Object.keys(INSTRUMENT_SPRITE_MODULES)) {
 	if (match) INSTRUMENT_SPRITE_URLS[Number(match[1])] = INSTRUMENT_SPRITE_MODULES[path];
 }
 
-/** 加载好的音符精灵: 方块纹理一张 + 每个音色一张图标. */
+/** Loaded note sprites: one block texture plus one icon per instrument. */
 interface NoteSprites {
 	block: HTMLImageElement;
 	icons: HTMLImageElement[];
 }
 
 let sprites: NoteSprites | null = null;
-/** 最近一次绘制的 roll, 供精灵加载完成后补一帧 (legacy `img.onload = () => render()`). */
+/** The roll painted last, so a frame can be added once a sprite finishes loading (legacy `img.onload = () => render()`). */
 let repaintTarget: Roll | null = null;
 
-/** 取音符精灵 (首次调用时创建并开始加载, 之后全窗口共用). */
+/** Gets the note sprites (created and started loading on first call, then shared window-wide). */
 function noteSprites(roll: Roll): NoteSprites {
 	repaintTarget = roll;
 	if (sprites) return sprites;
@@ -152,52 +153,39 @@ function noteSprites(roll: Roll): NoteSprites {
 	return sprites;
 }
 
-/** 图片是否可以直接 drawImage (legacy 的 `complete && naturalWidth > 0` 判定). */
+/** Whether the image can be drawn directly (the legacy `complete && naturalWidth > 0` test). */
 function spriteReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
 	return !!image && image.complete && image.naturalWidth > 0;
 }
 
-// ============ 显示状态读取 ============
-/** 音高标签的拼写: 降号开关 + 八度数字 (缺省升号 + 带八度). */
+// ============ Reading the display state ============
+/** Spelling of the pitch labels: flat switch plus octave numbers (sharps with octave by default). */
 function pitchOptions(state: RollPaintState): PitchLabelOptions {
 	return { flat: !!state.flatNotation, octave: state.octaveLabels !== false };
 }
 
-/** 音符显示配置; 未注入时使用出厂值. */
+/** Note display config; the factory defaults apply when nothing is injected. */
 function noteDisplayOf(state: RollPaintState): Readonly<NoteDisplayConfig> {
 	return state.noteDisplay ?? DEFAULT_NOTE_DISPLAY_CFG;
 }
 
-/** 乐器颜色: 自定义音色用应用层给的色, 其余用内置色板 (legacy `_getInstrumentColor`). */
-function instrumentColorOf(state: RollPaintState, instrument: number): string {
-	if (typeof instrument === 'number' && instrument >= 20) {
-		const custom = state.customInstrumentColors;
-		if (custom && custom[instrument]) return custom[instrument];
-	}
-	return INSTRUMENT_COLORS[instrument % INSTRUMENT_COLORS.length];
-}
-
-/** 音量透明度: 0 → 0.2, 100 → 1.0; 开关关闭时恒为 1 (legacy `_velocityToOpacity`). */
+/** Volume opacity: 0 → 0.2, 100 → 1.0; always 1 when the switch is off (legacy `_velocityToOpacity`). */
 function velocityToOpacity(roll: Roll, velocity: number): number {
 	if (!roll.volumeOpacityEnabled) return 1;
 	const value = Math.max(0, Math.min(100, velocity || 0));
 	return 0.2 + (value / 100) * 0.8;
 }
 
-/** 背景模式: 界面半透明时音符可以画进时间栏区域 (legacy `body.bg-active`). */
-function backgroundMode(): boolean {
-	return document.body.classList.contains('bg-active');
-}
-
-// ============ 音符索引 ============
-/** 上次建索引时的音符数组; `setNotesData` 换的是新数组, 未标脏也能被发现. */
+// ============ Note index ============
+/** Note array the index was built from; `setNotesData` swaps in a new array, which is detected even without the dirty flag. */
 const indexedNotes = new WeakMap<Roll, RollNote[]>();
 
 /**
- * 索引脏或整体换歌 (数组引用变了) 时重建, 避免画出上一首歌的音符.
+ * Rebuilds when the index is dirty or the whole song was swapped (the array reference changed), so the notes of
+ * the previous song cannot be painted.
  *
- * legacy 只在 `_noteIndexDirty` 时重建; 这里多看一次数组引用, 因为 `Roll` 的数据入口目前
- * 不标脏, 第二次载入会沿用旧索引.
+ * The legacy code rebuilt only on `_noteIndexDirty`; this also compares the array reference, because the data
+ * entry points on `Roll` currently do not mark the index dirty and a second load would reuse the old index.
  */
 function ensureNoteIndex(roll: Roll): void {
 	if (!roll._noteIndexDirty && indexedNotes.get(roll) === roll.notes) return;
@@ -205,11 +193,11 @@ function ensureNoteIndex(roll: Roll): void {
 	indexedNotes.set(roll, roll.notes);
 }
 
-// ============ 入口 ============
+// ============ Entry points ============
 /**
- * 绘制音符层: 音符 → 放置/删除动画 → 延音预览 → 查找高亮.
+ * Paints the note layer: notes → place/delete animations → sustain preview → find highlight.
  *
- * 歌词/音频轨道块不在这里: 它们各自的绘制属于后续接入的轨道绘制.
+ * Lyric/audio lane blocks are not here: painting them belongs to the track painters wired up later.
  */
 export function paintNotes(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const state = roll as Roll & RollPaintState;
@@ -221,9 +209,10 @@ export function paintNotes(roll: Roll, ctx: CanvasRenderingContext2D): void {
 }
 
 /**
- * 主画布上的播放头 (播放中绘制, 覆盖层此时隐藏).
+ * Playhead on the main canvas (drawn during playback, when the overlay is hidden).
  *
- * 只决定位置与可见性, 画法交给 `paintPlayheadLine`; 停止状态下不画.
+ * It only decides position and visibility, the drawing itself is left to `paintPlayheadLine`; nothing is
+ * painted while stopped.
  */
 export function paintPlayhead(roll: Roll): void {
 	if (roll.playheadTick === null || roll.playheadTick === undefined) return;
@@ -236,10 +225,11 @@ export function paintPlayhead(roll: Roll): void {
 }
 
 /**
- * 覆盖层上的播放头 (非播放状态).
+ * Playhead on the overlay (while not playing).
  *
- * 显隐由调用方先处理 (legacy `redrawPlaybackOverlay` 的前半段); 这里清空覆盖层并画出播放头,
- * 进度条上的播放头标记属于时间栏绘制.
+ * Show/hide is handled by the caller first (the first half of the legacy `redrawPlaybackOverlay`); this
+ * clears the overlay and paints the playhead, while the playhead mark on the progress bar belongs to the
+ * timeline painter.
  */
 export function paintPlaybackOverlay(roll: Roll): void {
 	const ctx = roll._overlayCtx;
@@ -247,7 +237,7 @@ export function paintPlaybackOverlay(roll: Roll): void {
 	const w = roll.displayWidth;
 	const h = roll.displayHeight;
 	ctx.clearRect(0, 0, w, h);
-	// 暂停/编辑状态下也保持播放头可见 (playheadTick === null 表示已停止, 需要隐藏)
+	// The playhead stays visible while paused/editing (playheadTick === null means stopped and needs hiding)
 	if (roll.playheadTick === null || roll.playheadTick === undefined) return;
 	const pw = roll._editOriginX();
 	const displayTick = roll._getDisplayTick();
@@ -255,8 +245,8 @@ export function paintPlaybackOverlay(roll: Roll): void {
 	if (x >= pw && x <= w) paintPlayheadLine(roll, ctx, x);
 }
 
-// ============ 音符 ============
-/** 绘制可见音符 (legacy `_drawNotes`): 空间索引只遍历可见 tick, 按乐器颜色分组落笔. */
+// ============ Notes ============
+/** Paints the visible notes (legacy `_drawNotes`): the spatial index walks only visible ticks and strokes are grouped by instrument colour. */
 function paintNoteBodies(
 	roll: Roll,
 	state: RollPaintState,
@@ -269,18 +259,18 @@ function paintNoteBodies(
 	const pw = roll._currentPanelWidth;
 	const cellW = cfg.cellW * roll._zoomX();
 	const cellH = cfg.cellH * roll._zoomY();
-	// 音符间隔 (左右内边距, 单位 px; 0-16)
+	// Note inset (left/right padding in px; 0-16)
 	const notePad = Math.max(0, Math.min(16, roll.notePadding || 0));
 	const now = performance.now();
 
-	// 拖动预览: 只要正在拖动就渲染 (即使尚未跨格, 音符也应平滑跟随鼠标)
+	// Drag preview: render whenever a drag is in progress (the notes must follow the pointer smoothly even before crossing a cell)
 	const preview = roll._dragPreview as unknown as DragPreview | null;
 	const dragActive = !!(preview && roll._isDraggingNote);
 	const dragDeltaTick = dragActive && preview ? preview.previewTick - preview.baseTick : 0;
 	const dragDeltaLayer = dragActive && preview ? preview.previewLayer - preview.baseLayer : 0;
 	const origins = roll._dragNoteStart as unknown as Record<string, DragOrigin>;
 
-	// 正在播放放置/删除动画的音符由 paintAnimatedNotes 负责
+	// The notes playing a place/delete animation belong to paintAnimatedNotes
 	const animTypes: Record<string, string> = {};
 	for (const anim of roll._noteAnims as AnimQueueItem[]) {
 		if (anim.id !== undefined) animTypes[anim.id] = anim.type;
@@ -288,16 +278,16 @@ function paintNoteBodies(
 	const animScale = animationScale(state, now);
 	const animNoteSet = animationNoteSet(state);
 
-	// 信息栏透明时, 音符渲染范围延伸到屏幕左边缘 (在信息栏区域也继续渲染)
+	// With a translucent info panel the notes are painted all the way to the left edge of the screen (the panel area included)
 	const leftClip = roll.trackPanelAlpha < 0.999 ? 0 : pw;
-	// 垂直裁剪: 背景模式时画到画布顶部边缘 (透过半透明时间栏可见)
-	const topClip = backgroundMode() ? 0 : cfg.timelineHeight;
+	// Vertical clip: the notes stop at the timeline bar.
+	const topClip = cfg.timelineHeight;
 
 	ensureNoteIndex(roll);
-	const tickStart = Math.max(0, Math.floor((roll.scrollX - pw + leftClip) / cellW));
+	const tickStart = Math.floor((roll.scrollX - pw + leftClip) / cellW);
 	const tickEnd = Math.ceil((roll.scrollX + w - pw) / cellW);
 	const visited: Record<number, boolean> = {};
-	// 批量绘制优化: 按颜色分组, 减少 fillStyle 切换
+	// Batch optimisation: group by colour to cut down on fillStyle switches
 	const buckets = new Map<string, NoteBlockDraw[]>();
 
 	for (let tick = tickStart; tick <= tickEnd; tick++) {
@@ -312,12 +302,12 @@ function paintNoteBodies(
 
 			const isSelected = note.id !== undefined && !!roll.selectedNotes[note.id];
 
-			// 拖动预览: 选中音符按浮点预览位置渲染 (抓取点贴着鼠标平滑跟随)
+			// Drag preview: selected notes render at the float preview position (the grab point follows the pointer smoothly)
 			let drawTick = note.tick;
 			let drawLayer = note.layer;
 			const origin = isSelected && note.id !== undefined ? origins[note.id] : undefined;
 			if (dragActive && origin) {
-				drawTick = Math.max(0, origin.tick + dragDeltaTick);
+				drawTick = origin.tick + dragDeltaTick;
 				drawLayer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + dragDeltaLayer));
 			}
 
@@ -325,11 +315,12 @@ function paintNoteBodies(
 			const ny = roll._layerToScreen(drawLayer);
 			if (nx + cellW < leftClip || nx > w || ny + cellH < topClip || ny > h) continue;
 
-			const color = instrumentColorOf(state, note.instrument);
+			const color = instrumentColor(note.instrument, { customColors: state.customInstrumentColors });
 			const pitchKey = typeof note.key === 'number' && note.key >= 0 ? note.key : note.layer;
+			const register = registerFrom(roll.registers, note.instrument);
 			const animating = !!animNoteSet && note.id !== undefined && !!animNoteSet[note.id];
 
-			// 拖拽移动中的音符保持原始尺寸, 不做放大
+			// Notes being dragged keep their original size and are never scaled up
 			const scale = animating ? animScale : 1;
 			const item: NoteBlockDraw = {
 				note: note,
@@ -337,7 +328,7 @@ function paintNoteBodies(
 				drawW: Math.max(2, cellW - notePad * 2),
 				ny: ny,
 				isSelected: isSelected,
-				pitchLabel: pitchClassLabel(pitchKey, pitchOptions(state)),
+				pitchLabel: pitchClassLabel(register.row(keyOf(pitchKey)), pitchOptions(state)),
 				scale: scale,
 				highlightAlpha: highlightAlphaOf(roll, note, now),
 			};
@@ -354,7 +345,7 @@ function paintNoteBodies(
 		}
 	}
 
-	// 拖动预览: 描边显示所有选中音符的吸附目标格 (松手后会落在的格子)
+	// Drag preview: outline the snapped target cell of every selected note (where they land on release)
 	if (dragActive && preview) {
 		ctx.save();
 		ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
@@ -365,7 +356,7 @@ function paintNoteBodies(
 		for (const id of Object.keys(roll.selectedNotes)) {
 			const origin = origins[id];
 			if (!origin) continue;
-			const tick = Math.max(0, origin.tick + targetDeltaTick);
+			const tick = origin.tick + targetDeltaTick;
 			const layer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + targetDeltaLayer));
 			const tx = roll._tickToScreen(tick);
 			const ty = roll._layerToScreen(layer);
@@ -376,7 +367,7 @@ function paintNoteBodies(
 	}
 }
 
-/** 播放高亮透明度: 从 0.72 快速淡到 0 (legacy 的 `_playHighlights` 进度). */
+/** Playback highlight opacity: fades quickly from 0.72 to 0 (the legacy `_playHighlights` progress). */
 function highlightAlphaOf(roll: Roll, note: RollNote, now: number): number {
 	const highlight = note.id !== undefined ? roll._playHighlights[note.id] : undefined;
 	if (!highlight) return 0;
@@ -384,7 +375,7 @@ function highlightAlphaOf(roll: Roll, note: RollNote, now: number): number {
 	return (1 - progress) * 0.72;
 }
 
-/** 长按「全选」脉冲的缩放: 放大阶段 1 → 1.22, 收起阶段回到 1 (legacy `_getAnimationScale`). */
+/** Scale of the long-press "select all" pulse: 1 → 1.22 while growing, back to 1 while shrinking (legacy `_getAnimationScale`). */
 function animationScale(state: RollPaintState, now: number): number {
 	if (state._animShrinking) {
 		const t = Math.min(1, (now - (state._shrinkStartTime || 0)) / 160);
@@ -395,14 +386,14 @@ function animationScale(state: RollPaintState, now: number): number {
 	if (!state._isAnimating && !state._animHoldAtEnd) return 1;
 	if (state._animHoldAtEnd) return 1.22;
 	const elapsed = now - (state._animStartTime || 0);
-	// 长按反馈用独立的快速时长 (360ms), 其余场景回退到 _animDuration
+	// The long-press feedback uses its own fast duration (360ms); other cases fall back to _animDuration
 	const duration = state._lpAnimDuration || state._animDuration || 360;
 	if (elapsed >= duration) return 1.22;
 	const eased = 1 - Math.pow(1 - elapsed / duration, 2.5);
 	return 1 + 0.22 * eased;
 }
 
-/** 脉冲动画中要放大的音符 id 集合 (legacy `_animNoteSet`); 无动画时为 null. */
+/** Set of note ids scaled by the pulse animation (legacy `_animNoteSet`); null when idle. */
 function animationNoteSet(state: RollPaintState): Record<string, boolean> | null {
 	const ids = state._animNoteIds;
 	if (!(state._isAnimating || state._animHoldAtEnd) || !ids) return null;
@@ -411,11 +402,12 @@ function animationNoteSet(state: RollPaintState): Record<string, boolean> | null
 	return set;
 }
 
-// ============ 单个音符块 ============
+// ============ Single note block ============
 /**
- * 绘制一个音符块 (legacy `_drawNoteBlock`): 底色 + 纹理 + 图标 + 音高 + 方块名 + 序号.
+ * Paints one note block (legacy `_drawNoteBlock`): fill + texture + icon + pitch + block name + index.
  *
- * 各元素的尺寸、位置与颜色来自音符显示设置; 超出 Minecraft 标准音域 (33-57) 的音高按设置标红.
+ * Size, position and colour of each element come from the note display settings; pitches outside the
+ * Minecraft range (33-57) are marked in red when that setting is on.
  */
 function drawNoteBlock(
 	ctx: CanvasRenderingContext2D,
@@ -438,7 +430,7 @@ function drawNoteBlock(
 	const cy = y + h / 2;
 
 	ctx.save();
-	// 音符块整体不绘制任何阴影 (底色/纹理/图标), 避免继承外部绘制状态
+	// The note block draws no shadow at all (fill/texture/icon), so nothing inherited from the outer state leaks in
 	ctx.shadowColor = 'rgba(0,0,0,0)';
 	ctx.shadowBlur = 0;
 	ctx.shadowOffsetX = 0;
@@ -449,22 +441,22 @@ function drawNoteBlock(
 		ctx.translate(-cx, -cy);
 	}
 
-	// 音量透明度 (音符不受背景透明度影响, 仅由音量决定)
+	// Volume opacity (notes ignore the background opacity; only the volume counts)
 	const velocityAlpha = velocityToOpacity(roll, note.velocity);
 	if (velocityAlpha < 1) ctx.globalAlpha = velocityAlpha;
 
-	// 音符盒填充整个网格单元 (留 1px 边距防止重叠)
+	// The note block fills the whole grid cell (a 1px margin keeps neighbours from overlapping)
 	const pad = 1;
 	const bx = x + pad;
 	const by = y + pad;
 	const bw = w - pad * 2;
 	const bh = h - pad * 2;
 
-	// 底色 (乐器颜色)
+	// Fill (instrument colour)
 	ctx.fillStyle = color;
 	ctx.fillRect(bx, by, bw, bh);
 
-	// 叠加 note block sprite 纹理 (仅一次绘制, 避免 multiply 在低端设备上过于昂贵)
+	// Lay the note block sprite texture over it (a single pass, since multiply blending is too expensive on low-end devices)
 	if (spriteReady(art.block)) {
 		ctx.save();
 		ctx.globalAlpha = 0.4;
@@ -473,7 +465,7 @@ function drawNoteBlock(
 		ctx.restore();
 	}
 
-	// 乐器图标: 就近采样缩放 (不插值), 并显式清除阴影避免继承外部绘制状态
+	// Instrument icon: nearest-neighbour scaling (no interpolation), with shadows explicitly cleared so nothing leaks in
 	if (bw > 14) {
 		const iconSize = noteIconSize(display.iconSize, bw);
 		const iconFlags = noteCornerFlags(display.iconPos);
@@ -488,8 +480,8 @@ function drawNoteBlock(
 		ctx.imageSmoothingEnabled = false;
 		ctx.imageSmoothingQuality = 'low';
 		if ((typeof note.instrument === 'number' && note.instrument >= 20) || !spriteReady(icon)) {
-			// 自定义音色 / 图标缺失: 纯色方块
-			ctx.fillStyle = instrumentColorOf(state, note.instrument);
+			// Custom instrument / missing icon: a flat colour square
+			ctx.fillStyle = instrumentColor(note.instrument, { customColors: state.customInstrumentColors });
 			ctx.fillRect(ix, iy, iconSize, iconSize);
 		} else {
 			ctx.drawImage(icon, 0, 0, icon.naturalWidth, icon.naturalHeight, ix, iy, iconSize, iconSize);
@@ -497,15 +489,15 @@ function drawNoteBlock(
 		ctx.restore();
 	}
 
-	// 音高标签 (位置/字号/颜色可配置)
+	// Pitch label (position/size/colour configurable)
 	const pitchKeyNum = typeof note.key === 'number' ? note.key : note.layer;
 	if (bw > 12) {
 		const labelSize = noteTextSize(display.pitchSize, bw);
 		const pitchFlags = noteCornerFlags(display.pitchPos);
 		const pitchX = pitchFlags[0] ? (bx + bw - 2) : (bx + 2);
 		const pitchY = pitchFlags[1] ? (by + bh - 2) : (by + 2);
-		// 超出 Minecraft 标准音域 (33-57) 时标红 (可在设置中关闭)
-		const outOfRange = pitchKeyNum < MINECRAFT_PITCH_MIN || pitchKeyNum > MINECRAFT_PITCH_MAX;
+		// Marked red outside the Minecraft pitch range (33-57), measured on the row the note sounds on
+		const outOfRange = !registerFrom(roll.registers, note.instrument).playable(keyOf(pitchKeyNum));
 		const markRange = outOfRange && display.markOutOfRange !== false;
 		ctx.font = 'bold ' + labelSize + 'px "Segoe UI", sans-serif';
 		ctx.textAlign = pitchFlags[0] ? 'right' : 'left';
@@ -519,7 +511,7 @@ function drawNoteBlock(
 		ctx.fillText(pitchLabel, pitchX, pitchY);
 	}
 
-	// 方块名 — 独立开关, 字号/颜色/位置可配置
+	// Block name — its own switch, size/colour/position configurable
 	if (state.noteBlockNames && bw > 18) {
 		const blockName = NOTE_BLOCK_NAMES[note.instrument] || '';
 		if (blockName) {
@@ -535,7 +527,7 @@ function drawNoteBlock(
 		}
 	}
 
-	// 音符序号 (原「点击次数」) — 独立开关, 字号/颜色/位置可配置
+	// Note index (formerly "click count") — its own switch, size/colour/position configurable
 	if (state.noteClicks && bw > 16) {
 		const clickText = '' + noteBlockClicks(pitchKeyNum);
 		const clickSize = noteTextSize(display.indexSize, bw);
@@ -549,7 +541,7 @@ function drawNoteBlock(
 		ctx.fillText(clickText, indexX, indexY);
 	}
 
-	// 播放高亮: 白色叠加, 快速淡入淡出 (音符本身保持白色, 与音轨栏光带无关)
+	// Playback highlight: a white overlay fading fast (the note itself stays white, unrelated to the track panel's light band)
 	if (highlightAlpha > 0) {
 		ctx.save();
 		ctx.globalAlpha = highlightAlpha;
@@ -558,12 +550,12 @@ function drawNoteBlock(
 		ctx.restore();
 	}
 
-	// 黑色边框
+	// Black border
 	ctx.strokeStyle = 'rgba(0,0,0,0.5)';
 	ctx.lineWidth = 1;
 	ctx.strokeRect(bx, by, bw, bh);
 
-	// 选中高亮
+	// Selection highlight
 	if (isSelected) {
 		ctx.strokeStyle = roll._cfg.selectionBorder;
 		ctx.lineWidth = 2;
@@ -573,8 +565,8 @@ function drawNoteBlock(
 	ctx.restore();
 }
 
-// ============ 放置/删除动画 ============
-/** 绘制动画中的音符 (legacy `_drawAnimatedNotes`): 放置回弹、删除放大淡出、删除闪光. */
+// ============ Place/delete animations ============
+/** Paints the animating notes (legacy `_drawAnimatedNotes`): place bounce, delete grow-and-fade, delete flash. */
 function paintAnimatedNotes(
 	roll: Roll,
 	state: RollPaintState,
@@ -585,10 +577,10 @@ function paintAnimatedNotes(
 	const pw = roll._currentPanelWidth;
 	const cellW = cfg.cellW * roll._zoomX();
 	const cellH = cfg.cellH * roll._zoomY();
-	// 信息栏透明时, 动画音符同样延伸到屏幕左边缘
+	// With a translucent info panel the animating notes also reach the left edge of the screen
 	const leftClip = roll.trackPanelAlpha < 0.999 ? 0 : pw;
-	// 垂直裁剪: 背景模式时延伸到画布顶部, 非背景模式时裁剪到时间栏
-	const topClip = backgroundMode() ? 0 : cfg.timelineHeight;
+	// Vertical clip: the notes stop at the timeline bar.
+	const topClip = cfg.timelineHeight;
 	const now = performance.now();
 
 	for (const anim of roll._noteAnims as AnimQueueItem[]) {
@@ -607,40 +599,43 @@ function paintAnimatedNotes(
 			continue;
 		}
 
-		const color = instrumentColorOf(state, anim.instrument ?? 0);
+		const color = instrumentColor(anim.instrument ?? 0, { customColors: state.customInstrumentColors });
 		const animKey = typeof anim.key === 'number' && anim.key >= 0 ? anim.key : anim.layer;
-		const pitchLabel = pitchClassLabel(animKey, pitchOptions(state));
+		const register = registerFrom(roll.registers, anim.instrument ?? 0);
+		const animRow = register.row(keyOf(animKey));
+		const pitchLabel = pitchClassLabel(animRow, pitchOptions(state));
+		const animOutOfRange = !register.playable(keyOf(animKey));
 
 		if (anim.type === 'place') {
-			// 放置: 0.3 → 1.08 (ease-out-back 末段轻微回弹) → 1.0
+			// Place: 0.3 → 1.08 (ease-out-back, a slight bounce at the end) → 1.0
 			let placeScale = 0.3 + 0.78 * easeOutBack(progress);
 			if (progress > 0.75) {
 				placeScale = 1.0 - 0.05 * (1 - easeOutCubic((progress - 0.75) / 0.25));
 			}
 			drawAnimatedNoteBlock(ctx, art, nx, ny, cellW, cellH, color, pitchLabel, placeScale,
-				easeOutCubic(progress), false, animKey);
+				easeOutCubic(progress), false, animOutOfRange);
 		} else if (anim.type === 'delete') {
-			// 删除: 1.0 → 1.25 (ease-out) + alpha 1.0 → 0 (ease-in)
+			// Delete: 1.0 → 1.25 (ease-out) + alpha 1.0 → 0 (ease-in)
 			const eased = easeOutCubic(progress);
 			drawAnimatedNoteBlock(ctx, art, nx, ny, cellW, cellH, color, pitchLabel, 1.0 + 0.25 * eased,
-				1.0 - eased, true, animKey);
+				1.0 - eased, true, animOutOfRange);
 		}
 	}
 }
 
-/** 缓动: cubic ease-out. */
+/** Easing: cubic ease-out. */
 function easeOutCubic(t: number): number {
 	return 1 - Math.pow(1 - t, 3);
 }
 
-/** 缓动: ease-out-back (放置动画末段轻微软回弹). */
+/** Easing: ease-out-back (a slight soft bounce at the end of the place animation). */
 function easeOutBack(t: number): number {
 	const c1 = 1.70158;
 	const c3 = c1 + 1;
 	return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-/** 绘制动画中的音符块 (legacy `_drawNoteBlockAnim`): 固定小号音高标签, 不受音符显示设置影响. */
+/** Paints an animating note block (legacy `_drawNoteBlockAnim`): a fixed small pitch label, unaffected by the note display settings. */
 function drawAnimatedNoteBlock(
 	ctx: CanvasRenderingContext2D,
 	art: NoteSprites,
@@ -653,7 +648,7 @@ function drawAnimatedNoteBlock(
 	scale: number,
 	alpha: number,
 	isDelete: boolean,
-	pitchKey: number,
+	outOfRange: boolean,
 ): void {
 	ctx.save();
 	ctx.shadowColor = 'rgba(0,0,0,0)';
@@ -673,23 +668,21 @@ function drawAnimatedNoteBlock(
 	const bw = w - pad * 2;
 	const bh = h - pad * 2;
 
-	// 底色
+	// Fill
 	ctx.fillStyle = color;
 	ctx.fillRect(bx, by, bw, bh);
 
-	// 纹理 (单次绘制, 避免 multiply 在低端设备上过于昂贵)
+	// Texture (a single pass, since multiply blending is too expensive on low-end devices)
 	if (spriteReady(art.block)) {
 		ctx.globalAlpha = alpha * 0.4;
 		ctx.imageSmoothingEnabled = false;
 		ctx.drawImage(art.block, 0, 0, art.block.naturalWidth, art.block.naturalHeight, bx, by, bw, bh);
 	}
 
-	// 音高标签左上角; 超出标准音域时用深色描边 + 红色文字 (性能优于 shadowBlur)
+	// Pitch label in the top-left; outside the standard range it gets a dark outline + red text (cheaper than shadowBlur)
 	ctx.globalAlpha = alpha;
 	if (bw > 12) {
 		const labelSize = Math.max(7, Math.min(bw * 0.35, 11));
-		const outOfRange = (typeof pitchKey === 'number')
-			&& (pitchKey < MINECRAFT_PITCH_MIN || pitchKey > MINECRAFT_PITCH_MAX);
 		ctx.font = 'bold ' + labelSize + 'px "Segoe UI", sans-serif';
 		ctx.textAlign = 'left';
 		ctx.textBaseline = 'top';
@@ -704,7 +697,7 @@ function drawAnimatedNoteBlock(
 		ctx.fillText(pitchLabel, bx + 2, by + 2);
 	}
 
-	// 边框
+	// Border
 	if (isDelete) {
 		ctx.strokeStyle = 'rgba(237,87,0,' + alpha + ')';
 		ctx.lineWidth = 2;
@@ -717,8 +710,8 @@ function drawAnimatedNoteBlock(
 	ctx.restore();
 }
 
-// ============ 延音预览 / 查找高亮 ============
-/** 绘制延音放置预览 (legacy `_drawSustainPreview`): 半透明块, 叠加音量透明度. */
+// ============ Sustain preview / find highlight ============
+/** Paints the sustain placement preview (legacy `_drawSustainPreview`): translucent blocks, multiplied by the volume opacity. */
 function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRenderingContext2D): void {
 	const cells = roll._hoverSustainCells;
 	if (!cells || cells.length === 0) return;
@@ -740,7 +733,7 @@ function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRende
 	}
 }
 
-/** 绘制查找浮层: 当前命中的音符高亮 (legacy `_drawFindHighlight`). */
+/** Paints the find overlay: a highlight on the currently matched note (legacy `_drawFindHighlight`). */
 function paintFindHighlight(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const id = roll._findHighlightId;
 	if (id === null || id === undefined) return;
@@ -764,8 +757,8 @@ function paintFindHighlight(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	ctx.restore();
 }
 
-// ============ 播放头 ============
-/** 播放头屏幕 x: 居中跟随锁定成功时钉在左侧 1/3, 其余情况按真实位置 (legacy `_playheadDrawX`). */
+// ============ Playhead ============
+/** Screen x of the playhead: pinned at the left third while centred follow is locked, the real position otherwise (legacy `_playheadDrawX`). */
 function playheadDrawX(roll: Roll, tick: number): number {
 	const w = roll.displayWidth;
 	const pw = roll._editOriginX();
@@ -775,13 +768,13 @@ function playheadDrawX(roll: Roll, tick: number): number {
 	if (roll._playbackViewHold || roll._playbackReturnRAF) return real;
 	const follow = roll._followState();
 	if (!follow.centered) return real;
-	// 与 _followScrollTarget 同一套量化与夹取规则
+	// Same quantisation and clamping rules as _followScrollTarget
 	const target = (follow.mode === 'tick' ? Math.floor(tick) : tick) * cellW - (w - pw) / 3;
-	if (target < 0 || target > roll._getMaxScrollX()) return real;
+	if (target < roll._getMinScrollX() || target > roll._getMaxScrollX()) return real;
 	return pw + (w - pw) / 3;
 }
 
-/** 播放头竖线 + 三角 (主画布与覆盖层共用, 顶部/底部布局自动镜像). */
+/** Playhead line + triangle (shared by the main canvas and the overlay, mirrored for the top/bottom layouts). */
 function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number): void {
 	if (!Number.isFinite(x)) return;
 	const top = roll.timelineAtBottom ? roll._editAreaTop() : roll._baseTimelineHeight;
@@ -793,14 +786,14 @@ function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number)
 	ctx.moveTo(x, top);
 	ctx.lineTo(x, bottom);
 	ctx.stroke();
-	// 亮色辅助线 (模拟发光, 无 shadow 开销)
+	// Bright companion line (fakes a glow without the shadow cost)
 	ctx.strokeStyle = 'rgba(240,64,64, 0.4)';
 	ctx.lineWidth = 1;
 	ctx.beginPath();
 	ctx.moveTo(x - 1, top);
 	ctx.lineTo(x - 1, bottom);
 	ctx.stroke();
-	// 三角: 底部布局向下伸展, 顶部布局向上伸展 (镜像)
+	// Triangle: it points down in the bottom layout and up in the top layout (mirrored)
 	ctx.fillStyle = '#ed5700';
 	ctx.beginPath();
 	ctx.moveTo(x, top);

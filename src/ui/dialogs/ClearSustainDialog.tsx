@@ -1,11 +1,12 @@
 /**
- * 清除延音 dialog: keep the first N notes of each consecutive run and drop the rest.
+ * The clear-sustain dialog: keep the first N notes of each consecutive run and drop the rest.
  *
  * The meter shows what survives a run; the apply button commits every removal as one undo step.
  */
 
 import { useEffect, useState } from 'preact/hooks';
 import { applyClearSustain } from '@/app/commands/assist';
+import { t } from '@/app/i18n';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -57,7 +58,7 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 			id="clear-sustain-popup"
 			role="dialog"
 			aria-modal="true"
-			aria-label="清除延音"
+			aria-label={t('assist.clearSustain.title')}
 			onClick={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
@@ -65,21 +66,21 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 			<div class="popup-content">
 				<div class="settings-header">
 					<i class="fa-solid fa-eraser" />
-					<h4>清除延音</h4>
-					<button class="settings-close-btn" id="clear-sustain-close-x" title="关闭" onClick={onClose}>
+					<h4>{t('assist.clearSustain.title')}</h4>
+					<button class="settings-close-btn" id="clear-sustain-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
 					</button>
 				</div>
 				<div class="settings-body dlg-body">
 					<div
 						class="dlg-hint"
-						title="按音轨处理选中的音符：把同一音轨里连续重复的音符截短，每组只保留指定长度的延音。"
+						title={t('assist.clearSustain.hint')}
 					>
 						<i class="fa-solid fa-circle-info" />
-						<span>截短同轨连续重复的音符，每组保留固定长度</span>
+						<span>{t('assist.clearSustain.summary')}</span>
 					</div>
 					<div class="dlg-field">
-						<span class="dlg-label">保留长度</span>
+						<span class="dlg-label">{t('assist.clearSustain.keepLength')}</span>
 						<div class="dlg-slider-row">
 							<input
 								type="range"
@@ -101,7 +102,7 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 								value={keep}
 								onInput={(event) => setKeep(clamp(Number(event.currentTarget.value) || 1, 1, 512))}
 							/>
-							<span class="dlg-unit">个</span>
+							<span class="dlg-unit">{t('assist.clearSustain.unit')}</span>
 						</div>
 						<div class="dlg-preset-row" id="clear-sustain-presets">
 							{KEEP_PRESETS.map((value) => (
@@ -111,11 +112,11 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 									data-value={String(value)}
 									onClick={() => setKeep(value)}
 								>
-									{`保留 ${value}`}
+									{t('assist.clearSustain.keep', { count: value })}
 								</button>
 							))}
 						</div>
-						<span class="dlg-footnote">每组连续延音只保留前 N 个音符，其余删除</span>
+						<span class="dlg-footnote">{t('assist.clearSustain.footnote')}</span>
 					</div>
 					<div class="dlg-meter" id="clear-sustain-meter">
 						{preview()}
@@ -123,10 +124,10 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 				</div>
 				<div class="popup-actions">
 					<button class="popup-btn popup-btn-cancel" id="clear-sustain-cancel-btn" onClick={onClose}>
-						取消
+						{t('assist.cancel')}
 					</button>
 					<button class="popup-btn popup-btn-primary" id="clear-sustain-ok-btn" onClick={apply}>
-						应用
+						{t('assist.apply')}
 					</button>
 				</div>
 			</div>

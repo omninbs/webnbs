@@ -85,7 +85,7 @@ import {
 	updateEdgeAutoScroll,
 } from './interaction-pointer';
 
-// ============ 意图 ============
+// ============ Intents ============
 export type { NoteMove, NewNote } from './interaction-notes';
 
 /**
@@ -102,22 +102,22 @@ export interface RollIntents {
 	onSelect(ids: string[], additive?: boolean): void;
 	onSeek(tick: number): void;
 
-	// ---- 批量放置 / 编辑事务 ----
-	/** 一组音符 (延音放置). 未提供时逐个调用 `onAddNote`. */
+	// ---- Bulk placement / edit transactions ----
+	/** A batch of notes (sustain placement). When absent, `onAddNote` is called per note. */
 	onAddNotes?(notes: NewNote[]): void;
-	/** 一次手势开始, 应用层据此记录撤销点 (legacy 的 onNoteDragStart). */
+	/** A gesture starts, so the app layer can record an undo point (the legacy onNoteDragStart). */
 	onEditStart?(): void;
-	/** 本层已把音符写进自身状态, 应用层据此同步. */
+	/** This layer already wrote the notes into its own state, so the app layer can sync. */
 	onNotesChanged?(notes: RollNote[]): void;
 	onSelectionChanged?(notes: RollNote[]): void;
-	/** 试听一个音符 (点击已有音符/放置提示音). */
+	/** Previews one note (clicking an existing note / the placement cue). */
 	onNotePreview?(instrument: number, key: number): void;
-	/** 延音音色的音量包络; 未提供时延音组按恒定音量放置. */
+	/** Volume envelope of a sustaining instrument; without it the sustain run is placed at a constant volume. */
 	sustainVelocity?(instrument: number, startVel: number, elapsedMs: number): number;
-	/** 当前曲速 (tick/秒), 供延音包络换算时间. */
+	/** Current tempo (ticks/second), used by the sustain envelope to convert time. */
 	ticksPerSecond?(): number;
 
-	// ---- 菜单 ----
+	// ---- Menus ----
 	onContextMenu?(x: number, y: number, ids: string[], isLongPress: boolean): void;
 	onTimelineContextMenu?(clientX: number, clientY: number, tick: number): void;
 	onTrackContextMenu?(layer: number, clientX: number, clientY: number): void;
@@ -125,16 +125,16 @@ export interface RollIntents {
 	onLyricLaneContextMenu?(lane: number, tick: number, clientX: number, clientY: number): void;
 	onAudioLaneContextMenu?(lane: number, tick: number, clientX: number, clientY: number): void;
 
-	// ---- 音轨信息栏 ----
+	// ---- Track info panel ----
 	onTrackChanged?(layer: number, info: TrackInfo): void;
 	onSetTrackVolume?(layer: number, volume: number): void;
 	onVolumeChangeStart?(layer: number): void;
 	onTrackRename?(layer: number, name: string): void;
 	onToggleSolo?(layer: number): void;
 	onDeleteTrack?(layer: number): void;
-	/** 逐格移动轨道 (无拖拽排序回调时的退化路径). */
+	/** Moves a track one row at a time (the fallback when there is no reorder callback). */
 	onMoveTrack?(layer: number, dir: number): void;
-	/** 拖拽排序落点: 把 `from` 层移到 `to` 层. */
+	/** Drag reorder landing: move layer `from` to layer `to`. */
 	onReorderTrack?(from: number, to: number): void;
 	onReorderLyricLane?(lane: number, after: number): void;
 	onReorderAudioLane?(lane: number, after: number): void;
@@ -146,33 +146,34 @@ export interface RollIntents {
 	onPerformanceLayersChanged?(layers: number[]): void;
 	onTrackSelectChanged?(layers: number[]): void;
 
-	// ---- 歌词/音频轨道的块交互 (由轨道子系统实现, 本层只转交按下位置) ----
+	// ---- Lyric/audio lane block interaction (implemented by the track subsystem; this layer only forwards the press position) ----
 	onLanePress?(kind: 'lyric' | 'audio', lane: number, x: number, y: number): void;
 	onLaneDoubleClick?(x: number, y: number): void;
 
-	/** 只读模式: 只保留平移/进度条/标尺/播放头拖动. */
+	/** Read-only mode: only pan / progress bar / ruler / playhead drags remain. */
 	isReadOnly?(): boolean;
 }
 
-/** 注入意图表; 传 `null` 让本层退回直接改自身状态 (独立画布/演示用). */
+/** Injects the intent table; pass `null` so this layer edits its own state directly (standalone canvas / demos). */
 export function setRollIntents(roll: Roll, intents: RollIntents | null): void {
 	roll._intents = intents;
 }
 
-// ============ 模块增补 ============
+// ============ Module augmentation ============
 /**
- * 事件层写入的瞬时字段.
+ * Transient fields the event layer writes.
  *
- * `roll.ts` 只声明了手势判定要读的那几个, 其余是 legacy 原型上的同名字段; 这些都在
- * `bindRollEvents` 里初始化, 所以挂事件之前它们还是 undefined. 选择框写进 `_selectionRect`
- * (该字段的类型是像素形状, 但绘制层按网格形状读取, 见 `marqueeOf`).
+ * `roll.ts` declares only the few the gesture tests read; the rest are the same-named fields of the legacy
+ * prototype. All of them are initialised in `bindRollEvents`, so they are still undefined before the events
+ * are bound. The marquee is written into `_selectionRect` (whose type is a pixel shape, while the painters
+ * read it as a grid shape — see `marqueeOf`).
  */
 declare module './roll' {
 	interface Roll extends RollInteractionMethods {
 		_intents: RollIntents | null;
 		_eventsBound: boolean;
 		_eventsDisposers: Array<() => void>;
-		/** 刚刚关闭菜单: 这次按下只是"关掉残留", 不放置音符. */
+		/** A menu was just closed: this press only dismisses the leftover and places no note. */
 		_suppressNextClick: boolean;
 		_lastMouseX: number;
 		_lastMouseY: number;
@@ -192,7 +193,7 @@ declare module './roll' {
 		_trackDragGrabY: number;
 		_trackDragKind: TrackDragKind;
 		_addEntryReleaseAt: number;
-		/** 「添加轨道」按钮的命中矩形, 由音轨栏绘制写入; 未绘制时为 null. */
+		/** Hit rect of the "add track" button, written by the track panel painter; null while it is not painted. */
 		_addEntryBtnRect: { x: number; y: number; w: number; h: number } | null;
 		_edgeScrollRAF: number | null;
 		_edgeScrollDx: number;
@@ -206,7 +207,7 @@ declare module './roll' {
 	}
 }
 
-// ============ 挂载 ============
+// ============ Mounting ============
 /**
  * Installs the mouse listeners the legacy `_bindEvents` installed on the canvas and the window.
  *
@@ -231,17 +232,17 @@ export function bindRollEvents(roll: Roll): void {
 	};
 
 	listen(canvas, 'mousedown', (e: MouseEvent) => {
-		// 拖动期间捕获指针: 移出画布 (进入音轨面板/覆盖层) 时仍能收到 move/up
+		// Capture the pointer during a drag: moves/ups still arrive after leaving the canvas (over the track panel / an overlay)
 		const pointerId = pointerIdOf(e);
 		try {
 			if (pointerId !== undefined) canvas.setPointerCapture(pointerId);
 		} catch {
-			// 浏览器不支持/指针已释放: 无捕获也能靠 window 兜底
+			// Unsupported by the browser / pointer already released: the window listeners are the fallback without capture
 		}
 		mouseDown(roll, e);
 	});
 	listen(canvas, 'mousemove', (e: MouseEvent) => mouseMove(roll, e));
-	// mousemove 不受指针捕获影响: 光标在画布外时 canvas 收不到事件, 必须由 window 继续驱动
+	// mousemove ignores pointer capture: the canvas gets nothing while the cursor is outside it, so the window listener must keep driving
 	listen(window, 'mousemove', (e: MouseEvent) => {
 		if (!roll._mouseDown || e.target === canvas) return;
 		mouseMove(roll, e);
@@ -250,8 +251,6 @@ export function bindRollEvents(roll: Roll): void {
 	listen(window, 'mouseup', (e: MouseEvent) => mouseUp(roll, e));
 	listen(canvas, 'mouseleave', () => leaveCanvas(roll));
 	listen(canvas, 'contextmenu', (e: MouseEvent) => {
-		// 片段编辑模式有独立右键菜单, 不能再触发 NBS 菜单
-		if (roll.segmentsEditMode) return;
 		contextMenu(roll, e);
 	});
 	listen(canvas, 'dblclick', (e: MouseEvent) => {
@@ -259,7 +258,7 @@ export function bindRollEvents(roll: Roll): void {
 		if (tryVolumeKnobDoubleClick(roll, e)) return;
 		roll._intents?.onLaneDoubleClick?.(e.clientX, e.clientY);
 	});
-	// Space+左键平移: 只有这里维护 `_spaceHeld`, 平移分支才有机会生效
+	// Space+left-button pan: `_spaceHeld` is maintained only here, which is what lets the pan branch run
 	listen(window, 'keydown', (e: KeyboardEvent) => {
 		if (e.code === 'Space' && !e.repeat) roll._spaceHeld = true;
 	});
@@ -284,7 +283,7 @@ export function unbindRollEvents(roll: Roll): void {
 	unlockKnobPointer(roll);
 }
 
-/** 事件层字段的初值; 与 legacy 构造函数的默认一致. */
+/** Initial values of the event-layer fields, matching the legacy constructor defaults. */
 function initInteractionState(roll: Roll): void {
 	roll._eventsDisposers = [];
 	roll._suppressNextClick = false;
@@ -293,7 +292,7 @@ function initInteractionState(roll: Roll): void {
 	roll._rightDragMoved = false;
 	roll._isErasing = false;
 	roll._erasedNoteIds = {};
-	roll._lastPaintTick = -1;
+	roll._lastPaintTick = Number.NaN;
 	roll._lastPaintLayer = -1;
 	roll._timelineDragStartX = 0;
 	roll._timelineDragMoved = false;
@@ -319,7 +318,7 @@ function initInteractionState(roll: Roll): void {
 	roll.readOnly = false;
 }
 
-// ============ 实例方法 ============
+// ============ Instance methods ============
 /**
  * The mouse layer's legacy prototype methods, attached to one roll.
  *
@@ -332,7 +331,7 @@ export function installInteractionMethods(roll: Roll): void {
 	Object.assign(roll, rollInteractionMethods);
 }
 
-/** 本层对外的方法面; 签名与 legacy 原型方法一一对应. */
+/** Public method face of this layer; the signatures map one-to-one onto the legacy prototype methods. */
 const rollInteractionMethods = {
 	_onMouseDown(this: Roll, e: MouseEvent): void { mouseDown(this, e); },
 	_onMouseMove(this: Roll, e: MouseEvent): void { mouseMove(this, e); },
@@ -340,7 +339,7 @@ const rollInteractionMethods = {
 	_onContextMenu(this: Roll, e: MouseEvent): void { contextMenu(this, e); },
 	isReadOnlyMode(this: Roll): boolean { return isReadOnlyMode(this); },
 
-	// ---- 音轨信息栏 ----
+	// ---- Track info panel ----
 	_hitTestTrackPanel(this: Roll, x: number, y: number): TrackPanelHit | null { return hitTestTrackPanel(this, x, y); },
 	_handleTrackPanelHit(this: Roll, hit: TrackPanelHit, event: { clientX: number; clientY: number }): void {
 		handleTrackPanelHit(this, hit, event);
@@ -355,7 +354,7 @@ const rollInteractionMethods = {
 	_showTrackNameEditor(this: Roll, hit: TrackPanelHit): void { openNameEditor(this, hit); },
 	_showContextMenu(this: Roll): void { showRollContextMenu(this); },
 
-	// ---- 轨道拖拽排序 ----
+	// ---- Track drag reorder ----
 	_dragRowOfHit(this: Roll, hit: TrackPanelHit): number { return dragRowOfHit(this, hit); },
 	_updateTrackDrag(this: Roll, screenY: number): void { updateTrackDrag(this, screenY); },
 	_settleTrackDrag(this: Roll): void { settleTrackDrag(this); },
@@ -363,7 +362,7 @@ const rollInteractionMethods = {
 	_stopTrackAnim(this: Roll): void { stopTrackAnim(this); },
 	_commitTrackReorderIfPending(this: Roll): void { commitTrackReorderIfPending(this); },
 
-	// ---- 选择与拖动 ----
+	// ---- Selection and dragging ----
 	_makeSelectionRect(this: Roll, x1: number, y1: number, x2: number, y2: number): MarqueeRect {
 		return makeSelectionRect(this, x1, y1, x2, y2);
 	},
@@ -378,7 +377,7 @@ const rollInteractionMethods = {
 	_finalizeDragMove(this: Roll): void { finalizeDragMove(this); },
 	_removeOverlappedNotes(this: Roll): void { removeOverlappedNotes(this); },
 
-	// ---- 放置与擦除 ----
+	// ---- Placement and erasing ----
 	_placeNoteAt(this: Roll, x: number, y: number): void { placeNoteAt(this, x, y); },
 	_placeBrushNote(this: Roll, tick: number, layer: number, key: number, isStart: boolean): void {
 		placeBrushNote(this, tick, layer, key, isStart);
@@ -388,7 +387,7 @@ const rollInteractionMethods = {
 	_middleEraseStart(this: Roll, x: number, y: number): boolean { return middleEraseStart(this, x, y); },
 	_middleEraseAt(this: Roll, x: number, y: number): void { middleEraseAt(this, x, y); },
 
-	// ---- 播放头与视图 ----
+	// ---- Playhead and view ----
 	seekToTick(this: Roll, tick: number, immediate?: boolean): void { seekToTick(this, tick, immediate); },
 	_beginPlaybackViewHold(this: Roll): void { beginPlaybackViewHold(this); },
 	_endPlaybackViewHold(this: Roll): void { endPlaybackViewHold(this); },
@@ -399,11 +398,11 @@ const rollInteractionMethods = {
 	_stopEdgeAutoScroll(this: Roll): void { stopEdgeAutoScroll(this); },
 };
 
-/** 混入 `Roll` 的鼠标交互方法签名. */
+/** Mouse interaction method signatures mixed into `Roll`. */
 export type RollInteractionMethods = typeof rollInteractionMethods;
 
-// ============ 鼠标按下 ============
-/** 播放头红线的抓取半径 (px). */
+// ============ Mouse press ============
+/** Grab radius (px) for the red playhead line. */
 const PLAYHEAD_GRAB_PX = 6;
 
 /**
@@ -412,7 +411,7 @@ const PLAYHEAD_GRAB_PX = 6;
  * recognises the pointer wins and no two systems act on one press.
  */
 function mouseDown(roll: Roll, e: MouseEvent): void {
-	// 菜单刚被关掉: 这次按下只是"关掉残留", 不能顺手放一个音符
+	// A menu was just closed: this press only dismisses the leftover and must not place a note on the side
 	if (roll._suppressNextClick) {
 		roll._suppressNextClick = false;
 		return;
@@ -422,19 +421,13 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	roll._lastMouseY = y;
 	const pw = roll._currentPanelWidth;
 
-	// 右键只走 contextmenu: 不设置 _mouseDown, 不 seek, 不启停 playback view hold
+	// Right button only goes through contextmenu: no _mouseDown, no seek, no starting/stopping the playback view hold
 	if (e.button === 2) {
 		e.preventDefault();
 		return;
 	}
-	if (roll.segmentsEditMode && isReadOnlyMode(roll)) return;
-	// 片段编辑模式: 片段绘画区的左键归片段时间线, 中键保留平移
-	if (roll.segmentsEditMode) {
-		if (e.button === 1) beginPan(roll, x, y, e.button);
-		return;
-	}
 
-	// Space+左键平移 (不受浏览器右键手势影响的平移方式)
+	// Space+left-button pan (a pan that browser right-button gestures cannot disturb)
 	if (e.button === 0 && roll._spaceHeld) {
 		beginPan(roll, x, y, 0);
 		e.preventDefault();
@@ -448,12 +441,12 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		roll._dragStartX = x;
 		roll._dragStartY = y;
 		beginPlaybackViewHold(roll);
-		// 点击导航条: 平滑滚动到目标位置 (而不是瞬间跳转)
+		// Clicking the navigator scrolls smoothly to the target position (instead of jumping)
 		roll._scrollFromSliderX(x, true);
 		return;
 	}
 
-	// 歌词/音频轨道行: 先清空音符选中, 再交给轨道子系统; 这里只吃下按下, 避免误放置
+	// Lyric/audio lane rows: clear the note selection first, then hand over to the track subsystem; only the press is swallowed here, so nothing is misplaced
 	const laneKind = laneAt(roll, y);
 	if (e.button === 0 && laneKind && x >= pw) {
 		if (isReadOnlyMode(roll)) return;
@@ -473,16 +466,16 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		return;
 	}
 
-	// 时间轴标尺: 按下即开始连续拖动播放头, 时间不被取整
+	// Time ruler: the press starts a continuous playhead drag, and time is not rounded
 	if (zone === 'ruler' && x >= pw) {
 		scrubTo(roll, x, y);
 		return;
 	}
 
-	// 播放头红线附近按下: 进入播放头拖拽
+	// Pressing near the red playhead line starts a playhead drag
 	if (e.button === 0 && y >= roll._cfg.timelineHeight && x >= pw && grabPlayhead(roll, x, y)) return;
 
-	// 只读模式: 仅保留平移/进度条/标尺/播放头
+	// Read-only mode: only pan / progress bar / ruler / playhead remain
 	if (isReadOnlyMode(roll)) return;
 
 	if (x < pw && y >= roll._cfg.timelineHeight && e.button === 0 && pressTrackPanel(roll, e, x, y)) return;
@@ -515,17 +508,17 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		const brushTick = roll._screenToTickNearest(x);
 		const brushLayer = roll._screenToLayer(y);
 		let brushKey = selectedKey(roll);
-		// 未通过钢琴键盘选音调时回退为当前层 (与默认工具点击放置一致)
+		// Without a pitch chosen on the piano keyboard, fall back to the current layer (same as default-tool click placement)
 		if (brushKey < 0) brushKey = brushLayer;
 		if (x >= pw && y >= roll._cfg.timelineHeight
-			&& brushTick >= 0 && brushLayer >= 0 && brushLayer < roll.trackCount) {
+			&& brushLayer >= 0 && brushLayer < roll.trackCount) {
 			roll._lastPaintTick = brushTick;
 			roll._lastPaintLayer = brushLayer;
 			placeBrushNote(roll, brushTick, brushLayer, brushKey, true);
 		}
 		return;
 	}
-	// 选轨模式 (演奏模式 / 歌曲压缩的通用选轨): 点击切换该行
+	// Track select mode (shared by performance mode and song compression): a click toggles that row
 	if ((roll.currentTool === 'performance' || roll._trackSelectMode) && e.button === 0) {
 		toggleTrackSelect(roll, roll._screenToLayer(y));
 		return;
@@ -537,7 +530,7 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		return;
 	}
 	if (e.button === 1) {
-		// 中键: 命中音符 = 扫除手势, 空白处 = 平移
+		// Middle button: on a note it sweeps, on empty space it pans
 		if (middleEraseStart(roll, x, y)) {
 			e.preventDefault();
 			return;
@@ -547,11 +540,11 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	}
 }
 
-/** 按下选中工具: 有音符则多选/反选并准备拖动, 空白处则开框选 (默认增量添加). */
+/** Press with the select tool: on a note it toggles the multi-selection and arms a drag, on empty space it starts a marquee (additive by default). */
 function beginSelectTool(roll: Roll, x: number, y: number, clicked: RollNote | null): void {
 	if (clicked) {
 		toggleSelection(roll, clicked);
-		// 刚被取消选中的音符不拖动
+		// A note just toggled off does not drag
 		if (clicked.id && roll.selectedNotes[clicked.id]) {
 			snapDragPositions(roll);
 			beginDragPreview(roll, x, y, clicked.id);
@@ -564,12 +557,12 @@ function beginSelectTool(roll: Roll, x: number, y: number, clicked: RollNote | n
 	setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
 }
 
-/** 按下已有音符 (默认工具): 选择规则与 legacy 一致, 然后一律进入拖动预览. */
+/** Press on an existing note (default tool): the legacy selection rules, then always into the drag preview. */
 function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, additive: boolean): void {
 	if (additive) {
 		toggleSelection(roll, clicked);
 	} else if (clicked.id && roll.selectedNotes[clicked.id] && selectionCount(roll) > 1) {
-		// 点击已选中的多选音符: 保持选择不变
+		// Clicking a note already part of a multi-selection: leave the selection untouched
 	} else if (!clicked.id || !roll.selectedNotes[clicked.id]) {
 		selectNote(roll, clicked, false);
 	}
@@ -581,10 +574,10 @@ function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, additive
 }
 
 /**
- * 按下空白格: 开框选, 并决定松手时是否放置音符.
+ * Press on an empty cell: starts the marquee and decides whether the release places a note.
  *
- * 已有选中音符时这一下是"取消选择", 松手不能顺手放置 (legacy 的同一判定), 否则用户每清理
- * 一次选区都会多出一个音符.
+ * With a selection already present this press is a "deselect", and the release must not place anything
+ * (the same legacy test), otherwise every attempt to clear the selection would leave an extra note behind.
  */
 function pressEmpty(roll: Roll, x: number, y: number, additive: boolean): void {
 	const hadSelection = selectionCount(roll) > 0;
@@ -600,7 +593,7 @@ function pressEmpty(roll: Roll, x: number, y: number, additive: boolean): void {
 	}
 }
 
-/** 进入平移: 记下锚点并挂起播放跟随, 让用户拖得动正在播放的视图. */
+/** Enters panning: records the anchor and holds the playback follow so the user can drag a playing view. */
 function beginPan(roll: Roll, x: number, y: number, button: number): void {
 	roll._mouseDown = true;
 	roll._hasMoved = false;
@@ -613,7 +606,7 @@ function beginPan(roll: Roll, x: number, y: number, button: number): void {
 	roll.canvas.style.cursor = 'grabbing';
 }
 
-/** 播放头红线抓取: 命中即接管, 返回是否命中. */
+/** Playhead line grab: takes over on a hit and returns whether it hit. */
 function grabPlayhead(roll: Roll, x: number, y: number): boolean {
 	const tick = roll.playheadTick;
 	if (tick == null) return false;
@@ -622,19 +615,19 @@ function grabPlayhead(roll: Roll, x: number, y: number): boolean {
 	return true;
 }
 
-/** 音轨信息栏按下: 返回是否已消费这次按下. */
+/** Press on the track info panel: returns whether the press was consumed. */
 function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boolean {
 	const hit = hitTestTrackPanel(roll, x, y);
 	if (!hit) return false;
 
-	// 拖动手柄: 桌面端直接进入拖拽排序 (与歌词/音频轨道共用同一状态机)
+	// Drag handle: on desktop it goes straight into drag reordering (the same state machine as lyric/audio lanes)
 	if (hit.type === 'drag' || hit.type === 'lyric-drag' || hit.type === 'audio-drag') {
 		const row = dragRowOfHit(roll, hit);
 		roll._isDraggingTrack = true;
 		roll._draggedTrackLayer = row;
 		roll._dragTargetLayer = row;
 		roll._trackDragGrabY = y;
-		// 上次排序动画未提交时先提交, 否则这一格位移会被直接清掉
+		// Commit the previous reorder animation first if it is still pending, otherwise this row offset would simply be cleared
 		if (roll._trackAnimPendingReorder) commitTrackReorderIfPending(roll);
 		else stopTrackAnim(roll);
 		roll._mouseDown = true;
@@ -644,7 +637,7 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 		roll.render();
 		return true;
 	}
-	// 音量旋钮: 按下即进入垂直拖动
+	// Volume knob: a press starts a vertical drag immediately
 	if (hit.type === 'volume') {
 		const info = roll.getTrackInfo(hit.layer);
 		roll._volumeKnobDrag = {
@@ -661,7 +654,7 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 		roll.canvas.style.cursor = 'ns-resize';
 		return true;
 	}
-	// 按下视觉反馈 (名称区域除外, 那里立刻弹输入框)
+	// Press feedback (except on the name area, which opens the input box right away)
 	if (hit.type !== 'name' && hit.type !== 'lyric-name' && hit.type !== 'audio-name') {
 		roll._trackPanelPressed = { layer: hit.layer, type: hit.type };
 		roll._fullRedrawNeeded = true;
@@ -671,7 +664,7 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 	return true;
 }
 
-/** 释放画布: 清掉悬停态与延音预览, 指针已经不在画布上了. */
+/** Leaving the canvas: clears the hover state and the sustain preview, since the pointer is no longer over it. */
 function leaveCanvas(roll: Roll): void {
 	clearTrackPanelTooltip(roll);
 	let dirty = false;
@@ -690,7 +683,7 @@ function leaveCanvas(roll: Roll): void {
 	}
 }
 
-// ============ 公开导出 ============
+// ============ Public exports ============
 export { ROLL_OVERLAY_IDS, setAssistEngineConfig } from './interaction-notes';
 export { showRollContextMenu } from './interaction-pointer';
 export type { MarqueeRect, TrackPanelHit } from './interaction-notes';

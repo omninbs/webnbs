@@ -6,7 +6,7 @@
  * closes the dialog first and then runs the request, keeping one dialog open at a time.
  *
  * The card is the legacy warning popup: the triangle header icon, one paragraph in the body and a
- * 取消 / confirm pair in the footer. A payload that does not match the contract falls back to a
+ * cancel / confirm pair in the footer. A payload that does not match the contract falls back to a
  * plain notice and runs nothing.
  */
 
@@ -30,11 +30,11 @@ export function ConfirmDialog({ entry, onClose }: DialogViewProps) {
 			icon="fa-triangle-exclamation"
 			width={360}
 			onClose={onClose}
-			closeLabel={t('关闭')}
+			closeLabel={t('common.close')}
 			footer={
 				<>
 					<Button variant="ghost" onClick={onClose}>
-						{t('取消')}
+						{t('common.cancel')}
 					</Button>
 					<Button
 						variant="primary"
@@ -59,14 +59,14 @@ function readRequest(payload: unknown): ConfirmDialogPayload {
 		return {
 			title: request.title,
 			body: request.body,
-			confirmLabel: typeof request.confirmLabel === 'string' ? request.confirmLabel : t('确认'),
+			confirmLabel: typeof request.confirmLabel === 'string' ? request.confirmLabel : t('common.confirm'),
 			onConfirm: request.onConfirm,
 		};
 	}
 	return {
-		title: t('提示'),
-		body: t('此对话框的请求无效，没有执行任何操作。'),
-		confirmLabel: t('确认'),
+		title: t('dialog.notice'),
+		body: t('dialog.invalid.body'),
+		confirmLabel: t('common.confirm'),
 		onConfirm: () => undefined,
 	};
 }

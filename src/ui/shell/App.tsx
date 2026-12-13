@@ -1,31 +1,31 @@
 /**
  * The application shell.
  *
- * It is the previous editor's frame, element for element: the optional document tabs, the toolbar,
- * the canvas area with its floating tool bar, and the status bar. The stylesheet that draws that
- * frame is the one that drew it there, so nothing here invents a layout.
+ * One window, one rail: the left rail picks a page, the host renders that page, and everything that
+ * is not a page — dialogs, menus, toasts, overlays — floats above both. Pages are whole surfaces
+ * rather than panels, so a page owns its own scrolling and the shell never composes two at once.
  *
- * The shell owns layout and nothing else: every visible value is a store projection and every press
- * is a command id, so the frame can be rearranged without changing behaviour.
+ * The shell owns layout and the document's side doors (draft recovery, unload guard, file drop). It
+ * reads stores and renders pages; it decides nothing about a page's content.
  */
 
 import './shell.css';
+import './rail.css';
 import { useEffect } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { Toolbar } from './Toolbar';
-import { EditorTabs } from './EditorTabs';
-import { WelcomeScreen } from './WelcomeScreen';
-import { StatusBar } from './StatusBar';
-import { CanvasToolBar } from './CanvasToolBar';
-import { PianoRollView } from './PianoRollView';
-import { PianoWindow } from './PianoWindow';
+import { Sidebar } from './Sidebar';
 import { CountdownOverlay } from './CountdownOverlay';
 import { LyricsOverlay } from './LyricsOverlay';
-import { DialogHost } from '../dialogs/DialogHost';
 import { ContextMenu } from './ContextMenu';
-import { MobileShell } from './MobileShell';
+import { NbsPage } from '@/ui/pages/nbs/NbsPage';
+import { PianoPage } from '@/ui/pages/piano/PianoPage';
+import { LibraryPage } from '@/ui/pages/library/LibraryPage';
+import { SettingsPage } from '@/ui/pages/settings/SettingsPage';
+import { DialogHost } from '../dialogs/DialogHost';
 import { ToastHost } from '@/ui/primitives';
 import { toasts } from '@/app/store/ui';
+import { page } from '@/app/store/page';
+import { closeMenu } from '@/app/store/menu';
 import { openDroppedFile } from '@/app/commands/actions';
 import { song, dirty } from '@/app/store/document';
 import { createDraftWriter } from '@/engine/io/storage';
@@ -34,11 +34,27 @@ import { fps, installFpsMeter, showFps } from '@/app/store/fps';
 const writeDraft = createDraftWriter();
 
 export function App() {
-	// The crash-recovery draft follows the document, not a timer: any committed revision is worth
-	// recovering, and the writer debounces the writes itself.
-	useEffect(() => effect(() => void writeDraft(song.value)), []);
+	// The crash-recovery draft follows unsaved work, not a timer: a boot with nothing open must not
+	// overwrite the draft it is about to offer to restore.
+	useEffect(
+		() =>
+			effect(() => {
+				if (!dirty.value) return;
+				void writeDraft(song.value);
+			}),
+		[],
+	);
 
 	useEffect(() => installFpsMeter(), []);
+
+	// A surface's own menu dies with the surface: only the page that opened a menu may show it.
+	useEffect(() => {
+		const stop = effect(() => {
+			page.value;
+			closeMenu();
+		});
+		return () => stop();
+	}, []);
 
 	useEffect(() => {
 		const warn = (event: BeforeUnloadEvent): void => {
@@ -60,24 +76,16 @@ export function App() {
 				if (file) void openDroppedFile(file);
 			}}
 		>
-			<EditorTabs />
-			<Toolbar />
-
-			<div id="main-content" style="flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative">
-				<div id="piano-roll-container" style="flex:1;position:relative;overflow:hidden">
-					<PianoRollView />
-					<CanvasToolBar />
-					<div class="voice-status" id="voice-status" title="声音数: 正在发声的音符音频数量">
-						<i class="fa-solid fa-volume-high" />
-						<span id="voice-count">0</span>
-					</div>
-				</div>
-				<StatusBar />
+			<div class="app-frame">
+				<Sidebar />
+				<main class="page-host" id="main-content">
+					{page.value === 'library' ? <LibraryPage /> : null}
+					{page.value === 'nbs' ? <NbsPage /> : null}
+					{page.value === 'piano' ? <PianoPage /> : null}
+					{page.value === 'settings' ? <SettingsPage /> : null}
+				</main>
 			</div>
 
-			<MobileShell />
-
-			<PianoWindow />
 			<LyricsOverlay />
 			<CountdownOverlay />
 			<ContextMenu />
@@ -85,7 +93,6 @@ export function App() {
 			<div id="track-more-menu" class="context-menu" style="display:none" />
 			<DialogHost />
 			<ToastHost toasts={toasts.value} />
-			<WelcomeScreen />
 		</div>
 	);
 }

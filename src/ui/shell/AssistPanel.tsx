@@ -1,5 +1,5 @@
 /**
- * The 创作辅助 floating panel: the settings each pointer tool reads while placing or erasing.
+ * The creation-assist floating panel: the settings each pointer tool reads while placing or erasing.
  *
  * The markup keeps the legacy ids and classes, so the ported stylesheet draws the same panel, tabs,
  * segmented rows and function blocks. Only the section for the current tool is shown: brush and
@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { runCommand } from '@/app/commands';
 import { assistDialog, closeAssistDialog, closeAssistPanel, registerAssistCommands } from '@/app/commands/assist';
+import { t, type TextKey } from '@/app/i18n';
 import {
 	assistConfig,
 	assistOpen,
@@ -34,6 +35,7 @@ import {
 	setSustainPreview,
 	setSustainVolumeMode,
 	type ChainSimilarityKey,
+	type SustainEase,
 } from '@/app/store/assist';
 import { tool } from '@/app/store/tool';
 import { ArpeggioDialog } from '@/ui/dialogs/ArpeggioDialog';
@@ -45,19 +47,19 @@ import { SustainFillDialog } from '@/ui/dialogs/SustainFillDialog';
 // even when the shell's boot list has not been updated yet. main.tsx may call it again harmlessly.
 registerAssistCommands();
 
-const CHAIN_FIELDS: readonly { key: ChainSimilarityKey; label: string }[] = [
-	{ key: 'instrument', label: '音色' },
-	{ key: 'key', label: '音调' },
-	{ key: 'velocity', label: '音量' },
+const CHAIN_FIELDS: readonly { key: ChainSimilarityKey; label: TextKey }[] = [
+	{ key: 'instrument', label: 'assist.chain.timbre' },
+	{ key: 'key', label: 'assist.chain.pitch' },
+	{ key: 'velocity', label: 'assist.chain.velocity' },
 ];
 
-const EASES = [
-	{ value: 'linear', label: '线性' },
-	{ value: 'easeIn', label: '缓入' },
-	{ value: 'easeOut', label: '缓出' },
-	{ value: 'quadIn', label: '二次缓入' },
-	{ value: 'quadOut', label: '二次缓出' },
-] as const;
+const EASES: readonly { value: SustainEase; label: TextKey }[] = [
+	{ value: 'linear', label: 'assist.ease.linear' },
+	{ value: 'easeIn', label: 'assist.ease.easeIn' },
+	{ value: 'easeOut', label: 'assist.ease.easeOut' },
+	{ value: 'quadIn', label: 'assist.ease.quadIn' },
+	{ value: 'quadOut', label: 'assist.ease.quadOut' },
+];
 
 export function AssistPanel() {
 	const open = assistOpen.value;
@@ -170,11 +172,11 @@ export function AssistPanel() {
 						onPointerCancel={onHeaderPointerUp}
 					>
 						<i class="fa-solid fa-wand-magic-sparkles" style="margin-right:6px;" />
-						<span>创作辅助</span>
+						<span>{t('assist.title')}</span>
 						<button
 							class="assist-panel-close"
 							id="assist-panel-close"
-							title="关闭"
+							title={t('assist.close')}
 							onClick={(event) => {
 								event.stopPropagation();
 								closeAssistPanel();
@@ -195,14 +197,14 @@ export function AssistPanel() {
 									data-assist-tab="normal"
 									onClick={() => setBrushMode('normal')}
 								>
-									普通放置
+									{t('assist.brush.normal')}
 								</button>
 								<button
 									class={`assist-tab${brush.mode === 'sustain' ? ' active' : ''}`}
 									data-assist-tab="sustain"
 									onClick={() => setBrushMode('sustain')}
 								>
-									延音放置
+									{t('assist.brush.sustain')}
 								</button>
 							</div>
 							<div
@@ -211,7 +213,7 @@ export function AssistPanel() {
 								style={brush.mode === 'normal' ? undefined : 'display:none;'}
 							>
 								<div class="assist-row">
-									<label>音符音量</label>
+									<label>{t('assist.brush.velocity')}</label>
 									<input
 										class="assist-number"
 										type="number"
@@ -230,18 +232,18 @@ export function AssistPanel() {
 								style={brush.mode === 'sustain' ? undefined : 'display:none;'}
 							>
 								<div class="assist-row">
-									<label>预览显示</label>
+									<label>{t('assist.brush.showPreview')}</label>
 									<button
 										class={`assist-toggle${sustain.preview ? ' active' : ''}`}
 										id="assist-sustain-preview"
 										type="button"
 										onClick={() => setSustainPreview(!sustain.preview)}
 									>
-										{sustain.preview ? '开' : '关'}
+										{sustain.preview ? t('assist.toggleOn') : t('assist.toggleOff')}
 									</button>
 								</div>
 								<div class="assist-row">
-									<label>延音长度 N</label>
+									<label>{t('assist.brush.sustainLength')}</label>
 									<input
 										class="assist-number"
 										type="number"
@@ -254,21 +256,21 @@ export function AssistPanel() {
 									/>
 								</div>
 								<div class="assist-row">
-									<label>覆盖逻辑</label>
+									<label>{t('assist.brush.overlap')}</label>
 								</div>
 								<div class="assist-seg" id="assist-overwrite-seg">
-									{[
-										['overwrite', '直接覆盖'],
-										['shrink', '缩小长度'],
-										['skip', '禁止覆盖'],
-									].map(([value, label]) => (
+									{([
+										['overwrite', 'assist.overlap.overwrite'],
+										['shrink', 'assist.overlap.shrink'],
+										['skip', 'assist.overlap.skip'],
+									] as const).map(([value, label]) => (
 										<button
 											key={value}
 											class={`assist-seg-btn${sustain.overlap === value ? ' active' : ''}`}
 											data-assist-overwrite={value}
 											onClick={() => setSustainOverlap(value as typeof sustain.overlap)}
 										>
-											{label}
+											{t(label)}
 										</button>
 									))}
 								</div>
@@ -277,7 +279,7 @@ export function AssistPanel() {
 									id="assist-shrink-gap-row"
 									style={sustain.overlap === 'shrink' ? undefined : 'display:none;'}
 								>
-									<label>留空长度 K</label>
+									<label>{t('assist.brush.gapLength')}</label>
 									<input
 										class="assist-number"
 										type="number"
@@ -290,21 +292,21 @@ export function AssistPanel() {
 									/>
 								</div>
 								<div class="assist-row">
-									<label>带音量延音</label>
+									<label>{t('assist.volumeMode')}</label>
 								</div>
 								<div class="assist-seg" id="assist-volmode-seg">
-									{[
-										['off', '关闭'],
-										['custom', '自定义淡出'],
-										['timbre', '使用音色数据'],
-									].map(([value, label]) => (
+									{([
+										['off', 'assist.volumeMode.off'],
+										['custom', 'assist.volumeMode.custom'],
+										['timbre', 'assist.volumeMode.timbre'],
+									] as const).map(([value, label]) => (
 										<button
 											key={value}
 											class={`assist-seg-btn${sustain.volumeMode === value ? ' active' : ''}`}
 											data-assist-volmode={value}
 											onClick={() => setSustainVolumeMode(value as typeof sustain.volumeMode)}
 										>
-											{label}
+											{t(label)}
 										</button>
 									))}
 								</div>
@@ -314,7 +316,7 @@ export function AssistPanel() {
 									style={sustain.volumeMode === 'custom' ? undefined : 'display:none;'}
 								>
 									<div class="assist-row">
-										<label>最小音量</label>
+										<label>{t('assist.minVelocity')}</label>
 										<input
 											class="assist-number"
 											type="number"
@@ -327,7 +329,7 @@ export function AssistPanel() {
 										/>
 									</div>
 									<div class="assist-row">
-										<label>淡出样式</label>
+										<label>{t('assist.brush.fadeStyle')}</label>
 									</div>
 									<div class="assist-seg" id="assist-ease-seg">
 										{EASES.map((entry) => (
@@ -337,7 +339,7 @@ export function AssistPanel() {
 												data-assist-ease={entry.value}
 												onClick={() => setSustainEase(entry.value)}
 											>
-												{entry.label}
+												{t(entry.label)}
 											</button>
 										))}
 									</div>
@@ -356,21 +358,21 @@ export function AssistPanel() {
 									data-assist-tab="single"
 									onClick={() => setEraserMode('single')}
 								>
-									单独擦除
+									{t('assist.eraser.single')}
 								</button>
 								<button
 									class={`assist-tab${eraser.mode === 'area' ? ' active' : ''}`}
 									data-assist-tab="area"
 									onClick={() => setEraserMode('area')}
 								>
-									区域清除
+									{t('assist.eraser.area')}
 								</button>
 								<button
 									class={`assist-tab${eraser.mode === 'chain' ? ' active' : ''}`}
 									data-assist-tab="chain"
 									onClick={() => setEraserMode('chain')}
 								>
-									连续清除
+									{t('assist.eraser.chain')}
 								</button>
 							</div>
 							<div
@@ -379,7 +381,7 @@ export function AssistPanel() {
 								style={eraser.mode === 'single' ? undefined : 'display:none;'}
 							>
 								<div class="assist-row">
-									<label>点击或拖动以删除单个音符</label>
+									<label>{t('assist.eraser.singleHint')}</label>
 								</div>
 							</div>
 							<div
@@ -388,7 +390,7 @@ export function AssistPanel() {
 								style={eraser.mode === 'area' ? undefined : 'display:none;'}
 							>
 								<div class="assist-row">
-									<label>清除半径 R</label>
+									<label>{t('assist.eraser.radius')}</label>
 									<input
 										class="assist-number"
 										type="number"
@@ -401,20 +403,20 @@ export function AssistPanel() {
 									/>
 								</div>
 								<div class="assist-row">
-									<label>区域形状</label>
+									<label>{t('assist.eraser.shape')}</label>
 								</div>
 								<div class="assist-seg" id="assist-area-shape-seg">
-									{[
-										['circle', '圆形'],
-										['square', '正方形'],
-									].map(([value, label]) => (
+									{([
+										['circle', 'assist.shape.circle'],
+										['square', 'assist.shape.square'],
+									] as const).map(([value, label]) => (
 										<button
 											key={value}
 											class={`assist-seg-btn${eraser.area.shape === value ? ' active' : ''}`}
 											data-assist-shape={value}
 											onClick={() => setAreaShape(value as typeof eraser.area.shape)}
 										>
-											{label}
+											{t(label)}
 										</button>
 									))}
 								</div>
@@ -425,7 +427,7 @@ export function AssistPanel() {
 								style={eraser.mode === 'chain' ? undefined : 'display:none;'}
 							>
 								<div class="assist-row">
-									<label>同类判定 (AND)</label>
+									<label>{t('assist.chain.matchFields')}</label>
 								</div>
 								<div class="assist-seg assist-chain-seg" id="assist-chain-similar-seg">
 									{CHAIN_FIELDS.map((field) => (
@@ -435,12 +437,12 @@ export function AssistPanel() {
 											data-assist-similar={field.key}
 											onClick={() => setChainSimilarity(field.key, !eraser.chain.sim[field.key])}
 										>
-											{field.label}
+											{t(field.label)}
 										</button>
 									))}
 								</div>
 								<div class="assist-row">
-									<label>数量限制</label>
+									<label>{t('assist.chain.limit')}</label>
 									<input
 										class="assist-number"
 										type="number"
@@ -462,58 +464,58 @@ export function AssistPanel() {
 						>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-fill-drip" /> 延音填充
+									<i class="fa-solid fa-fill-drip" /> {t('assist.sustainFill.title')}
 								</div>
-								<div class="assist-func-desc">可视化调整间隔，实时预览填充后的疏密</div>
+								<div class="assist-func-desc">{t('assist.sustainFill.desc')}</div>
 								<button
 									class="assist-apply-btn"
 									id="assist-open-sustain-fill"
 									type="button"
 									onClick={() => runCommand('assist.sustainFill')}
 								>
-									打开设置…
+									{t('assist.openSettings')}
 								</button>
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-eraser" /> 清除延音
+									<i class="fa-solid fa-eraser" /> {t('assist.clearSustain.title')}
 								</div>
-								<div class="assist-func-desc">拖动滑块选择留空长度，预览截短效果</div>
+								<div class="assist-func-desc">{t('assist.clearSustain.desc')}</div>
 								<button
 									class="assist-apply-btn"
 									id="assist-open-clear-sustain"
 									type="button"
 									onClick={() => runCommand('assist.clearSustain')}
 								>
-									打开设置…
+									{t('assist.openSettings')}
 								</button>
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-music" /> 音调偏移
+									<i class="fa-solid fa-music" /> {t('assist.pitchShift.title')}
 								</div>
-								<div class="assist-func-desc">用半音轨拖动选择升降幅度，支持预设</div>
+								<div class="assist-func-desc">{t('assist.pitchShift.desc')}</div>
 								<button
 									class="assist-apply-btn"
 									id="assist-open-pitch-shift"
 									type="button"
 									onClick={() => runCommand('assist.pitchShift')}
 								>
-									打开设置…
+									{t('assist.openSettings')}
 								</button>
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-arrows-up-down" /> 上下起伏
+									<i class="fa-solid fa-arrows-up-down" /> {t('assist.arpeggio.title')}
 								</div>
-								<div class="assist-func-desc">在音轨矩阵中点亮每个音符的目标轨</div>
+								<div class="assist-func-desc">{t('assist.arpeggio.desc')}</div>
 								<button
 									class="assist-apply-btn"
 									id="assist-open-arpeggio"
 									type="button"
 									onClick={() => runCommand('assist.arpeggio')}
 								>
-									打开设置…
+									{t('assist.openSettings')}
 								</button>
 							</div>
 							<button
@@ -525,7 +527,7 @@ export function AssistPanel() {
 									runCommand('find.open');
 								}}
 							>
-								<i class="fa-solid fa-magnifying-glass" style="margin-right:6px;" />查找音符
+								<i class="fa-solid fa-magnifying-glass" style="margin-right:6px;" />{t('assist.findNotes')}
 							</button>
 						</div>
 
@@ -534,7 +536,7 @@ export function AssistPanel() {
 							id="assist-section-empty"
 							style={showEmpty ? undefined : 'display:none;'}
 						>
-							<div class="assist-empty">该工具暂无创作辅助功能</div>
+							<div class="assist-empty">{t('assist.empty')}</div>
 						</div>
 					</div>
 				</div>

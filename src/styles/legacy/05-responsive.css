@@ -1,6 +1,6 @@
-/* 05-responsive.css — 编辑区响应式、滚动条与音符配色 */
+/* 05-responsive.css — responsive editing area, scrollbars and note colors */
 /* ==================================================================
-   9. 滚动条 — WinUI 3 紧凑风格 (8px 细条)
+   9. Scrollbars — WinUI 3 compact style (8px thin bars)
    ================================================================== */
 ::-webkit-scrollbar {
     width: 8px;
@@ -12,13 +12,13 @@
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.15);
+    background: #3f3f3f;
     border-radius: var(--radius-pill);
     transition: background var(--anim-fast);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.30);
+    background: #616161;
 }
 
 ::-webkit-scrollbar-corner {
@@ -26,8 +26,8 @@
 }
 
 /* ==================================================================
-   10. Note渲染提示 —— 钢琴卷帘中的音符块样式
-   canvas 内由 JS 绘制，CSS 仅提供辅助效果
+   10. Note rendering notes — note block styles in the piano roll
+   Drawn inside the canvas by JS; CSS only provides supporting effects
    ================================================================== */
 .note-block-label {
     font-size: 9px;
@@ -39,17 +39,17 @@
 }
 
 /* ==================================================================
-   11. 响应式 —— 移动端适配
+   11. Responsive — mobile adaptation
    ================================================================== */
 
-/* 横屏抽屉相关元素默认隐藏, 仅在移动横屏时显示 */
+/* Landscape drawer elements are hidden by default and only shown on mobile landscape */
 .landscape-menu-btn,
 .landscape-drawer,
 .landscape-drawer-mask {
     display: none;
 }
 
-/* 工具栏标题与 FAB 默认隐藏，仅在移动端显示 */
+/* The toolbar title and FAB are hidden by default and only shown on mobile */
 .toolbar-title,
 .mobile-fab-bar,
 .mobile-fab-deselect,
@@ -69,15 +69,13 @@
     }
 
     /* ============================================
-       隐私政策弹窗（强制同意）
+       Privacy policy popup (mandatory consent)
        ============================================ */
     .privacy-popup-mask {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.7);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        /* 隐私弹窗为强制同意流程, 需位于普通弹窗(100200)之上 */
+        background: #090909;
+        /* The privacy popup is a mandatory-consent flow, so it must sit above regular popups (100200) */
         z-index: 100300;
         display: flex;
         align-items: center;
@@ -91,7 +89,7 @@
         padding: 14px 16px;
         max-width: 460px;
         width: 100%;
-        /* 隐私政策正文较长: 弹窗限高, 正文内部滚动, 同意按钮始终可见 */
+        /* The policy text is long: cap the popup height, scroll the body internally and keep the agree button visible */
         max-height: calc(100svh - 32px);
         display: flex;
         flex-direction: column;
@@ -107,7 +105,7 @@
         line-height: 1.65;
         color: var(--text-secondary, #d9d9d9);
         text-align: left;
-        /* pre-line: 保留政策文本中的段落换行, 同时正常折行 */
+        /* pre-line: keep the paragraph breaks from the policy text while still wrapping normally */
         white-space: pre-line;
     }
     .privacy-popup-title {
@@ -147,8 +145,8 @@
         transform: scale(0.97);
     }
 
-    /* ========== 竖屏模式: 单个悬浮按钮 ========== */
-    /* 默认隐藏（桌面端/横屏） */
+    /* ========== Portrait mode: a single floating button ========== */
+    /* Hidden by default (desktop/landscape) */
     .mobile-fab-single,
     .mobile-fab-deselect {
         display: none;
@@ -166,7 +164,7 @@
             width: 40px;
             height: 40px;
             border-radius: 50%;
-            background: rgba(36,36,36, 0.92);
+            background: #232323;
             border: 1px solid rgba(255, 255, 255, 0.12);
             color: var(--text-primary, #e6e6e6);
             cursor: pointer;
@@ -179,7 +177,7 @@
         }
         .mobile-fab-deselect:hover {
             transform: scale(1.08);
-            background: rgba(48,48,48, 0.96);
+            background: #2f2f2f;
             box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
         }
         .mobile-fab-deselect:active {
@@ -225,9 +223,7 @@
             position: fixed;
             right: 16px;
             bottom: 140px;
-            background: rgba(42,42,42, 0.96);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
+            background: #292929;
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 10px;
             padding: 6px 0;
@@ -250,7 +246,7 @@
             color: var(--text-primary, #e6e6e6);
         }
         .fab-context-menu-item:hover {
-            background: rgba(255, 255, 255, 0.08);
+            background: #2f2f2f;
         }
         .fab-context-menu-item i {
             width: 16px;
@@ -268,11 +264,11 @@
             color: #ff8500;
         }
         .fab-context-menu-item.fab-danger:hover {
-            background: rgba(255,133,0, 0.15);
+            background: #3f2d19;
         }
     }
 
-    /* 工具栏：仅图标 */
+    /* Toolbar: icons only */
     .toolbar {
         padding: 0 8px;
         gap: 6px;
@@ -308,7 +304,7 @@
         margin: 0 1px;
     }
 
-    /* 左侧面板：覆盖层 */
+    /* Left panel: overlay */
     .track-panel {
         position: absolute;
         left: 0;
@@ -324,7 +320,7 @@
         transform: translateX(0);
     }
 
-    /* 状态栏 */
+    /* Status bar */
     .status-bar {
         padding: 0 6px;
         gap: 6px;
@@ -332,7 +328,7 @@
         flex-wrap: wrap;
     }
 
-    /* .status-song-name (已移除)
+    /* .status-song-name (removed)
     .status-song-name {
         max-width: 100px;
     }
@@ -355,7 +351,7 @@
         padding: 6px 8px;
     }
 
-    /* 钢琴键盘 (已移除)
+    /* Piano keyboard (removed)
     .piano-white-key {
         min-width: 20px;
     }
@@ -373,7 +369,7 @@
     }
 */
 
-    /* 乐器选择器 */
+    /* Instrument picker */
     #btn-instrument-selector {
         display: flex !important;
         align-items: center !important;
@@ -389,7 +385,7 @@
         flex-shrink: 0;
     }
 
-    /* 弹窗 */
+    /* Popups */
     .popup-content {
         padding: 6px;
         min-width: auto;
@@ -406,13 +402,13 @@
     }
 
     .instrument-popup {
-        /* 左右各留 12px 安全区, 避免贴边难点击 */
+        /* 12px safe area on each side so the controls are not hard to tap at the very edge */
         max-width: calc(100vw - 24px);
-        /* 高度不超过可视高度的 2/3, 超出部分滚动 */
+        /* Height capped at two thirds of the viewport, the rest scrolls */
         max-height: 66.66vh;
     }
 
-    /* MIDI 导入弹窗移动端 */
+    /* MIDI import popup on mobile */
     .midi-import-dialog {
         width: 94vw;
         max-width: 94vw;
@@ -452,7 +448,7 @@
         justify-content: center;
     }
 
-    /* 任务进度弹窗移动端 */
+    /* Task progress popup on mobile */
     .task-progress-dialog {
         width: 88vw;
         max-width: 88vw;
@@ -463,7 +459,7 @@
     }
 }
 
-/* 小屏手机 */
+/* Small-screen phones */
 @media (max-width: 480px) {
     :root {
         --toolbar-height: 48px;
@@ -485,7 +481,7 @@
         width: 40px;
     }
 
-    /* .status-song-name (已移除)
+    /* .status-song-name (removed)
     .status-song-name {
         max-width: 80px;
         font-size: 10px;
@@ -499,7 +495,7 @@
 }
 
 /* ==================================================================
-   11a. 桌面端工具栏增强
+   11a. Desktop toolbar enhancements
    ================================================================== */
 @media (min-width: 769px) {
     :root {
@@ -529,14 +525,14 @@
 }
 
 /* ==================================================================
-   12. 安全区域适配 (iPhone notch)
+   12. Safe-area adaptation (iPhone notch)
    ================================================================== */
 @supports (padding: env(safe-area-inset-bottom)) {
     .status-bar {
         padding-bottom: env(safe-area-inset-bottom);
     }
 
-    /* .piano-keyboard-wrap (已移除)
+    /* .piano-keyboard-wrap (removed)
     .piano-keyboard-wrap {
         padding-bottom: env(safe-area-inset-bottom);
     }
@@ -548,7 +544,7 @@
 }
 
 /* ==================================================================
-   13. 触摸设备优化
+   13. Touch device optimizations
    ================================================================== */
 @media (pointer: coarse) {
     .toolbar-btn,
@@ -562,7 +558,7 @@
         min-height: 44px;
     }
 
-    /* 关闭按钮: 保持紧凑视觉, 用伪元素把触控热区扩到 44×44 (不撑高标题栏) */
+    /* Close button: keep the visuals compact and expand the hit area to 44×44 with a pseudo-element (without growing the title bar) */
     .popup-content .settings-close-btn {
         min-width: 0;
         min-height: 0;
@@ -580,8 +576,8 @@
         min-height: 12px;
     }
 
-    /* ========== 竖屏模式: 单个悬浮按钮 ========== */
-    /* 默认隐藏（桌面端/横屏） */
+    /* ========== Portrait mode: a single floating button ========== */
+    /* Hidden by default (desktop/landscape) */
     .mobile-fab-single {
         display: none;
     }
@@ -621,9 +617,7 @@
             position: fixed;
             right: 16px;
             bottom: 140px;
-            background: rgba(42,42,42, 0.96);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
+            background: #292929;
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 10px;
             padding: 6px 0;
@@ -646,7 +640,7 @@
             color: var(--text-primary, #e6e6e6);
         }
         .fab-context-menu-item:hover {
-            background: rgba(255, 255, 255, 0.08);
+            background: #2f2f2f;
         }
         .fab-context-menu-item i {
             width: 16px;
@@ -664,11 +658,11 @@
             color: #ff8500;
         }
         .fab-context-menu-item.fab-danger:hover {
-            background: rgba(255,133,0, 0.15);
+            background: #3f2d19;
         }
     }
 
-    /* 工具栏：仅图标 */
+    /* Toolbar: icons only */
     .toolbar {
         padding: 0 8px;
         gap: 6px;
@@ -704,7 +698,7 @@
         margin: 0 1px;
     }
 
-    /* 左侧面板：覆盖层 */
+    /* Left panel: overlay */
     .track-panel {
         position: absolute;
         left: 0;
@@ -720,7 +714,7 @@
         transform: translateX(0);
     }
 
-    /* 状态栏 */
+    /* Status bar */
     .status-bar {
         padding: 0 6px;
         gap: 6px;
@@ -745,7 +739,7 @@
         padding: 6px 8px;
     }
 
-    /* 弹窗 */
+    /* Popups */
     .popup-content {
         padding: 10px;
         min-width: auto;
@@ -766,7 +760,7 @@
         max-height: 66.66vh;
     }
 
-    /* MIDI 导入弹窗移动端 */
+    /* MIDI import popup on mobile */
     .midi-import-dialog {
         width: 94vw;
         max-width: 94vw;
@@ -806,7 +800,7 @@
         justify-content: center;
     }
 
-    /* 任务进度弹窗移动端 */
+    /* Task progress popup on mobile */
     .task-progress-dialog {
         width: 88vw;
         max-width: 88vw;
@@ -816,19 +810,19 @@
         padding: 16px 18px;
     }
 
-    /* ========== 横屏模式：短高度设备（手机横屏） ========== */
+    /* ========== Landscape mode: short-height devices (phones in landscape) ========== */
     @media (max-width: 768px) and (orientation: landscape) {
         :root {
             --toolbar-height: 36px;
             --status-height: 28px;
         }
 
-        /* 顶部工具栏：横屏时移入侧边栏抽屉, 顶栏本身隐藏 */
+        /* Top toolbar: moves into the side drawer in landscape, the top bar itself is hidden */
         .toolbar {
             display: none;
         }
 
-        /* 工具栏按钮：更紧凑 */
+        /* Toolbar buttons: more compact */
         .toolbar-btn {
             padding: 4px 8px;
             min-width: 28px;
@@ -840,7 +834,7 @@
             padding: 0 6px;
         }
 
-        /* 横屏居中显示标题 */
+        /* Title centered in landscape */
         .toolbar-title {
             display: block;
             position: absolute;
@@ -859,7 +853,7 @@
             white-space: nowrap;
         }
 
-        /* 横屏右上角菜单按钮 */
+        /* Menu button in the top-right corner in landscape */
         .landscape-menu-btn {
             display: inline-flex;
             align-items: center;
@@ -884,7 +878,7 @@
             transform: scale(0.92);
         }
 
-        /* 横屏右侧抽屉: 宽度为屏幕的一半 */
+        /* Right drawer in landscape: half the screen width */
         .landscape-drawer {
             display: block;
             position: fixed;
@@ -906,9 +900,7 @@
             display: block;
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.35);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
+            background: #131313;
             z-index: 9997;
             opacity: 0;
             pointer-events: none;
@@ -970,7 +962,7 @@
             display: none;
         }
 
-        /* 状态栏：横屏时作为播放控制 + 进度条区域 */
+        /* Status bar: serves as the playback controls + progress bar area in landscape */
         .status-bar {
             height: 28px;
             padding: 0 8px;
@@ -998,7 +990,7 @@
             height: 24px;
         }
 
-        /* 进度文字：显示 tick 进度 */
+        /* Progress text: shows the tick progress */
         .status-time,
         .progress-time {
             min-width: auto;
@@ -1013,7 +1005,7 @@
             display: none;
         }
 
-        /* 横屏：FAB 按钮位置上移，适配更矮的视口 */
+        /* Landscape: move the FAB up to fit the shorter viewport */
         .mobile-fab-deselect {
             bottom: 46px !important;
             right: 68px !important;
@@ -1034,7 +1026,7 @@
 }
 
 /* ==================================================================
-   横屏模式：独立媒体查询（覆盖宽度 > 768px 且高度 <= 500px 的设备）
+   Landscape mode: standalone media query (covers devices wider than 768px and at most 500px tall)
    ================================================================== */
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 769px) {
     :root {
@@ -1042,7 +1034,7 @@
         --status-height: 28px;
     }
 
-    /* 顶部工具栏：更紧凑 */
+    /* Top toolbar: more compact */
     .toolbar {
         padding: 0 12px;
         min-height: 36px;
@@ -1056,7 +1048,7 @@
         font-size: 13px;
     }
 
-    /* 横屏居中标题 */
+    /* Landscape centered title */
     .toolbar-title {
         display: block;
         position: absolute;
@@ -1075,7 +1067,7 @@
         white-space: nowrap;
     }
 
-    /* 折叠抽屉仅手机横屏 (≤768px) 使用, 桌面/平板端隐藏, 避免遮挡工具栏右侧功能按钮 */
+    /* The collapsible drawer is only used on phones in landscape (≤768px) and is hidden on desktop/tablet, so it does not cover the toolbar buttons on the right */
     .landscape-menu-btn {
         display: none;
         align-items: center;
@@ -1100,7 +1092,7 @@
         transform: scale(0.92);
     }
 
-    /* 横屏右侧抽屉 (桌面端隐藏) */
+    /* Right drawer in landscape (hidden on desktop) */
     .landscape-drawer {
         display: none;
         position: fixed;
@@ -1123,9 +1115,7 @@
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.35);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        background: #131313;
         z-index: 9997;
         opacity: 0;
         pointer-events: none;
@@ -1187,7 +1177,7 @@
         display: none;
     }
 
-    /* 状态栏：横屏时作为播放控制 + 进度条区域 */
+    /* Status bar: serves as the playback controls + progress bar area in landscape */
     .status-bar {
         height: 28px;
         padding: 0 12px;
@@ -1215,7 +1205,7 @@
         height: 24px;
     }
 
-    /* 进度文字：显示 tick 进度 */
+    /* Progress text: shows the tick progress */
     .status-time,
     .progress-time {
         font-size: 11px;
@@ -1230,7 +1220,7 @@
         flex-shrink: 0;
     }
 
-    /* 横屏：右侧轨道面板不需要覆盖样式，保持默认 */
+    /* Landscape: the right track panel needs no overlay styles, so keep the defaults */
     .track-panel {
         position: static;
         width: var(--track-panel-width);
@@ -1242,12 +1232,12 @@
         display: none;
     }
 
-    /* 横屏：隐藏移动端悬浮操作按钮，改为使用单按钮菜单 */
+    /* Landscape: hide the mobile floating action buttons and use the single-button menu instead */
     .mobile-fab-bar {
         display: none;
     }
 
-    /* 横屏：显示单个悬浮按钮 + 菜单（与竖屏一致的交互） */
+    /* Landscape: show a single floating button + menu (same interaction as portrait) */
     .mobile-fab-deselect {
         display: flex;
         position: fixed;
@@ -1256,7 +1246,7 @@
         width: 38px;
         height: 38px;
         border-radius: 50%;
-        background: rgba(36,36,36, 0.92);
+        background: #232323;
         border: 1px solid rgba(255, 255, 255, 0.12);
         color: var(--text-primary, #e6e6e6);
         cursor: pointer;
@@ -1269,7 +1259,7 @@
     }
     .mobile-fab-deselect:hover {
         transform: scale(1.08);
-        background: rgba(48,48,48, 0.96);
+        background: #2f2f2f;
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
     }
     .mobile-fab-deselect:active {
@@ -1315,9 +1305,7 @@
         position: fixed;
         right: 16px;
         bottom: 96px;
-        background: rgba(42,42,42, 0.96);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        background: #292929;
         border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 10px;
         padding: 6px 0;
@@ -1340,7 +1328,7 @@
         color: var(--text-primary, #e6e6e6);
     }
     .fab-context-menu-item:hover {
-        background: rgba(255, 255, 255, 0.08);
+        background: #2f2f2f;
     }
     .fab-context-menu-item i {
         width: 16px;
@@ -1358,10 +1346,10 @@
         color: #ff8500;
     }
     .fab-context-menu-item.fab-danger:hover {
-        background: rgba(255,133,0, 0.15);
+        background: #3f2d19;
     }
 
-    /* 横屏：为底部状态栏区域让出空间，不与画布重叠 */
+    /* Landscape: leave room for the bottom status bar so it does not overlap the canvas */
     .main-content {
         padding-bottom: 0;
     }

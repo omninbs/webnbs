@@ -57,10 +57,10 @@ export interface Preferences {
 	timeSignature: number;
 }
 
-const PREFS_KEY = 'rsnbs.preferences';
+const PREFS_KEY = 'webnbs.preferences';
 
 function readPreferences(): Preferences {
-	const fallback: Preferences = { volume: 0.8, trackHighlight: false, timeSignature: 4 };
+	const fallback: Preferences = { volume: 1, trackHighlight: false, timeSignature: 4 };
 	try {
 		const raw = localStorage.getItem(PREFS_KEY);
 		return raw ? { ...fallback, ...(JSON.parse(raw) as Partial<Preferences>) } : fallback;

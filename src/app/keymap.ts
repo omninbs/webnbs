@@ -1,53 +1,79 @@
 /**
- * Global keyboard mapping from physical keys to command ids.
+ * Global keyboard mapping and the one table that renders a shortcut.
  *
- * The map is data so a shortcut can be shown, remapped or documented without touching an event
- * handler; the listener is installed once and ignores keys typed into editable fields.
+ * The table maps a command id to the combos that reach it, so the listener, the shortcut help, the
+ * canvas tool bar and the context menus all read the same binding instead of keeping a local copy.
+ * The listener is installed once and ignores keys typed into editable fields.
  *
- * A mapping may list several combos (`mod+z`, `ctrl+z`); the first match wins. While a dialog is
- * open no binding runs, so a modal owns Escape instead of stopping playback on its way out.
+ * A command may list several combos (`delete`, `backspace`), and any of them runs it. While a
+ * dialog is open no binding runs, so a modal owns Escape instead of stopping playback on its way
+ * out.
  */
 
 import { runCommand } from './commands/index';
 import { dialogs } from './store/ui';
 
-const isApple = navigator.platform.toLowerCase().includes('mac');
-
-const BINDINGS: Record<string, string> = {
-	'mod+z': 'edit.undo',
-	'mod+shift+z': 'edit.redo',
-	'mod+y': 'edit.redo',
-	'mod+s': 'file.save',
-	'mod+o': 'file.open',
-	'mod+n': 'file.new',
-	'mod+a': 'edit.selectAll',
-	'mod+c': 'edit.copy',
-	'mod+x': 'edit.cut',
-	'mod+v': 'edit.paste',
-	'mod+arrowup': 'edit.transposeUp',
-	'mod+arrowdown': 'edit.transposeDown',
-	'alt+arrowleft': 'edit.nudgeLeft',
-	'alt+arrowright': 'edit.nudgeRight',
-	'mod+q': 'edit.quantise',
-	'mod+,': 'app.preferences',
-	'alt+1': 'tool.default',
-	'alt+2': 'tool.select',
-	'alt+3': 'tool.eraser',
-	'alt+4': 'tool.brush',
-	'alt+5': 'tool.performance',
-	delete: 'edit.delete',
-	backspace: 'edit.delete',
-	space: 'transport.toggle',
-	'shift+space': 'transport.stop',
-	home: 'transport.seekStart',
-	end: 'transport.seekEnd',
-	l: 'transport.toggleLoop',
-	escape: 'transport.stop',
-	'mod+=': 'view.zoomIn',
-	'mod+-': 'view.zoomOut',
-	f: 'view.fit',
-	f3: 'view.fps',
+export const COMMAND_BINDINGS: Readonly<Record<string, readonly string[]>> = {
+	'edit.undo': ['mod+z'],
+	'edit.redo': ['mod+shift+z', 'mod+y'],
+	'file.save': ['mod+s'],
+	'file.open': ['mod+o'],
+	'file.new': ['mod+n'],
+	'edit.selectAll': ['mod+a'],
+	'edit.copy': ['mod+c'],
+	'edit.cut': ['mod+x'],
+	'edit.paste': ['mod+v'],
+	'edit.transposeUp': ['mod+arrowup'],
+	'edit.transposeDown': ['mod+arrowdown'],
+	'edit.nudgeLeft': ['alt+arrowleft'],
+	'edit.nudgeRight': ['alt+arrowright'],
+	'edit.quantise': ['mod+q'],
+	'app.preferences': ['mod+,'],
+	'tool.default': ['alt+1'],
+	'tool.select': ['alt+2'],
+	'tool.eraser': ['alt+3'],
+	'tool.brush': ['alt+4'],
+	'tool.performance': ['alt+5'],
+	'edit.delete': ['delete', 'backspace'],
+	'transport.toggle': ['space'],
+	'transport.stop': ['shift+space', 'escape'],
+	'transport.seekStart': ['home'],
+	'transport.seekEnd': ['end'],
+	'transport.toggleLoop': ['l'],
+	'view.zoomIn': ['mod+='],
+	'view.page.library': ['mod+1'],
+	'view.page.nbs': ['mod+2'],
+	'view.page.piano': ['mod+3'],
+	'view.page.settings': ['mod+4'],
+	'view.zoomOut': ['mod+-'],
+	'view.fit': ['f'],
+	'view.fps': ['f3'],
 };
+
+const BINDINGS: Readonly<Record<string, string>> = bindingsByCombo();
+
+/** Inverts the command table once, so a key press is one lookup. */
+function bindingsByCombo(): Record<string, string> {
+	const map: Record<string, string> = {};
+	for (const [command, combos] of Object.entries(COMMAND_BINDINGS)) {
+		for (const combo of combos) map[combo] = command;
+	}
+	return map;
+}
+
+/** macOS detection with a safe fallback for browsers that expose neither platform source. */
+function detectApple(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	try {
+		const data = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData;
+		const platform = data?.platform || navigator.platform || navigator.userAgent || '';
+		return /mac|iphone|ipad|ipod/i.test(platform);
+	} catch {
+		return false;
+	}
+}
+
+const isApple = detectApple();
 
 function combo(event: KeyboardEvent): string {
 	const parts: string[] = [];
@@ -83,11 +109,6 @@ export function installKeymap(): () => void {
 	return () => window.removeEventListener('keydown', onKeyDown);
 }
 
-/** Shortcut list for the help dialog, resolved through the active locale. */
-export function bindingList(): { combo: string; command: string }[] {
-	return Object.entries(BINDINGS).map(([comboKey, command]) => ({ combo: comboKey, command }));
-}
-
 /** Keys a combo is drawn with: modifier names and arrow glyphs, in the order they are pressed. */
 const MODIFIER_LABELS: Record<string, string> = {
 	mod: isApple ? '⌘' : 'Ctrl',
@@ -102,17 +123,17 @@ const KEY_LABELS: Record<string, string> = {
 	arrowright: '→',
 	space: 'Space',
 	escape: 'Esc',
-	delete: 'Del',
-	backspace: '⌫',
+	delete: isApple ? 'Del' : 'Delete',
+	backspace: isApple ? '⌫' : 'Backspace',
 	home: 'Home',
 	end: 'End',
 };
 
-/** The keys a combo is drawn with in menus and the shortcut dialog. */
-export function comboLabel(combo: string): string {
+/** The one rendering of a binding, shared by every surface that shows a shortcut. */
+export function formatBinding(combo: string): string {
 	const parts = combo.split('+');
 	const key = parts.pop() ?? '';
 	const labels = parts.map((part) => MODIFIER_LABELS[part] ?? part);
 	labels.push(KEY_LABELS[key] ?? key.toUpperCase());
-	return labels.join(' ');
+	return labels.join('+');
 }

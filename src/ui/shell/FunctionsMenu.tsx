@@ -11,26 +11,26 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { runCommand } from '@/app/commands';
 import { t } from '@/app/i18n';
+import type { TextKey } from '@/app/i18n';
 
 interface Entry {
 	action: string;
 	icon: string;
-	label: string;
+	label: TextKey;
 	command?: string;
 }
 
 const ENTRIES: readonly Entry[] = [
-	{ action: 'compress-song', icon: 'fa-compress', label: '歌曲压缩', command: 'compress.song' },
-	{ action: 'scale-precision', icon: 'fa-up-right-and-down-left-from-center', label: '缩放精度', command: 'tools.scalePrecision' },
-	{ action: 'transpose-octave', icon: 'fa-arrow-up', label: '转8度内', command: 'tools.foldOctave' },
-	{ action: 'range-process', icon: 'fa-sliders', label: '音域处理', command: 'tools.rangeProcess' },
-	{ action: 'snap-notes', icon: 'fa-magnet', label: '音符吸附', command: 'tools.snapNotes' },
-	{ action: 'find-notes', icon: 'fa-magnifying-glass', label: '查找', command: 'find.open' },
-	{ action: 'replace-notes', icon: 'fa-right-left', label: '替换', command: 'find.open' },
-	{ action: 'lyrics-quick-add', icon: 'fa-wand-magic-sparkles', label: '快速添加歌词', command: 'lyrics.quickAdd' },
-	{ action: 'split-segments', icon: 'fa-scissors', label: '片段分割', command: 'segment.splitAuto' },
-	{ action: 'piano-view', icon: 'fa-piano-keyboard', label: '钢琴窗', command: 'view.pianoWindow' },
-	{ action: 'remove-empty-tracks', icon: 'fa-trash-can', label: '清除空轨道', command: 'tools.removeEmptyTracks' },
+	{ action: 'compress-song', icon: 'fa-compress', label: 'cmd.compressSong', command: 'compress.song' },
+	{ action: 'scale-precision', icon: 'fa-up-right-and-down-left-from-center', label: 'cmd.scalePrecision', command: 'tools.scalePrecision' },
+	{ action: 'transpose-octave', icon: 'fa-arrow-up', label: 'cmd.foldTo2Octaves', command: 'tools.foldOctave' },
+	{ action: 'range-process', icon: 'fa-sliders', label: 'cmd.pitchRange', command: 'tools.rangeProcess' },
+	{ action: 'snap-notes', icon: 'fa-magnet', label: 'cmd.noteSnap', command: 'tools.snapNotes' },
+	{ action: 'find-notes', icon: 'fa-magnifying-glass', label: 'dialog.find', command: 'find.open' },
+	{ action: 'replace-notes', icon: 'fa-right-left', label: 'dialog.replace', command: 'find.open' },
+	{ action: 'lyrics-quick-add', icon: 'fa-wand-magic-sparkles', label: 'lyrics.quickAddLyrics', command: 'lyrics.quickAdd' },
+	{ action: 'piano-view', icon: 'fa-piano-keyboard', label: 'rail.piano', command: 'view.pianoWindow' },
+	{ action: 'remove-empty-tracks', icon: 'fa-trash-can', label: 'cmd.removeEmptyTracks', command: 'tools.removeEmptyTracks' },
 ];
 
 export function FunctionsMenu(props: { onClose: () => void }) {
