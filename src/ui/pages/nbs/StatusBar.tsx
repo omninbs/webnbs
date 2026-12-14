@@ -15,7 +15,6 @@ import { playing, position } from '@/app/store/transport';
 import { currentInstrument } from '@/app/store/selection';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { instrumentColor } from '@/core/song/palette';
-import { openDialog } from '@/app/store/ui';
 import { Icon } from '@/ui/primitives';
 
 /**
@@ -71,7 +70,7 @@ export function StatusBar() {
 					id="btn-instrument-selector"
 					title={t('nbs.selectInstrument')}
 					style="display:flex;align-items:center;gap:4px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:12px;padding:2px 6px;border-radius:4px"
-					onClick={() => openDialog('instruments')}
+					onClick={() => runCommand('app.instruments')}
 				>
 					<span
 						id="inst-color-dot"

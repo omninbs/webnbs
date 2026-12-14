@@ -2,10 +2,10 @@
  * The pointer's continuation: the move pass, the release that commits, the right-click that only
  * routes a menu, and the view the gesture drives.
  *
- * The marquee and the note drag live here because a move advances them and a release commits them;
- * the order matches the press order, so a branch that recognised the press owns the pointer until it
- * is released. A release with no press to match is ignored, which keeps a stray window `mouseup`
- * from cancelling a live drag.
+ * A move advances the marquee and the note drag and a release commits them; the order matches the
+ * press order, so a branch that recognised the press owns the pointer until it is released. A
+ * release with no press to match is ignored, which keeps a stray window `mouseup` from cancelling a
+ * live drag. The marquee rect itself is owned by `marquee.ts`.
  *
  * Seeking and edge auto-scroll are the pointer's too: the playhead is one fractional tick that a
  * drag keeps writing, and a marquee held at the edge pans the camera one step per frame.
@@ -17,7 +17,6 @@ import {
 	isReadOnlyMode,
 	laneAt,
 	middleEraseAt,
-	notifySelection,
 	noteAt,
 	placeBrushNote,
 	placeNoteAt,
@@ -31,10 +30,10 @@ import {
 	selectedNotesOf,
 	selectionCount,
 	updateSustainPreview,
-	type MarqueeRect,
 	type NoteMove,
 	type TrackPanelHit,
 } from './interaction-notes';
+import { marqueeOf, selectByRect, selectionRectTo, setMarquee } from './marquee';
 import {
 	finishKnobDrag,
 	hitTestTrackPanel,
@@ -70,101 +69,6 @@ type DragPreview = {
 	targetLayer: number;
 	moved: boolean;
 };
-
-// ============ Marquee geometry ============
-/** Marquee: the rect is built from the fixed grid anchor and the current cursor position, so scrolling cannot shift the selection. */
-export function selectionRectTo(roll: Roll, x2: number, y2: number): MarqueeRect {
-	return {
-		tick1: roll._selectStartTick,
-		layer1: roll._selectStartLayer,
-		tick2: clampSelTick(roll._screenToTick(x2)),
-		layer2: clampSelLayer(roll, roll._screenToLayer(y2), y2),
-	};
-}
-
-export function makeSelectionRect(roll: Roll, x1: number, y1: number, x2: number, y2: number): MarqueeRect {
-	return {
-		tick1: clampSelTick(roll._screenToTick(x1)),
-		layer1: clampSelLayer(roll, roll._screenToLayer(y1), y1),
-		tick2: clampSelTick(roll._screenToTick(x2)),
-		layer2: clampSelLayer(roll, roll._screenToLayer(y2), y2),
-	};
-}
-
-/**
- * The marquee rectangle, as the grid shape the painter reads.
- *
- * `roll.ts` declares `_selectionRect` with pixel-shaped field names while the legacy field and
- * `paint-grid.paintSelectionRect` both use grid coordinates; the conversion stays in these two
- * helpers so no other code has to know about the mismatch.
- */
-export function marqueeOf(roll: Roll): MarqueeRect | null {
-	const rect = roll._selectionRect as unknown as Partial<MarqueeRect> | null;
-	if (!rect) return null;
-	if (!Number.isFinite(rect.tick1) || !Number.isFinite(rect.layer1)
-		|| !Number.isFinite(rect.tick2) || !Number.isFinite(rect.layer2)) return null;
-	return rect as MarqueeRect;
-}
-
-export function setMarquee(roll: Roll, rect: MarqueeRect | null): void {
-	roll._selectionRect = rect as unknown as Roll['_selectionRect'];
-}
-
-/** Clamps marquee coordinates to the valid grid: a pointer over the track panel, timeline or outside the canvas sticks to the edge. */
-function clampSelTick(tick: number): number {
-	return Number.isFinite(tick) ? tick : 0;
-}
-
-function clampSelLayer(roll: Roll, layer: number, y: number): number {
-	const maxLayer = Math.max(0, (roll.trackCount | 0) - 1);
-	if (!Number.isFinite(layer) || layer < 0) {
-		// Not mappable to a track row: stick to the edge by vertical position
-		if (roll.trackCount > 0) {
-			const lastRow = roll._rowIndexOfTrack(roll.trackCount - 1);
-			if (lastRow >= 0
-				&& y >= roll._rowScreenY(lastRow) + roll._cfg.cellH * roll._zoomY()) {
-				return maxLayer;
-			}
-		}
-		return 0;
-	}
-	return Math.min(maxLayer, layer);
-}
-
-/** Rect marquee: clears first when additive is false, then selects every covered note (nothing is reported when the selection did not change). */
-export function selectByRect(
-	roll: Roll,
-	tick1: number,
-	layer1: number,
-	tick2: number,
-	layer2: number,
-	additive: boolean,
-): void {
-	const tickStart = Math.min(tick1, tick2);
-	const tickEnd = Math.max(tick1, tick2);
-	const layerStart = Math.min(layer1, layer2);
-	const layerEnd = Math.max(layer1, layer2);
-	const next: Record<string, boolean> = additive ? { ...roll.selectedNotes } : {};
-	for (const note of roll.notes) {
-		if (!note.id) continue;
-		if (note.tick >= tickStart && note.tick <= tickEnd && note.layer >= layerStart && note.layer <= layerEnd) {
-			next[note.id] = true;
-		}
-	}
-	const changed = !sameSelection(roll.selectedNotes, next);
-	roll.selectedNotes = next;
-	// Edge auto-scroll recomputes the marquee every frame, so an unchanged selection must not notify the app layer every frame
-	if (changed) notifySelection(roll, additive);
-}
-
-function sameSelection(left: Record<string, boolean>, right: Record<string, boolean>): boolean {
-	const leftKeys = Object.keys(left);
-	if (leftKeys.length !== Object.keys(right).length) return false;
-	for (const key of leftKeys) {
-		if (!right[key]) return false;
-	}
-	return true;
-}
 
 // ============ Note dragging ============
 /** Records the starting cell of every selected note; the whole drag is measured from it, so dragging back and forth cannot accumulate error. */
@@ -232,10 +136,20 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 	const floatLayer = (y - roll._cfg.timelineHeight + roll.scrollY) / cellH;
 	preview.previewTick = floatTick - preview.anchorOffTick;
 	preview.previewLayer = floatLayer - preview.anchorOffLayer;
+	const previousTick = preview.targetTick;
+	const previousLayer = preview.targetLayer;
 	preview.targetTick = Math.floor(floatTick);
 	preview.targetLayer = Math.max(0, Math.min(roll.trackCount - 1, Math.floor(floatLayer)));
 	if (preview.targetTick !== preview.baseTick || preview.targetLayer !== preview.baseLayer) {
 		preview.moved = true;
+	}
+	if (previousTick !== preview.targetTick || previousLayer !== preview.targetLayer) {
+		roll._intents?.onHint?.({
+			kind: 'move',
+			deltaTick: preview.targetTick - preview.baseTick,
+			deltaRow: preview.targetLayer - preview.baseLayer,
+			rowKind: 'track',
+		}, 'pointer');
 	}
 }
 
@@ -655,6 +569,7 @@ export function seekToTick(roll: Roll, tick: number, _immediate?: boolean): void
 	setPlayhead(roll, target);
 	roll.render();
 	roll._intents?.onSeek?.(target);
+	roll._intents?.onHint?.({ kind: 'seek', tick: target }, 'pointer');
 }
 
 /** Ruler or playhead press: one time value follows the pointer, rounded neither while dragging nor on release. */
@@ -668,6 +583,7 @@ export function scrubTo(roll: Roll, x: number, y?: number): void {
 	const tick = roll._screenToTickFloat(x);
 	setPlayhead(roll, tick);
 	roll._intents?.onSeek?.(tick);
+	roll._intents?.onHint?.({ kind: 'seek', tick }, 'pointer');
 }
 
 /** Dragging to look around during playback: suspends the auto-scroll until release. */

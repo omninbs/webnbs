@@ -111,10 +111,10 @@
 
 /* Disabled state */
 .toolbar-btn:disabled,
-.toolbar-btn.disabled {
+.toolbar-btn.disabled,
+.toolbar-btn[aria-disabled='true'] {
     color: var(--text-disabled);
     cursor: not-allowed;
-    pointer-events: none;
 }
 
 /* Mobile compact mode */

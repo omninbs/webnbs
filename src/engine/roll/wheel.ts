@@ -3,17 +3,29 @@
  *
  * `bindWheelEvents` installs the canvas listener; the handlers are exported as plain functions so
  * the touch machine can reuse the stroke without a prototype mixin. The numbers are the legacy
- * editor's: the same delta normalisation, the 0.2..5 wheel factor, the same anchor fallback, the
- * same volume-knob and mode zone tests, and the same 0..87 pitch clamp.
+ * editor's: the same delta normalisation, the same anchor fallback, the same volume-knob and mode
+ * zone tests, and the same 0..87 pitch clamp. Zoom travels the roll's discrete stop ladder instead
+ * of multiplying a ratio, so equal opposite scrolls always return to the same breakpoint.
  *
  * Edits leave through `RollIntents`, the same table the mouse layer reports to, so the app sees one
  * contract whatever device produced the gesture.
  */
 
 import type { Roll, RollNote } from './roll';
+import { reportReject } from './hints';
+import { PAN_CENTER, PAN_MAX } from '@/core/song/types';
 
 /** Merge window (ms) for one wheel pitch gesture; past it the scroll counts as a new gesture and records a fresh undo point. */
 const WHEEL_PITCH_UNDO_WINDOW = 700;
+
+/** Stereo step of one wheel notch while Alt and Shift are held. */
+const PAN_STEP = 5;
+
+/** Wheel delta that counts as one zoom stop; smaller trackpad deltas accumulate. */
+const WHEEL_ZOOM_NOTCH = 100;
+
+/** Unspent wheel travel per roll, so small trackpad steps add up to one stop. */
+const wheelZoomCarry = new WeakMap<Roll, number>();
 
 /** Undo-merge timestamp for wheel pitch edits; held in a WeakMap so pure input state stays out of Roll's field surface. */
 const wheelPitchUndoAt = new WeakMap<Roll, number>();
@@ -34,12 +46,16 @@ export function _tryWheelPitchAdjust(
 ): boolean {
 	if (!dy) return false;
 	const hover: RollNote | null = roll._getNoteAt(ax, ay);
-	if (!hover || !hover.id || !roll.selectedNotes[hover.id]) return false;
+	if (!hover || !hover.id || !roll.selectedNotes[hover.id]) {
+		reportReject(roll._intents, 'noSelection', 'pointer');
+		return true;
+	}
 	const step = altKey ? 12 : 1;
 	const dir = dy < 0 ? 1 : -1;
 	const ids = Object.keys(roll.selectedNotes);
 	const intents = roll._intents;
 	let changed = false;
+	let hoveredDelta = 0;
 	const now = performance.now();
 	const lastAdjust = wheelPitchUndoAt.get(roll);
 	if (lastAdjust === undefined || now - lastAdjust > WHEEL_PITCH_UNDO_WINDOW) {
@@ -55,16 +71,67 @@ export function _tryWheelPitchAdjust(
 		if (next !== cur) {
 			note.key = next;
 			changed = true;
+			if (id === hover.id) hoveredDelta = next - cur;
 		}
 	}
 	if (changed) {
 		intents?.onNotesChanged?.(roll.getSelectedNotes());
+		intents?.onHint?.({ kind: 'pitch', semitones: hoveredDelta }, 'pointer');
 		// Preview the hovered note at its new pitch
 		const hi = roll._findNoteById(hover.id);
 		if (hi >= 0) intents?.onNotePreview?.(roll.notes[hi].instrument, roll.notes[hi].key);
+	} else {
+		reportReject(intents, 'limit', 'pointer');
 	}
 	roll._fullRedrawNeeded = true;
 	roll.requestRender();
+	return true;
+}
+
+/**
+ * Shifts the pan of the selected notes under the pointer with Alt+Shift+wheel; returns whether the
+ * scroll was consumed.
+ *
+ * The hovered note must already be selected, like the pitch wheel above. One notch is five steps of
+ * the 0–200 stereo field, and the report names the hovered note's new position so the bubble shows
+ * the value the user is listening to.
+ */
+export function _tryWheelPanAdjust(
+	roll: Roll,
+	ax: number,
+	ay: number,
+	dy: number,
+): boolean {
+	if (!dy) return false;
+	const hover: RollNote | null = roll._getNoteAt(ax, ay);
+	if (!hover || !hover.id || !roll.selectedNotes[hover.id]) {
+		reportReject(roll._intents, 'noSelection', 'pointer');
+		return true;
+	}
+	const dir = dy < 0 ? 1 : -1;
+	const changes: { id: string; pan: number }[] = [];
+	let hoveredPan = hover.pan;
+	let hoveredDelta = 0;
+	for (const id of Object.keys(roll.selectedNotes)) {
+		const idx = roll._findNoteById(id);
+		if (idx < 0) continue;
+		const note = roll.notes[idx];
+		const current = typeof note.pan === 'number' ? note.pan : PAN_CENTER;
+		const next = Math.max(0, Math.min(PAN_MAX, current + dir * PAN_STEP));
+		if (id === hover.id) hoveredPan = next;
+		if (next === current) continue;
+		note.pan = next;
+		changes.push({ id, pan: next });
+		if (id === hover.id) hoveredDelta = next - current;
+	}
+	if (changes.length > 0) {
+		roll._intents?.onSetPan?.(changes);
+		roll._intents?.onHint?.({ kind: 'pan', pan: hoveredPan, delta: hoveredDelta }, 'pointer');
+		roll._fullRedrawNeeded = true;
+		roll.requestRender();
+	} else {
+		reportReject(roll._intents, 'limit', 'pointer');
+	}
 	return true;
 }
 
@@ -88,25 +155,37 @@ export function _onWheel(roll: Roll, e: WheelEvent): void {
 	// Empty scroll events (some devices emit all-zero deltas): ignore them
 	if (!dy && !dx) return;
 	const readOnly = roll.isReadOnlyMode?.() === true;
+	if (readOnly && e.altKey) {
+		reportReject(roll._intents, 'readOnly', 'pointer');
+		return;
+	}
 	// Track info bar volume knob: the wheel nudges it by ±2
 	if (!readOnly) {
 		const hit = roll._hitTestTrackPanel?.(e.offsetX, e.offsetY);
 		if (hit && hit.type === 'volume') {
 			const info = roll.getTrackInfo(hit.layer);
-			const val = (info.volume !== undefined ? info.volume : 100) + (dy > 0 ? -2 : 2);
+			const current = info.volume !== undefined ? info.volume : 100;
+			const val = Math.max(0, Math.min(100, current + (dy > 0 ? -2 : 2)));
+			if (val === current) {
+				reportReject(roll._intents, 'limit', 'pointer');
+				return;
+			}
 			roll._intents?.onVolumeChangeStart?.(hit.layer);
 			roll._commitTrackVolume?.(hit.layer, val);
 			return;
 		}
 	}
-	const factor = Math.max(0.2, Math.min(5, 1 - dy * 0.0025));
 	// The zoom anchor is fixed at the top centre of the edit area: it grows about the horizontal centre and spreads downwards from the first layer boundary
 	const ax = roll._currentPanelWidth + (roll.displayWidth - roll._currentPanelWidth) / 2;
 	const ay = roll._editOriginY();
 
 	// Selected note + Alt + hovering it: the wheel retunes it (by octave); a plain wheel always zooms
+	if (!readOnly && e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey
+		&& _tryWheelPanAdjust(roll, e.offsetX, e.offsetY, dy)) {
+		return;
+	}
 	if (!readOnly && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
-		&& _tryWheelPitchAdjust(roll, ax, ay, dy, true)) {
+		&& _tryWheelPitchAdjust(roll, e.offsetX, e.offsetY, dy, true)) {
 		return;
 	}
 
@@ -119,7 +198,17 @@ export function _onWheel(roll: Roll, e: WheelEvent): void {
 		return;
 	}
 	if (dy) {
-		roll.setZoom((roll.zoom || 1) * factor, ax, ay);
+		const travel = (wheelZoomCarry.get(roll) ?? 0) - dy;
+		const steps = Math.trunc(travel / WHEEL_ZOOM_NOTCH);
+		wheelZoomCarry.set(roll, travel - steps * WHEEL_ZOOM_NOTCH);
+		if (steps === 0) return;
+		const direction = steps > 0 ? 1 : -1;
+		const before = roll.zoom || 1;
+		for (let count = 0; count < Math.abs(steps); count += 1) {
+			if (!roll.stepZoom(direction, ax, ay)) break;
+		}
+		if ((roll.zoom || 1) === before) reportReject(roll._intents, 'limit', 'pointer');
+		else roll._intents?.onHint?.({ kind: 'zoom', delta: direction, scale: roll.zoom }, 'pointer');
 		return;
 	}
 	// A trackpad horizontal swipe (deltaX set, deltaY 0) still pans
@@ -138,7 +227,10 @@ export function _onWheel(roll: Roll, e: WheelEvent): void {
  */
 export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean): void {
 	// Touch brush/eraser must only act inside the edit area (the left track panel and timeline are excluded)
-	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
+	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) {
+		reportReject(roll._intents, 'outOfRange', 'pointer');
+		return;
+	}
 	if (roll.currentTool === 'eraser') {
 		// Eraser: single clear entry point (area clear / continuous clear)
 		if (isStart) roll._intents?.onEditStart?.();
@@ -150,7 +242,10 @@ export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean)
 	let brushKey = roll._selectedKey;
 	// Without a pitch picked on the piano keyboard, fall back to the current layer (same as default-tool touch placement, so a brush press still does something)
 	if (brushKey === undefined || brushKey === null || brushKey < 0) brushKey = brushLayer;
-	if (brushLayer < 0 || brushLayer >= roll.trackCount) return;
+	if (brushLayer < 0 || brushLayer >= roll.trackCount) {
+		reportReject(roll._intents, 'outOfRange', 'pointer');
+		return;
+	}
 	// Do not re-place while staying on the same cell (touchmove hovers one cell for several frames)
 	if (!isStart && roll._lastPaintTick === brushTick && roll._lastPaintLayer === brushLayer) return;
 	roll._lastPaintTick = brushTick;

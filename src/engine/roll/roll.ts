@@ -15,6 +15,7 @@
 import type { Timebase } from '@/core/music';
 import { RULER_BAR_HEIGHT, getConfig, getTimelineBarHeight, type RollConfig } from './config';
 import { type Register, vanillaRegisters } from '@/core/music/register';
+import type { MarqueeRect } from './marquee';
 import { bindRollEvents } from './interactions';
 import { bindTouchEvents } from './touch';
 import { bindWheelEvents } from './wheel';
@@ -165,7 +166,7 @@ export class Roll {
 	_dragPreview: Record<string, unknown> | null = null;
 	_hasMoved = false;
 	_isSelecting = false;
-	_selectionRect: { x0: number; y0: number; x1: number; y1: number } | null = null;
+	_selectionRect: MarqueeRect | null = null;
 	/** Desktop click/drag threshold (px). */
 	_dragThreshold = 6;
 	_pendingPlace = false;

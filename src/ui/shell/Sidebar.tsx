@@ -6,7 +6,8 @@
  * active entry is the store's value, so a command that changes the page lights the same button.
  */
 
-import { PAGES, page, setPage } from '@/app/store/page';
+import { runCommand } from '@/app/commands';
+import { PAGES, page } from '@/app/store/page';
 import { t } from '@/app/i18n';
 import { Icon } from '@/ui/primitives';
 import './rail.css';
@@ -25,7 +26,7 @@ export function Sidebar() {
 			title={t(entry.label)}
 			aria-label={t(entry.label)}
 			aria-current={entry.id === active ? 'page' : undefined}
-			onClick={() => setPage(entry.id)}
+			onClick={() => runCommand(`view.page.${entry.id}`)}
 		>
 			<Icon name={entry.icon} />
 		</button>

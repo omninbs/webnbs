@@ -18,6 +18,7 @@ import { dropDuplicates, nudge, quantise, scaleVelocity, transpose } from '../ed
 import { commit, song } from '../store/document';
 import { activeLayer, clearSelection, selectedNotes, setSelection } from '../store/selection';
 import { position } from '../store/transport';
+import { t } from '../i18n';
 import { defineCommands, type Command } from './index';
 
 /** Grid the quantise command snaps to: half a beat, the finest grid a phrase usually needs. */
@@ -44,6 +45,9 @@ export function registerEditingCommands(): void {
 			labelKey: 'menu.edit.copy',
 			run: () => copySelection(song.value, selectedNotes.value),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: { icon: 'Copy' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.cut',
@@ -53,6 +57,9 @@ export function registerEditingCommands(): void {
 				clearSelection();
 			},
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: { icon: 'Scissors' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.paste',
@@ -64,48 +71,93 @@ export function registerEditingCommands(): void {
 				setSelection(new Set(pasted.notes.map((note) => note.id)));
 			},
 			enabled: hasClipboard,
+			blockedKey: 'hint.clipboardEmpty',
+			hint: { icon: 'ClipboardPaste' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.transposeUp',
 			labelKey: 'menu.edit.transposeUp',
 			run: () => commitOps(transpose(selectedIn(song.value), SEMITONE)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'ArrowUp',
+				value: () => ({ text: `+${SEMITONE}`, tone: 'increase' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.transposeDown',
 			labelKey: 'menu.edit.transposeDown',
 			run: () => commitOps(transpose(selectedIn(song.value), -SEMITONE)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'ArrowDown',
+				value: () => ({ text: `-${SEMITONE}`, tone: 'decrease' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.nudgeLeft',
 			labelKey: 'menu.edit.nudgeLeft',
 			run: () => commitOps(nudge(selectedIn(song.value), -1, 0)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'ArrowLeft',
+				value: () => ({ text: `-1 ${t('hint.tickUnit')}`, tone: 'decrease' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.nudgeRight',
 			labelKey: 'menu.edit.nudgeRight',
 			run: () => commitOps(nudge(selectedIn(song.value), 1, 0)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'ArrowRight',
+				value: () => ({ text: `+1 ${t('hint.tickUnit')}`, tone: 'increase' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.quantise',
 			labelKey: 'menu.edit.quantise',
 			run: () => commitOps(quantise(selectedIn(song.value), QUANTISE_STEP)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'Magnet',
+				value: () => ({ text: `${QUANTISE_STEP} ${t('hint.tickUnit')}`, tone: 'normal' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.velocityUp',
 			labelKey: 'menu.edit.velocityUp',
 			run: () => commitOps(scaleVelocity(selectedIn(song.value), VELOCITY_FACTOR)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'Volume2',
+				value: () => ({ text: `×${VELOCITY_FACTOR}`, tone: 'increase' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.velocityDown',
 			labelKey: 'menu.edit.velocityDown',
 			run: () => commitOps(scaleVelocity(selectedIn(song.value), 1 / VELOCITY_FACTOR)),
 			enabled: hasSelection,
+			blockedKey: 'hint.noSelection',
+			hint: {
+				icon: 'Volume1',
+				value: () => ({ text: `×${1 / VELOCITY_FACTOR}`, tone: 'decrease' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'edit.deleteDuplicates',
@@ -115,6 +167,9 @@ export function registerEditingCommands(): void {
 				setSelection(survivingIds(song.value, selectedNotes.value));
 			},
 			enabled: () => dropDuplicates(song.value).length > 0,
+			blockedKey: 'hint.noChange',
+			hint: { icon: 'CopyX' },
+			subject: 'focus',
 		},
 	];
 	defineCommands(commands);

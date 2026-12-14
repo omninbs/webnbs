@@ -46,6 +46,7 @@ import { registerLyricsCommands } from '@/app/commands/lyrics';
 import { registerLyrics2Commands } from '@/app/commands/lyrics2';
 import { registerPageCommands } from '@/app/commands/pages';
 import { installKeymap } from '@/app/keymap';
+import { installOperationFallback } from '@/app/hint-fallback';
 import { t, type TextKey } from '@/app/i18n';
 import { toast } from '@/app/store/ui';
 
@@ -75,6 +76,7 @@ registerLyricsCommands();
 registerLyrics2Commands();
 registerPageCommands();
 installKeymap();
+installOperationFallback();
 
 // Booting never opens a document: an empty session lands on the library page, which offers the
 // recovered draft and the stored files as choices. Restoring is a press, never a side effect.

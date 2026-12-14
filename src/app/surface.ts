@@ -19,8 +19,8 @@ export interface CanvasSurface {
 	getWindow(): RollWindow;
 	/** Scrolls that window, clamped by the surface's own limits. */
 	setWindow(next: RollWindowTarget): void;
-	/** Multiplies the scale around the centre of the drawing area. */
-	zoomBy(factor: number): void;
+	/** Moves the scale one breakpoint in or out around the drawing area centre. */
+	zoomStep(direction: 1 | -1): void;
 	/** Frames the document in the drawing area. */
 	fitContent(): void;
 	/** Returns to the home view: default scale, document floor, first row. */
@@ -43,9 +43,9 @@ export function canvasSurface(): CanvasSurface | null {
 	return mounted;
 }
 
-/** Zooms the mounted canvas around its centre; the surface clamps the scale it can draw. */
-export function zoomCanvasBy(factor: number): void {
-	mounted?.zoomBy(factor);
+/** Steps the mounted canvas one zoom breakpoint; the surface holds the ladder and its limits. */
+export function zoomCanvasStep(direction: 1 | -1): void {
+	mounted?.zoomStep(direction);
 }
 
 /** Returns the mounted canvas to the readable home view rather than a zoom-to-fit. */

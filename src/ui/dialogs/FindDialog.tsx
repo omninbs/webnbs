@@ -535,8 +535,10 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					class="find-nav-btn"
 					id="find-prev"
 					title={t('find.previous')}
-					disabled={results.length < 2}
-					onClick={() => stepFind(-1)}
+					aria-disabled={results.length < 2 || undefined}
+					onClick={() => {
+						if (results.length >= 2) stepFind(-1);
+					}}
 				>
 					↑
 				</button>
@@ -548,8 +550,10 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					class="find-nav-btn"
 					id="find-next"
 					title={t('find.next')}
-					disabled={results.length < 2}
-					onClick={() => stepFind(1)}
+					aria-disabled={results.length < 2 || undefined}
+					onClick={() => {
+						if (results.length >= 2) stepFind(1);
+					}}
 				>
 					↓
 				</button>
@@ -557,8 +561,10 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					type="button"
 					class="find-mini-btn find-select-all"
 					id="find-select-all"
-					disabled={results.length === 0}
-					onClick={() => selectAllMatches()}
+					aria-disabled={results.length === 0 || undefined}
+					onClick={() => {
+						if (results.length > 0) selectAllMatches();
+					}}
 				>
 					{t('dialog.find.scopeAll')}
 				</button>
@@ -638,8 +644,10 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							type="button"
 							class="find-mini-btn"
 							id="find-replace-current"
-							disabled={results.length === 0 || !canReplace}
-							onClick={() => replaceCurrentMatch()}
+							aria-disabled={results.length === 0 || !canReplace || undefined}
+							onClick={() => {
+								if (results.length > 0 && canReplace) replaceCurrentMatch();
+							}}
 						>
 							{t('dialog.replaceCurrent')}
 						</button>
@@ -647,8 +655,10 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							type="button"
 							class="find-mini-btn find-primary"
 							id="find-replace-all"
-							disabled={results.length === 0 || !canReplace}
-							onClick={() => replaceAllMatches()}
+							aria-disabled={results.length === 0 || !canReplace || undefined}
+							onClick={() => {
+								if (results.length > 0 && canReplace) replaceAllMatches();
+							}}
 						>
 							{t('dialog.replaceAll')}
 						</button>

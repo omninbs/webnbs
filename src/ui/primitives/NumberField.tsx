@@ -54,10 +54,11 @@ export function NumberField({
 	function commit(input: string): void {
 		const parsed = Number(input);
 		setDraft(null);
-		if (input.trim() !== '' && Number.isFinite(parsed)) onChange(clamp(parsed, min, max));
+		if (!disabled && input.trim() !== '' && Number.isFinite(parsed)) onChange(clamp(parsed, min, max));
 	}
 
 	function stepBy(delta: number): void {
+		if (disabled) return;
 		setDraft(null);
 		onChange(clamp(roundTo(value + delta, decimals), min, max));
 	}
@@ -111,18 +112,20 @@ export function NumberField({
 					inputMode="decimal"
 					class="p-num-input"
 					value={text}
-					disabled={disabled}
+					aria-disabled={disabled || undefined}
 					aria-label={ariaLabel ?? label}
-					onInput={(event) => setDraft(event.currentTarget.value)}
+					onInput={(event) => {
+						if (!disabled) setDraft(event.currentTarget.value);
+					}}
 					onKeyDown={onKeyDown}
 					onBlur={() => draft !== null && commit(draft)}
 				/>
 				{suffix ? <span class="p-num-unit">{suffix}</span> : null}
 				<span class="p-num-steps" aria-hidden="true">
-					<button type="button" tabIndex={-1} class="p-num-step" disabled={disabled} onClick={() => stepBy(step)}>
+					<button type="button" tabIndex={-1} class="p-num-step" aria-disabled={disabled || undefined} onClick={() => !disabled && stepBy(step)}>
 						<ChevronUp size={8} />
 					</button>
-					<button type="button" tabIndex={-1} class="p-num-step" disabled={disabled} onClick={() => stepBy(-step)}>
+					<button type="button" tabIndex={-1} class="p-num-step" aria-disabled={disabled || undefined} onClick={() => !disabled && stepBy(-step)}>
 						<ChevronDown size={8} />
 					</button>
 				</span>

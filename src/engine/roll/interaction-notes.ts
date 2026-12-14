@@ -13,6 +13,8 @@
  */
 
 import type { Roll, RollNote } from './roll';
+import { reportReject } from './hints';
+import { PAN_CENTER } from '@/core/song/types';
 
 // ============ Intent shapes ============
 /** One note move: a target cell rather than a delta, because several notes sharing a delta can still be clamped to different targets at the edges. */
@@ -30,9 +32,6 @@ export type NewNote = {
 };
 
 // ============ Transient state shapes ============
-/** Marquee: grid coordinates (tick/layer), anchored to cells so it does not drift with the viewport while scrolling. */
-export type MarqueeRect = { tick1: number; layer1: number; tick2: number; layer2: number };
-
 type TrackPanelHitType =
 	| 'delete'
 	| 'selectall'
@@ -339,6 +338,10 @@ export function clearSelection(roll: Roll): void {
 
 /** Selects every note on one layer (the panel's select-all button). */
 export function selectNotesInLayer(roll: Roll, layer: number, additive: boolean): void {
+	if (!roll.notes.some((note) => note.layer === layer)) {
+		reportReject(roll._intents, 'empty');
+		return;
+	}
 	const host = noteHost(roll);
 	if (host.selectNotesInLayer) {
 		host.selectNotesInLayer(layer, additive);
@@ -358,11 +361,15 @@ export function notifySelection(roll: Roll, additive: boolean): void {
 	const notes = selectedNotesOf(roll);
 	roll._intents?.onSelectionChanged?.(notes);
 	roll._intents?.onSelect?.(selectedIds(roll), additive);
+	roll._intents?.onHint?.({ kind: 'select', count: notes.length }, 'pointer');
 }
 
 /** Generic track select: each tap toggles its row, and the last selected row is highlighted. */
 export function toggleTrackSelect(roll: Roll, layer: number): void {
-	if (layer < 0 || layer >= roll.trackCount) return;
+	if (layer < 0 || layer >= roll.trackCount) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const list = roll._trackSelectMode ? roll.compressionSelectedLayers : roll.performanceSelectedLayers;
 	const index = list.indexOf(layer);
 	if (index >= 0) list.splice(index, 1);
@@ -440,14 +447,20 @@ export function addNoteLocal(roll: Roll, note: NewNote): RollNote {
 export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	const tick = roll._screenToTick(x);
 	const layer = roll._screenToLayer(y);
-	if (layer < 0 || layer >= roll.trackCount) return;
+	if (layer < 0 || layer >= roll.trackCount) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const brush = brushConfig(roll);
 	if (brush && brush.mode === 'sustain') {
 		// Sustain placement: a default-tool click triggers it too (overwrite/shrink/skip are handled from the config inside)
 		placeBrushNote(roll, tick, layer, templateKey(roll), true);
 		return;
 	}
-	if (noteAt(roll, x, y)) return;
+	if (noteAt(roll, x, y)) {
+		reportReject(roll._intents, 'occupied');
+		return;
+	}
 	const template = selectionTemplate(roll);
 	const pianoKey = template ? template.key : selectedKey(roll);
 	const useKey = pianoKey >= 0 ? pianoKey : layer;
@@ -457,7 +470,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 		instrument: template ? template.instrument : roll.currentInstrument,
 		key: useKey,
 		velocity: placeVelocity(roll),
-		pan: 50,
+		pan: PAN_CENTER,
 		pitch: 0,
 	};
 	if (roll._intents) {
@@ -471,6 +484,10 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 
 /** Single placement entry: plain or sustain placement, depending on the config. */
 export function placeBrushNote(roll: Roll, tick: number, layer: number, key: number, isStart: boolean): void {
+	if (layer < 0 || layer >= roll.trackCount) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const brush = brushConfig(roll);
 	if (brush && brush.mode === 'sustain') {
 		placeSustainAt(roll, tick, layer, isStart);
@@ -483,16 +500,21 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 		instrument: template ? template.instrument : roll.currentInstrument,
 		key: template ? template.key : key,
 		velocity: placeVelocity(roll),
-		pan: 50,
+		pan: PAN_CENTER,
 		pitch: 0,
 	};
-	if (isStart && roll._intents) {
-		if (roll._intents.onAddNotes) roll._intents.onAddNotes([note]);
-		else roll._intents.onAddNote(note.tick, note.layer, note.key);
-		return;
+	if (isStart) {
+		roll._strokeAdded = 1;
+		if (roll._intents) {
+			if (roll._intents.onAddNotes) roll._intents.onAddNotes([note]);
+			else roll._intents.onAddNote(note.tick, note.layer, note.key);
+			return;
+		}
 	}
 	addNoteLocal(roll, note);
+	if (!isStart) roll._strokeAdded += 1;
 	roll._intents?.onNotesChanged?.([]);
+	if (!isStart) roll._intents?.onHint?.({ kind: 'add', count: roll._strokeAdded }, 'pointer');
 }
 
 /** Returns the note when exactly one is selected, used as the instrument and pitch template for later placement. */
@@ -564,7 +586,7 @@ function sustainGroup(roll: Roll, tick: number, layer: number, key: number): New
 			instrument: roll.currentInstrument,
 			key: key,
 			velocity: velocities[i],
-			pan: 50,
+			pan: PAN_CENTER,
 			pitch: 0,
 		});
 	}
@@ -619,14 +641,20 @@ function placeSustainAt(roll: Roll, tick: number, layer: number, isStart: boolea
 	const keyValue = selectedKey(roll);
 	const key = keyValue >= 0 ? keyValue : layer;
 	const group = sustainGroup(roll, tick, layer, key);
-	if (!group || group.length === 0) return;
+	if (!group || group.length === 0) {
+		reportReject(roll._intents, 'occupied');
+		return;
+	}
+	if (isStart) roll._strokeAdded = group.length;
 	if (isStart && roll._intents?.onAddNotes) {
 		roll._intents.onAddNotes(group);
 	} else if (isStart && roll._intents) {
 		for (const note of group) roll._intents.onAddNote(note.tick, note.layer, note.key);
 	} else {
 		for (const note of group) addNoteLocal(roll, note);
+		if (!isStart) roll._strokeAdded += group.length;
 		roll._intents?.onNotesChanged?.([]);
+		if (!isStart) roll._intents?.onHint?.({ kind: 'add', count: roll._strokeAdded }, 'pointer');
 	}
 	// Preview cue: fires on the first note of one gesture only
 	if (isStart && !roll._intents?.onAddNotes) {
@@ -711,19 +739,28 @@ export function middleEraseAt(roll: Roll, x: number, y: number): void {
 
 /** Eraser: single / chain / area modes (the config comes from the authoring aids). */
 export function eraseAt(roll: Roll, x: number, y: number): void {
-	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
+	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const config = eraserConfig(roll);
 	const mode = config ? config.mode : 'single';
 	if (mode === 'single') {
 		const hit = noteAt(roll, x, y);
-		if (!hit?.id) return;
+		if (!hit?.id) {
+			reportReject(roll._intents, 'empty');
+			return;
+		}
 		removeNotesByIds(roll, [hit.id]);
 		roll._intents?.onNotesChanged?.([]);
 		return;
 	}
 	if (mode === 'chain') {
 		const hit = noteAt(roll, x, y);
-		if (!hit?.id) return;
+		if (!hit?.id) {
+			reportReject(roll._intents, 'empty');
+			return;
+		}
 		const chain = collectChainNotes(roll, hit);
 		removeNotesByIds(roll, chain);
 		roll._intents?.onNotesChanged?.([]);
@@ -732,7 +769,10 @@ export function eraseAt(roll: Roll, x: number, y: number): void {
 	// Area erase
 	const cx = roll._screenToTick(x);
 	const cy = roll._screenToLayer(y);
-	if (cy < 0 || cy >= roll.trackCount) return;
+	if (cy < 0 || cy >= roll.trackCount) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const radius = clampInt(config?.area?.radius, 0, 32, 3);
 	const square = config?.area?.shape === 'square';
 	const ids: string[] = [];
@@ -745,7 +785,10 @@ export function eraseAt(roll: Roll, x: number, y: number): void {
 			: dx * dx + dy * dy <= radius * radius;
 		if (inRange) ids.push(note.id);
 	}
-	if (ids.length === 0) return;
+	if (ids.length === 0) {
+		reportReject(roll._intents, 'empty');
+		return;
+	}
 	removeNotesByIds(roll, ids);
 	roll._intents?.onNotesChanged?.([]);
 }

@@ -24,7 +24,7 @@
  */
 
 import { RENDER_PIXEL_BUDGET, getConfig } from './config';
-import { paintGrid, paintProgressBar, paintTimeline } from './paint-grid';
+import { paintGrid, paintProgressBar, paintSelectionRect, paintTimeline } from './paint-grid';
 import { paintNotes, paintPlaybackOverlay, paintPlayhead } from './paint-notes';
 import { paintTrackPanel } from './paint-panel';
 import type { NoteAnim, Roll } from './roll';
@@ -444,8 +444,9 @@ export const rollRenderMethods = {
 			if (this.isPlaying) this._staticLayerDirty = true;
 		}
 
-		// Dynamic layer: notes → lyric/audio blocks → timeline bar → track info panel covering the notes
+		// Dynamic layer: notes → marquee → lyric/audio blocks → timeline bar → track info panel covering the notes
 		paintNotes(this, ctx);
+		paintSelectionRect(this, ctx);
 		paintTimeline(this, ctx);
 		paintProgressBar(this, ctx);
 		paintTrackPanel(this, ctx);

@@ -385,7 +385,14 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 					<button class="popup-btn popup-btn-cancel" type="button" onClick={onClose}>
 						{t('common.cancel')}
 					</button>
-					<button class="popup-btn popup-btn-primary" type="button" disabled={!canImport} onClick={confirm}>
+					<button
+						class={`popup-btn popup-btn-primary${canImport ? '' : ' disabled'}`}
+						type="button"
+						aria-disabled={!canImport || undefined}
+						onClick={() => {
+							if (canImport) confirm();
+						}}
+					>
 						{t('dialog.import')}
 					</button>
 				</div>

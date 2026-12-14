@@ -290,12 +290,14 @@ export function registerFindCommands(): void {
 			labelKey: 'find.next',
 			run: () => stepFind(1),
 			enabled: () => song.value.notes.length > 0,
+			subject: 'focus',
 		},
 		{
 			id: 'find.previous',
 			labelKey: 'find.previous',
 			run: () => stepFind(-1),
 			enabled: () => song.value.notes.length > 0,
+			subject: 'focus',
 		},
 	]);
 }

@@ -6,7 +6,8 @@
  * projection and a keyboard shortcut lights the same button a click does.
  */
 
-import { setTool, tool, type Tool } from '@/app/store/tool';
+import { runCommand } from '@/app/commands';
+import { tool, type Tool } from '@/app/store/tool';
 import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
@@ -40,7 +41,7 @@ export function CanvasToolBar() {
 						class={`tool-btn${entry.tool === tool.value ? ' active' : ''}`}
 						data-tool={entry.tool}
 						title={binding ? `${label} (${formatBinding(binding)})` : label}
-						onClick={() => setTool(entry.tool)}
+						onClick={() => runCommand(entry.command)}
 					>
 						<Icon name={entry.icon} />
 					</button>

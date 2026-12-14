@@ -4,7 +4,6 @@
    ==================================================================*/
 .toolbar-btn.disabled {
     opacity: 0.35;
-    pointer-events: none;
     cursor: not-allowed;
 }
 

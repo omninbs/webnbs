@@ -23,6 +23,7 @@
  */
 
 import { instrumentColor } from '@/core/song/palette';
+import { PAN_CENTER } from '@/core/song/types';
 import type { PlayHighlight, Roll, RollNote } from './roll';
 
 // ============ Shapes ============
@@ -269,7 +270,7 @@ export const rollNotesMethods = {
 			instrument: draft.instrument !== undefined ? draft.instrument : this.currentInstrument,
 			key: draft.key !== undefined ? draft.key : layer,
 			velocity: draft.velocity || 100,
-			pan: draft.pan || 50,
+			pan: draft.pan ?? PAN_CENTER,
 			pitch: draft.pitch || 0,
 		};
 		this.notes.push(note);

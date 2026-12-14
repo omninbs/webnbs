@@ -132,7 +132,8 @@
 	background: #292929;
 }
 
-.lb-row:disabled {
+.lb-row:disabled,
+.lb-row.disabled {
 	opacity: 0.36;
 	cursor: default;
 }

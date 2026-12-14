@@ -10,6 +10,7 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import { closeMenu, menu } from '@/app/store/menu';
+import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
 import { Icon } from '@/ui/primitives';
 
@@ -50,7 +51,21 @@ export function ContextMenu() {
 						class={`ctx-item${item.disabled ? ' is-disabled' : ''}`}
 						key={`${item.label}-${index}`}
 						onClick={() => {
-							if (item.disabled) return;
+							if (item.disabled) {
+								if (item.label !== '') {
+									showHint(
+										{
+											key: `menu.${item.label}`,
+											icon: item.icon ?? 'Ban',
+											label: t(item.label),
+											value: t('hint.blocked'),
+											tone: 'error',
+										},
+										'pointer',
+									);
+								}
+								return;
+							}
 							item.run?.();
 							closeMenu();
 						}}

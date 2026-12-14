@@ -14,6 +14,7 @@
 import { TICKS_PER_BEAT, barAt } from '@/core/music';
 import { instrumentColor } from '@/core/song/palette';
 import { ORIGIN_SHADE } from './config';
+import { marqueeOf } from './marquee';
 import type { Roll } from './roll';
 
 // ============ Grid geometry ============
@@ -604,34 +605,18 @@ function rebuildMiniMap(roll: Roll, w: number, h: number): MiniMapCache | null {
 }
 
 // ============ Marquee rect ============
-/** The legacy marquee: grid coordinates only (tick/layer), so scrolling or paging cannot make it drift. */
-interface SelectionGridRect {
-	tick1: number;
-	tick2: number;
-	layer1: number;
-	layer2: number;
-}
-
-function isGridSelectionRect(rect: unknown): rect is SelectionGridRect {
-	if (!rect || typeof rect !== 'object') return false;
-	const value = rect as Partial<SelectionGridRect>;
-	return Number.isFinite(value.tick1) && Number.isFinite(value.tick2)
-		&& Number.isFinite(value.layer1) && Number.isFinite(value.layer2);
-}
-
 /**
- * The marquee rect, converted from grid coordinates to screen coordinates so it cannot drift when the view
- * scrolls or pages.
+ * Paints the active marquee over the notes, from its grid coordinates to screen space so scrolling
+ * cannot make it drift.
  *
- * `Roll._selectionRect` is currently declared as screen coordinates `{ x0, y0, x1, y1 }`, which does not
- * match the legacy grid shape; nothing is painted here until the field becomes
- * `{ tick1, tick2, layer1, layer2 }` (see the handover notes).
+ * `_isSelecting` gates the paint and a click that never leaves its first cell is skipped, so a click
+ * on empty space does not flash a one-cell box. The rect belongs to the dynamic pass, never the
+ * cached grid layer.
  */
 export function paintSelectionRect(roll: Roll, ctx: CanvasRenderingContext2D): void {
-	if (!roll._isSelecting || !roll._selectionRect) return;
-	const rect = roll._selectionRect;
-	if (!isGridSelectionRect(rect)) return;
-	// Nothing is painted until the drag leaves the first cell, so a click on empty space does not flash a one-cell box
+	if (!roll._isSelecting) return;
+	const rect = marqueeOf(roll);
+	if (!rect) return;
 	if (rect.tick1 === rect.tick2 && rect.layer1 === rect.layer2) return;
 	const cellH = roll._cfg.cellH * roll._zoomY();
 	const x1 = roll._tickToScreen(rect.tick1);

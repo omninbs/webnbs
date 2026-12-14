@@ -34,14 +34,21 @@
 	background: var(--bg-widget-hover);
 }
 
-.p-btn:not(:disabled):active {
+.p-btn:not(:disabled):not([aria-disabled='true']):active {
 	background: var(--accent);
 	color: var(--text-on-accent);
 }
 
-.p-btn:disabled {
+.p-btn:disabled,
+.p-btn[aria-disabled='true'] {
 	background: var(--bg-widget);
 	color: var(--text-muted);
+	cursor: default;
+}
+
+.popup-btn[aria-disabled='true'],
+.popup-btn.disabled {
+	opacity: 0.45;
 	cursor: default;
 }
 

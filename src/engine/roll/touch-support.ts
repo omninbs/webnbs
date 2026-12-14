@@ -4,8 +4,8 @@
  *
  * The state values exist only because of a touch, so this module is their only writer: the mouse
  * layer adds the drag fields the two inputs share, `initTouchState` seeds the rest before the
- * listeners run, and the conversions are the legacy ones — a marquee holds grid coordinates so
- * scrolling cannot move it, a ruler or playhead drag writes a fractional tick through `onSeek`.
+ * listeners run. A ruler or playhead drag writes a fractional tick through `onSeek`; the marquee
+ * rect itself is owned by `marquee.ts`.
  *
  * The feedback and the auto-scroll are the two loops a resting finger can start: the long press
  * holds its last frame until the release opens a menu, the auto-scroll keeps the marquee fed while
@@ -13,6 +13,7 @@
  */
 
 import type { TrackPanelHit } from './interactions';
+import { marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import type { Roll, RollNote } from './roll';
 
 // ============ Touch state ============
@@ -35,14 +36,6 @@ export type TouchMode =
 	| 'track-drag'
 	| 'lyric-blank'
 	| 'audio-blank';
-
-/** Selection rect: grid coordinates (tick/layer), so scrolling cannot make it drift. */
-export interface SelectionRect {
-	tick1: number;
-	layer1: number;
-	tick2: number;
-	layer2: number;
-}
 
 /** Touch drag state of the volume knob. */
 interface VolumeKnobDrag {
@@ -150,61 +143,9 @@ export function initTouchState(roll: TouchRoll): void {
 }
 
 // ============ State conversions ============
-// `roll.ts` declares `_selectionRect` as a screen rect, but this module, the legacy code and the painters all use a grid rect.
-/** Reads the marquee as a grid rect (the declared screen-rect shape is only kept for compatibility). */
-export function selectionRect(roll: Roll): SelectionRect | null {
-	return roll._selectionRect as unknown as SelectionRect | null;
-}
-
-/** Writes the marquee as a grid rect. */
-export function setSelectionRect(roll: Roll, rect: SelectionRect | null): void {
-	roll._selectionRect = rect as unknown as Roll['_selectionRect'];
-}
-
 /** Reads the touch drag state of the volume knob. */
 export function volumeKnobDrag(roll: Roll): VolumeKnobDrag | null {
 	return roll._volumeKnobDrag as VolumeKnobDrag | null;
-}
-
-/** Clamps marquee coordinates to the valid grid: a pointer over the track panel, timeline or outside the canvas sticks to the edge. */
-function clampSelTick(tick: number): number {
-	return Number.isFinite(tick) ? tick : 0;
-}
-
-function clampSelLayer(roll: Roll, layer: number, y: number): number {
-	const maxLayer = Math.max(0, (roll.trackCount | 0) - 1);
-	if (!Number.isFinite(layer) || layer < 0) {
-		// Cannot map to a track row (timeline / lyric row / outside the canvas): stick to the edge by vertical position
-		if (typeof y === 'number' && roll.trackCount > 0) {
-			const lastRow = roll._rowIndexOfTrack(roll.trackCount - 1);
-			if (lastRow >= 0) {
-				const lastBottom = roll._rowScreenY(lastRow) + roll._cfg.cellH * roll._zoomY();
-				if (y >= lastBottom) return maxLayer;
-			}
-		}
-		return 0;
-	}
-	return Math.min(maxLayer, layer);
-}
-
-/** Builds a selection rect from screen coordinates: only grid coordinates (tick/layer) are stored. */
-export function makeSelectionRect(roll: Roll, x1: number, y1: number, x2: number, y2: number): SelectionRect {
-	return {
-		tick1: clampSelTick(roll._screenToTick(x1)),
-		layer1: clampSelLayer(roll, roll._screenToLayer(y1), y1),
-		tick2: clampSelTick(roll._screenToTick(x2)),
-		layer2: clampSelLayer(roll, roll._screenToLayer(y2), y2),
-	};
-}
-
-/** Builds the selection rect from the fixed grid anchor and the current pointer (the anchor still points at the same cell after scrolling). */
-export function selectionRectTo(roll: Roll, x2: number, y2: number): SelectionRect {
-	return {
-		tick1: roll._selectStartTick,
-		layer1: roll._selectStartLayer,
-		tick2: clampSelTick(roll._screenToTick(x2)),
-		layer2: clampSelLayer(roll, roll._screenToLayer(y2), y2),
-	};
 }
 
 /** Time follows the pointer: shared by ruler and playhead drags, without rounding. */
@@ -215,6 +156,7 @@ export function scrubTo(roll: TouchRoll, x: number): void {
 	roll._fullRedrawNeeded = true;
 	roll.requestRender();
 	roll._intents?.onSeek?.(tick);
+	roll._intents?.onHint?.({ kind: 'seek', tick }, 'pointer');
 }
 
 /** Ends a volume knob drag: commits the final volume (touch has no pointer lock). */
@@ -449,9 +391,9 @@ export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: 
 				// Recompute the marquee after scrolling: the anchor is a fixed grid cell, the current corner follows the pointer
 				if (roll._edgeCurrentX != null) {
 					const curY = roll._edgeCurrentY ?? 0;
-					if (roll._isSelecting && selectionRect(roll)) {
+					if (roll._isSelecting && marqueeOf(roll)) {
 						const rect = selectionRectTo(roll, roll._edgeCurrentX, curY);
-						setSelectionRect(roll, rect);
+						setMarquee(roll, rect);
 						roll._selectByRect(rect.tick1, rect.layer1, rect.tick2, rect.layer2, roll._edgeAdditive || false);
 					}
 				}

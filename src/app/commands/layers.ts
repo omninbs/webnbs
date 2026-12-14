@@ -11,7 +11,7 @@
 import { commit, song } from '../store/document';
 import { createLayer } from '@/core/song/song';
 import type { Layer } from '@/core/song/types';
-import { defineCommands } from './index';
+import { defineCommands, switchHint } from './index';
 import { t } from '../i18n';
 
 function withLayer(index: number, patch: Partial<Layer>): Layer[] {
@@ -19,6 +19,9 @@ function withLayer(index: number, patch: Partial<Layer>): Layer[] {
 }
 
 export function registerLayerCommands(): void {
+	// The bubble reads the state the switch just left behind; the row it toggled cannot be found
+	// from the list once the toggle has run.
+	let muted = false;
 	defineCommands([
 		{
 			id: 'layer.add',
@@ -27,6 +30,7 @@ export function registerLayerCommands(): void {
 				const layers = [...song.value.layers, createLayer(`Layer ${song.value.layers.length + 1}`)];
 				commit({ kind: 'set-layers', layers });
 			},
+			hint: { icon: 'Plus' },
 		},
 		{
 			id: 'layer.duplicate',
@@ -36,6 +40,9 @@ export function registerLayerCommands(): void {
 				if (!last) return;
 				commit({ kind: 'set-layers', layers: [...song.value.layers, createLayer(t('roll.layerCopy', { name: last.name }))] });
 			},
+			enabled: () => song.value.layers.length > 0,
+			blockedKey: 'hint.empty',
+			hint: { icon: 'Copy' },
 		},
 		{
 			id: 'layer.toggleMute',
@@ -43,8 +50,10 @@ export function registerLayerCommands(): void {
 			run: () => {
 				const index = song.value.layers.findIndex((layer) => layer.locked);
 				const at = index === -1 ? 0 : index;
-				commit({ kind: 'set-layers', layers: withLayer(at, { locked: !song.value.layers[at]?.locked }) });
+				muted = !song.value.layers[at]?.locked;
+				commit({ kind: 'set-layers', layers: withLayer(at, { locked: muted }) });
 			},
+			hint: { icon: 'VolumeX', value: () => switchHint(muted, 'decrease') },
 		},
 		{
 			id: 'layer.removeEmpty',
@@ -55,6 +64,13 @@ export function registerLayerCommands(): void {
 				if (layers.length === 0 || layers.length === song.value.layers.length) return;
 				commit({ kind: 'set-layers', layers });
 			},
+			enabled: () => {
+				const used = new Set(song.value.notes.map((note) => note.layer));
+				const kept = song.value.layers.filter((_, index) => used.has(index));
+				return kept.length > 0 && kept.length < song.value.layers.length;
+			},
+			blockedKey: 'hint.noChange',
+			hint: { icon: 'Trash2' },
 		},
 	]);
 }

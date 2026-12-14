@@ -17,6 +17,7 @@
 
 import type { Roll } from './roll';
 import type { Timebase } from '@/core/music';
+import { clipSpot, spotBounds, type HintSpot } from './hints';
 
 /** Canvas extent in CSS pixels, measured from the mounted container. */
 export interface SurfaceSize {
@@ -121,11 +122,11 @@ export const rollSurfaceMethods = {
 	},
 
 	/** Multiplies the scale by a factor around the centre of the drawing area, inside the roll's limits. */
-	zoomBy(this: Roll, factor: number): void {
-		if (!Number.isFinite(factor) || factor <= 0) return;
+	/** Moves the scale one stop in or out around the centre of the drawing area. */
+	zoomStep(this: Roll, direction: 1 | -1): void {
 		const centreX = this._editOriginX() + Math.max(0, this.displayWidth - this._editOriginX()) / 2;
 		const centreY = this._editOriginY() + this._visibleEditHeight() / 2;
-		this.setZoom(this.zoom * factor, centreX, centreY);
+		this.stepZoom(direction, centreX, centreY);
 	},
 
 	/**
@@ -163,6 +164,32 @@ export const rollSurfaceMethods = {
 		));
 		this.setZoom(scale);
 		this.setWindow({ leftTick: startTick, topRow: 0 });
+	},
+
+	/** Viewport rectangle of the selected notes, or `null` when nothing selected is on screen. */
+	focusSpot(this: Roll): HintSpot | null {
+		const cellW = this._cfg.cellW * this._zoomX();
+		const cellH = this._cfg.cellH * this._zoomY();
+		if (!(cellW > 0) || !(cellH > 0)) return null;
+		const bounds = this.canvas.getBoundingClientRect();
+		const clip: HintSpot = {
+			left: bounds.left + this._currentPanelWidth,
+			top: bounds.top + this._editOriginY(),
+			width: Math.max(0, bounds.width - this._currentPanelWidth),
+			height: Math.max(0, bounds.height - this._editOriginY()),
+		};
+		const spots: HintSpot[] = [];
+		for (const note of this.notes) {
+			if (!note.id || !this.selectedNotes[note.id]) continue;
+			spots.push({
+				left: bounds.left + this._tickToScreen(note.tick),
+				top: bounds.top + this._layerToScreen(note.layer),
+				width: cellW,
+				height: cellH,
+			});
+		}
+		const box = spotBounds(spots);
+		return box ? clipSpot(box, clip) : null;
 	},
 
 	/** Sets whether the frame hook keeps the playhead in view; the transport's follow preference lands here. */

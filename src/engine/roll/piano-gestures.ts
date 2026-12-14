@@ -23,6 +23,7 @@ import {
 	clampCamera,
 	isBlackKey,
 	keyBlackRect,
+	keyToY,
 	pointOfElement,
 	rectBetween,
 	tickToX,
@@ -36,6 +37,7 @@ import type { PianoCamera, SurfaceRect } from './piano-layout';
 import type { PianoScene } from './piano-paint';
 import { focuses, scopeOf } from './piano-scope';
 import type { PianoPlacement, PianoWindowIntents } from './piano-window';
+import { clipSpot, reportReject, spotBounds, type HintSpot } from './hints';
 
 const WHEEL_ZOOM_RATE = 0.0015;
 
@@ -82,6 +84,8 @@ export interface PianoGestures {
 	zoomRows(next: number, anchorY: number): void;
 	wheel(event: WheelEvent): void;
 	keyDown(event: KeyboardEvent): void;
+	/** Viewport rectangle of the selected notes, or `null` when nothing selected is on screen. */
+	focusSpot(): HintSpot | null;
 	/** Drops the velocity preview, for a view that is being retargeted at another song. */
 	forgetVelocity(): void;
 }
@@ -105,6 +109,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	let velPointer: number | null = null;
 	let velValue = 100;
 	let velTargets: number[] = [];
+	let marqueeKey: string | null = null;
+	let marqueeBase: ReadonlySet<number> = new Set();
 
 	const inFocus = (note: Note): boolean => focuses(scopeOf(scene), note);
 
@@ -135,6 +141,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		zoomRows,
 		wheel,
 		keyDown,
+		focusSpot,
 		forgetVelocity() {
 			velocityOverride.clear();
 		},
@@ -162,6 +169,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			mode = 'seek';
 			seekTick = tickAtFloat(point.x);
 			intents.onSeek(seekTick);
+			intents.onHint?.({ kind: 'seek', tick: seekTick }, 'pointer');
 			return;
 		}
 		if (point.x < KEYBOARD_WIDTH) {
@@ -172,11 +180,13 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			preview.pressKey = axis;
 			host.refresh();
 			if (key >= KEY_MIN && key <= KEY_MAX) intents.onPreview(scene.activeInstrument, key);
+			else reportReject(intents, 'outOfRange', 'pointer');
 			return;
 		}
 		const cell = cellAt(point.x, point.y);
 		if (!cell) {
 			mode = 'idle';
+			reportReject(intents, 'outOfRange', 'pointer');
 			return;
 		}
 		const hit = hitNoteAtCell(cell.tick, cell.key);
@@ -184,17 +194,23 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			mode = 'erase';
 			strokeCell = cell;
 			if (hit) rememberErased(hit);
+			else reportReject(intents, 'empty', 'pointer');
 			return;
 		}
 		if (hit) {
 			intents.onPreview(hit.instrument, hit.key);
 			movingIds = scene.selection.has(hit.id) ? [...scene.selection] : [hit.id];
-			if (!scene.selection.has(hit.id)) intents.onSelect([hit.id], additive);
+			if (!scene.selection.has(hit.id)) {
+				intents.onSelect([hit.id], additive);
+				intents.onHint?.({ kind: 'select', count: additive ? scene.selection.size + 1 : 1 }, 'pointer');
+			}
 			mode = 'move';
 			return;
 		}
 		if (scene.tool === 'select') {
 			mode = 'select';
+			marqueeKey = null;
+			marqueeBase = new Set(scene.selection);
 			return;
 		}
 		mode = 'draw';
@@ -242,6 +258,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			if (Math.abs(tick - seekTick) < 1e-4) return;
 			seekTick = tick;
 			intents.onSeek(tick);
+			intents.onHint?.({ kind: 'seek', tick }, 'pointer');
 			return;
 		}
 		if (mode === 'draw') {
@@ -260,6 +277,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			for (const tick of ticksBetween(strokeCell, cell)) {
 				const hit = hitNoteAtCell(tick, cell.key);
 				if (hit) rememberErased(hit);
+				else reportReject(intents, 'empty', 'pointer');
 			}
 			strokeCell = cell;
 			return;
@@ -270,13 +288,19 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		}
 		if (mode === 'move') {
 			preview.moveActive = true;
-			preview.dragTick = Math.round((point.x - startX) / scene.camera.pxPerTick);
-			preview.dragKey = -Math.round((point.y - startY) / scene.camera.pxPerKey);
+			const dragTick = Math.round((point.x - startX) / scene.camera.pxPerTick);
+			const dragKey = -Math.round((point.y - startY) / scene.camera.pxPerKey);
+			if (dragTick !== preview.dragTick || dragKey !== preview.dragKey) {
+				preview.dragTick = dragTick;
+				preview.dragKey = dragKey;
+				intents.onHint?.({ kind: 'move', deltaTick: dragTick, deltaRow: dragKey, rowKind: 'key' }, 'pointer');
+			}
 			host.refresh();
 			return;
 		}
 		if (mode === 'select') {
 			preview.marquee = rectBetween(startX, startY, point.x, point.y);
+			applyMarqueeSelection(preview.marquee);
 			host.refresh();
 		}
 	}
@@ -300,13 +324,19 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 				tick: cell.tick,
 				key: registerOf(scene.song, scene.activeInstrument).key(rowOf(cell.key)),
 			})));
-		} else if (mode === 'erase' && erased.length > 0) intents.onDeleteNotes(erased);
+			intents.onHint?.({ kind: 'add', count: preview.pending.length }, 'pointer');
+		} else if (mode === 'erase' && erased.length > 0) {
+			intents.onDeleteNotes(erased);
+			intents.onHint?.({ kind: 'delete', count: erased.length }, 'pointer');
+		}
+		else if (mode === 'erase') reportReject(intents, 'empty', 'pointer');
 		else if (mode === 'move' && (preview.dragTick !== 0 || preview.dragKey !== 0)) {
 			intents.onMoveNotes(movingIds, preview.dragTick, preview.dragKey);
 		} else if (mode === 'select' && dragged && preview.marquee) {
-			intents.onSelect(idsInRect(preview.marquee), additive);
+			applyMarqueeSelection(preview.marquee);
 		} else if (mode === 'select' && !dragged && !additive) {
 			intents.onSelect([], false);
+			intents.onHint?.({ kind: 'select', count: 0 }, 'pointer');
 		}
 	}
 
@@ -325,6 +355,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		strokeCell = null;
 		strokeRow = 0;
 		preview.erased = new Set<number>();
+		marqueeKey = null;
+		marqueeBase = new Set();
 	}
 
 	/** Ticks a pointer move covers, ordered from just after `from` up to and including `to`. */
@@ -338,22 +370,38 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		return ticks;
 	}
 
-	/** Adds one empty cell to the draw preview, skipping a repeated cell and an occupied slot. */
+	/** Adds one empty cell to the draw preview, reporting the running count or the occupied conflict. */
 	function rememberPlacement(cell: PianoPlacement): void {
-		if (noteAtSlot(cell.tick, cell.key, scene.activeLayer)) return;
+		if (noteAtSlot(cell.tick, cell.key, scene.activeLayer)) {
+			reportReject(intents, 'occupied', 'pointer');
+			return;
+		}
 		const key = `${cell.tick}:${cell.key}`;
 		if (pendingKeys.has(key)) return;
 		pendingKeys.add(key);
 		preview.pending.push(cell);
+		intents.onHint?.({ kind: 'add', count: preview.pending.length }, 'pointer');
 		host.refresh();
 	}
 
-	/** Adds one note id to the erase preview. */
+	/** Adds one note id to the erase preview and reports the running count. */
 	function rememberErased(note: Note): void {
 		if (preview.erased.has(note.id)) return;
 		preview.erased.add(note.id);
 		erased.push(note.id);
+		intents.onHint?.({ kind: 'delete', count: erased.length }, 'pointer');
 		host.refresh();
+	}
+
+	/** Updates the live selection while a marquee drag changes the notes it covers. */
+	function applyMarqueeSelection(area: SurfaceRect): void {
+		const ids = idsInRect(area);
+		const next = additive ? [...new Set([...marqueeBase, ...ids])] : ids;
+		const key = next.join(',');
+		if (key === marqueeKey) return;
+		marqueeKey = key;
+		intents.onSelect(next, false);
+		intents.onHint?.({ kind: 'select', count: next.length }, 'pointer');
 	}
 
 	/** Velocity press: pick the nearest in-scope note and preview its velocity while dragging. */
@@ -366,6 +414,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		velPointer = event.pointerId;
 		host.velocityCanvas.setPointerCapture(event.pointerId);
 		velTargets = targets.map((note) => note.id);
+		velValue = targets[0]?.velocity ?? 100;
 		applyVelocityPoint(point.y);
 	}
 
@@ -393,9 +442,12 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	function applyVelocityPoint(y: number): void {
 		const top = 18;
 		const bottom = Math.max(top + 4, scene.velocitySize.height - 6);
-		velValue = Math.round(clamp((bottom - y) / (bottom - top) * 100, 0, 100));
+		const next = Math.round(clamp((bottom - y) / (bottom - top) * 100, 0, 100));
+		const delta = next - velValue;
+		velValue = next;
 		for (const id of velTargets) velocityOverride.set(id, velValue);
 		host.refreshVelocity();
+		if (delta !== 0) intents.onHint?.({ kind: 'velocity', velocity: next, delta }, 'pointer');
 	}
 
 	/** Notes at the tick nearest to a lane X, within the legacy tolerance. */
@@ -458,17 +510,31 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 
 	/** Row-height zoom around a screen Y, keeping the pitch under the anchor fixed. */
 	function zoomRows(next: number, anchorY: number): void {
+		const before = scene.camera.pxPerKey;
 		const camera = zoomRowsAt(scene.camera, scene.size, scene.song, next, anchorY);
-		if (camera === scene.camera) return;
+		if (camera === scene.camera) {
+			reportReject(intents, 'limit', 'pointer');
+			return;
+		}
 		host.setCamera(camera);
+		if (camera.pxPerKey !== before) {
+			intents.onHint?.({ kind: 'zoom', delta: camera.pxPerKey > before ? 1 : -1 }, 'pointer');
+		}
 		host.refreshVelocity();
 	}
 
 	/** Tick-density zoom around a screen X, keeping the tick under the anchor fixed. */
 	function zoomTicks(factor: number, anchorX: number): void {
+		const before = scene.camera.pxPerTick;
 		const camera = zoomTicksAt(scene.camera, scene.size, scene.song, factor, anchorX);
-		if (camera === scene.camera) return;
+		if (camera === scene.camera) {
+			reportReject(intents, 'limit', 'pointer');
+			return;
+		}
 		host.setCamera(camera);
+		if (camera.pxPerTick !== before) {
+			intents.onHint?.({ kind: 'zoom', delta: camera.pxPerTick > before ? 1 : -1 }, 'pointer');
+		}
 		host.refreshVelocity();
 	}
 
@@ -483,8 +549,15 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		}
 		const ids = [...scene.selection];
 		if (event.key === 'Delete' || event.key === 'Backspace') {
-			if (ids.length === 0) return;
+			if (ids.length === 0) {
+				reportReject(intents, 'noSelection', 'keyboard');
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
+			const spot = focusSpot();
 			intents.onDeleteNotes(ids);
+			intents.onHint?.({ kind: 'delete', count: ids.length }, 'keyboard', spot);
 			event.preventDefault();
 			event.stopPropagation();
 			return;
@@ -500,10 +573,39 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	/** Reports one keyboard nudge as a move, consumed only when there is a selection. */
 	function moveSelection(deltaTick: number, deltaKey: number, event: KeyboardEvent): void {
 		const ids = [...scene.selection];
-		if (ids.length === 0) return;
+		if (ids.length === 0) {
+			reportReject(intents, 'noSelection', 'keyboard');
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		const spot = focusSpot();
 		intents.onMoveNotes(ids, deltaTick, deltaKey);
+		intents.onHint?.({ kind: 'move', deltaTick, deltaRow: deltaKey, rowKind: 'key' }, 'keyboard', spot);
 		event.preventDefault();
 		event.stopPropagation();
+	}
+
+	/** Viewport rectangle of the selected notes, clipped to the grid. */
+	function focusSpot(): HintSpot | null {
+		const bounds = host.canvas.getBoundingClientRect();
+		const clip: HintSpot = {
+			left: bounds.left + KEYBOARD_WIDTH,
+			top: bounds.top + RULER_HEIGHT,
+			width: Math.max(0, bounds.width - KEYBOARD_WIDTH),
+			height: Math.max(0, bounds.height - RULER_HEIGHT),
+		};
+		const width = Math.max(scene.camera.pxPerTick, 4);
+		const height = scene.camera.pxPerKey;
+		const spots: HintSpot[] = [];
+		for (const note of scene.song.notes) {
+			if (!scene.selection.has(note.id)) continue;
+			const x = tickToX(scene.camera, note.tick);
+			const y = keyToY(scene.camera, registerOf(scene.song, note.instrument).rowOf(note));
+			spots.push({ left: bounds.left + x, top: bounds.top + y, width, height });
+		}
+		const box = spotBounds(spots);
+		return box ? clipSpot(box, clip) : null;
 	}
 
 	function pointOf(event: { clientX: number; clientY: number }): { x: number; y: number } {

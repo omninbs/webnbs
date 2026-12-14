@@ -27,9 +27,14 @@ export function Checkbox({ checked, onChange, label, disabled = false, ariaLabel
 				type="checkbox"
 				class="p-check-input"
 				checked={checked}
-				disabled={disabled}
+				aria-disabled={disabled || undefined}
 				aria-label={ariaLabel}
-				onChange={(event) => onChange(event.currentTarget.checked)}
+				onClick={(event) => {
+					if (disabled) event.preventDefault();
+				}}
+				onChange={(event) => {
+					if (!disabled) onChange(event.currentTarget.checked);
+				}}
 			/>
 			<span class="p-check-box" />
 			{label ? <span class="p-check-label">{label}</span> : null}

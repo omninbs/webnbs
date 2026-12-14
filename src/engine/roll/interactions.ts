@@ -19,7 +19,10 @@
  */
 
 import type { Roll, RollNote, TrackInfo } from './roll';
-import type { MarqueeRect, NoteMove, NewNote, PanelHover, TrackDragKind, TrackPanelHit } from './interaction-notes';
+import type { HintSource, HintSpot, RollHint } from './hints';
+import { reportReject } from './hints';
+import type { NoteMove, NewNote, PanelHover, TrackDragKind, TrackPanelHit } from './interaction-notes';
+import type { MarqueeRect } from './marquee';
 import {
 	clearSelection,
 	closeRollOverlays,
@@ -68,22 +71,19 @@ import {
 	contextMenu,
 	endPlaybackViewHold,
 	finalizeDragMove,
-	makeSelectionRect,
 	mouseMove,
 	mouseUp,
 	moveSelectedNotes,
 	removeOverlappedNotes,
 	scrubTo,
 	seekToTick,
-	selectByRect,
-	selectionRectTo,
-	setMarquee,
 	showRollContextMenu,
 	snapDragPositions,
 	stopEdgeAutoScroll,
 	updateDragPreview,
 	updateEdgeAutoScroll,
 } from './interaction-pointer';
+import { makeSelectionRect, selectByRect, selectionRectTo, setMarquee } from './marquee';
 
 // ============ Intents ============
 export type { NoteMove, NewNote } from './interaction-notes';
@@ -101,6 +101,8 @@ export interface RollIntents {
 	onDeleteNotes(ids: string[]): void;
 	onSelect(ids: string[], additive?: boolean): void;
 	onSeek(tick: number): void;
+	/** Structured feedback for the shell's hint bubble; the surface never names a word. */
+	onHint?(hint: RollHint, source: HintSource, spot?: HintSpot | null): void;
 
 	// ---- Bulk placement / edit transactions ----
 	/** A batch of notes (sustain placement). When absent, `onAddNote` is called per note. */
@@ -109,6 +111,8 @@ export interface RollIntents {
 	onEditStart?(): void;
 	/** This layer already wrote the notes into its own state, so the app layer can sync. */
 	onNotesChanged?(notes: RollNote[]): void;
+	/** Stereo positions a pan gesture wrote; one call carries every changed selected note. */
+	onSetPan?(changes: readonly { id: string; pan: number }[]): void;
 	onSelectionChanged?(notes: RollNote[]): void;
 	/** Previews one note (clicking an existing note / the placement cue). */
 	onNotePreview?(instrument: number, key: number): void;
@@ -165,8 +169,7 @@ export function setRollIntents(roll: Roll, intents: RollIntents | null): void {
  *
  * `roll.ts` declares only the few the gesture tests read; the rest are the same-named fields of the legacy
  * prototype. All of them are initialised in `bindRollEvents`, so they are still undefined before the events
- * are bound. The marquee is written into `_selectionRect` (whose type is a pixel shape, while the painters
- * read it as a grid shape — see `marqueeOf`).
+ * are bound. The marquee rect lives in `_selectionRect` and is accessed only through `marquee.ts`.
  */
 declare module './roll' {
 	interface Roll extends RollInteractionMethods {
@@ -182,6 +185,7 @@ declare module './roll' {
 		_erasedNoteIds: Record<string, boolean>;
 		_lastPaintTick: number;
 		_lastPaintLayer: number;
+		_strokeAdded: number;
 		_timelineDragStartX: number;
 		_timelineDragMoved: boolean;
 		_lyricLaneClick: boolean;
@@ -254,7 +258,10 @@ export function bindRollEvents(roll: Roll): void {
 		contextMenu(roll, e);
 	});
 	listen(canvas, 'dblclick', (e: MouseEvent) => {
-		if (isReadOnlyMode(roll)) return;
+		if (isReadOnlyMode(roll)) {
+			reportReject(roll._intents, 'readOnly');
+			return;
+		}
 		if (tryVolumeKnobDoubleClick(roll, e)) return;
 		roll._intents?.onLaneDoubleClick?.(e.clientX, e.clientY);
 	});
@@ -294,6 +301,7 @@ function initInteractionState(roll: Roll): void {
 	roll._erasedNoteIds = {};
 	roll._lastPaintTick = Number.NaN;
 	roll._lastPaintLayer = -1;
+	roll._strokeAdded = 0;
 	roll._timelineDragStartX = 0;
 	roll._timelineDragMoved = false;
 	roll._lyricLaneClick = false;
@@ -449,7 +457,10 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	// Lyric/audio lane rows: clear the note selection first, then hand over to the track subsystem; only the press is swallowed here, so nothing is misplaced
 	const laneKind = laneAt(roll, y);
 	if (e.button === 0 && laneKind && x >= pw) {
-		if (isReadOnlyMode(roll)) return;
+		if (isReadOnlyMode(roll)) {
+			reportReject(roll._intents, 'readOnly');
+			return;
+		}
 		if (laneKind.kind === 'lyric') roll._lyricLaneClick = true;
 		else roll._audioLaneClick = true;
 		clearSelection(roll);
@@ -476,7 +487,10 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	if (e.button === 0 && y >= roll._cfg.timelineHeight && x >= pw && grabPlayhead(roll, x, y)) return;
 
 	// Read-only mode: only pan / progress bar / ruler / playhead remain
-	if (isReadOnlyMode(roll)) return;
+	if (isReadOnlyMode(roll)) {
+		reportReject(roll._intents, 'readOnly');
+		return;
+	}
 
 	if (x < pw && y >= roll._cfg.timelineHeight && e.button === 0 && pressTrackPanel(roll, e, x, y)) return;
 
@@ -515,6 +529,8 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 			roll._lastPaintTick = brushTick;
 			roll._lastPaintLayer = brushLayer;
 			placeBrushNote(roll, brushTick, brushLayer, brushKey, true);
+		} else {
+			reportReject(roll._intents, 'outOfRange');
 		}
 		return;
 	}
@@ -574,10 +590,11 @@ function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, additive
 }
 
 /**
- * Press on an empty cell: starts the marquee and decides whether the release places a note.
+ * Press on an empty cell: arms a marquee and a note placement on the same press.
  *
- * With a selection already present this press is a "deselect", and the release must not place anything
- * (the same legacy test), otherwise every attempt to clear the selection would leave an extra note behind.
+ * A plain click places a note on release even when a selection already exists, so the first click is
+ * never consumed by clearing the selection. Dragging past the threshold cancels the placement and
+ * turns the gesture into a marquee.
  */
 function pressEmpty(roll: Roll, x: number, y: number, additive: boolean): void {
 	const hadSelection = selectionCount(roll) > 0;
@@ -585,7 +602,7 @@ function pressEmpty(roll: Roll, x: number, y: number, additive: boolean): void {
 	roll._selectStartTick = roll._screenToTick(x);
 	roll._selectStartLayer = roll._screenToLayer(y);
 	setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
-	roll._pendingPlace = !additive && !hadSelection;
+	roll._pendingPlace = !additive;
 	if (!additive) clearSelection(roll);
 	if (hadSelection) {
 		roll._fullRedrawNeeded = true;
@@ -686,4 +703,5 @@ function leaveCanvas(roll: Roll): void {
 // ============ Public exports ============
 export { ROLL_OVERLAY_IDS, setAssistEngineConfig } from './interaction-notes';
 export { showRollContextMenu } from './interaction-pointer';
-export type { MarqueeRect, TrackPanelHit } from './interaction-notes';
+export type { MarqueeRect } from './marquee';
+export type { TrackPanelHit } from './interaction-notes';

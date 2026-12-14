@@ -16,6 +16,8 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { IconName } from '@/app/icons';
 import { closePianoWindow } from '@/app/commands/piano-window';
 import { t } from '@/app/i18n';
+import { showRollHint } from '@/app/hint-format';
+import { attachFocusSpot } from '@/app/store/hint';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { auditionPicked, onNoteHeard, seekTo } from '@/app/playback';
 import { commit, song } from '@/app/store/document';
@@ -142,6 +144,9 @@ export function PianoPage() {
 			onSeek(tick) {
 				seekTo(tick);
 			},
+			onHint(hint, source, spot) {
+				showRollHint(hint, source, spot);
+			},
 			onPreview(instrument, key) {
 				auditionPicked({ instrument, key, velocity: 100, pan: 100, detune: 0 });
 			},
@@ -165,9 +170,11 @@ export function PianoPage() {
 				closePianoWindow();
 			},
 		});
+		const releaseHintSpot = attachFocusSpot(() => instance.focusSpot());
 		handle.current = instance;
 		fillChromeIcons(host.current);
 		return () => {
+			releaseHintSpot();
 			instance.dispose();
 			document.body.classList.remove('view-piano');
 			setListenFilter(null);

@@ -13,10 +13,9 @@ import { useState } from 'preact/hooks';
 import { runCommand, isEnabled } from '@/app/commands';
 import { commit, song } from '@/app/store/document';
 import { assistOpen } from '@/app/store/assist';
-import { openDialog } from '@/app/store/ui';
+import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
 import { FunctionsMenu } from '@/ui/shell/FunctionsMenu';
-import { setPage } from '@/app/store/page';
 import { AssistPanel } from '@/ui/shell/AssistPanel';
 import { Icon } from '@/ui/primitives';
 
@@ -29,8 +28,26 @@ export function Toolbar() {
 	const commitTempo = (raw: string): void => {
 		const value = Number.parseFloat(raw);
 		setDraft(null);
-		if (!Number.isFinite(value) || value <= 0) return;
-		commit({ kind: 'set-metadata', patch: { tempo: Math.min(512, Math.max(0.01, value)) } });
+		if (!Number.isFinite(value) || value <= 0) {
+			showHint(
+				{ key: 'tempo', icon: 'Clock', label: t('dialog.tempo'), value: t('hint.blocked'), tone: 'error' },
+				'pointer',
+			);
+			return;
+		}
+		const previous = song.value.tempo;
+		const next = Math.min(512, Math.max(0.01, value));
+		commit({ kind: 'set-metadata', patch: { tempo: next } });
+		showHint(
+			{
+				key: 'tempo',
+				icon: 'Clock',
+				label: t('dialog.tempo'),
+				value: String(next),
+				tone: next > previous ? 'increase' : next < previous ? 'decrease' : 'normal',
+			},
+			'pointer',
+		);
 	};
 
 	return (
@@ -52,19 +69,19 @@ export function Toolbar() {
 
 			<div class="toolbar-section">
 				<button
-					class="toolbar-btn"
+					class={`toolbar-btn${isEnabled('edit.undo') ? '' : ' disabled'}`}
 					id="btn-undo"
 					title={t('nbs.undoCtrlZ')}
-					disabled={!isEnabled('edit.undo')}
+					aria-disabled={!isEnabled('edit.undo')}
 					onClick={() => runCommand('edit.undo')}
 				>
 					<Icon name="RotateCcw" class="icon" />
 				</button>
 				<button
-					class="toolbar-btn"
+					class={`toolbar-btn${isEnabled('edit.redo') ? '' : ' disabled'}`}
 					id="btn-redo"
 					title={t('nbs.redoCtrlY')}
-					disabled={!isEnabled('edit.redo')}
+					aria-disabled={!isEnabled('edit.redo')}
 					onClick={() => runCommand('edit.redo')}
 				>
 					<Icon name="RotateCw" class="icon" />
@@ -98,7 +115,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					id="btn-settings"
 					title={t('common.settings')}
-					onClick={() => setPage('settings')}
+					onClick={() => runCommand('view.page.settings')}
 				>
 					<Icon name="Settings" class="icon" />
 				</button>
@@ -106,7 +123,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					id="btn-about"
 					title={t('nbs.about')}
-					onClick={() => openDialog('about')}
+					onClick={() => runCommand('help.about')}
 				>
 					<Icon name="Info" class="icon" />
 				</button>
@@ -123,7 +140,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					id="btn-custom-instruments"
 					title={t('dialog.customInstrument')}
-					onClick={() => openDialog('instruments')}
+					onClick={() => runCommand('app.instruments')}
 				>
 					<Icon name="AudioWaveform" class="icon" />
 				</button>
@@ -131,7 +148,20 @@ export function Toolbar() {
 					class="toolbar-btn"
 					id="btn-functions"
 					title={t('nbs.tools')}
-					onClick={() => setMenuOpen((open) => !open)}
+					onClick={() => {
+						const open = !menuOpen;
+						setMenuOpen(open);
+						showHint(
+							{
+								key: 'menu.functions',
+								icon: 'Table2',
+								label: t('nbs.tools'),
+								value: open ? t('hint.on') : t('hint.off'),
+								tone: open ? 'increase' : 'decrease',
+							},
+							'pointer',
+						);
+					}}
 				>
 					<Icon name="Table2" class="icon" />
 				</button>

@@ -17,6 +17,7 @@ export function registerInstrumentCommands(): void {
 			id: 'app.instruments',
 			labelKey: 'menu.app.instruments',
 			run: () => void openDialog('instruments'),
+			hint: { icon: 'AudioWaveform' },
 		},
 	]);
 }

@@ -13,9 +13,9 @@ import { defineCommands } from './index';
 
 export function registerPageCommands(): void {
 	defineCommands([
-		{ id: 'view.page.library', labelKey: 'page.library', run: () => setPage('library') },
-		{ id: 'view.page.nbs', labelKey: 'rail.nbs', run: () => setPage('nbs') },
-		{ id: 'view.page.piano', labelKey: 'page.pianoView', run: () => setPage('piano') },
-		{ id: 'view.page.settings', labelKey: 'page.settingsPage', run: () => setPage('settings') },
+		{ id: 'view.page.library', labelKey: 'page.library', run: () => setPage('library'), hint: { icon: 'Folder' } },
+		{ id: 'view.page.nbs', labelKey: 'rail.nbs', run: () => setPage('nbs'), hint: { icon: 'Table2' } },
+		{ id: 'view.page.piano', labelKey: 'page.pianoView', run: () => setPage('piano'), hint: { icon: 'Keyboard' } },
+		{ id: 'view.page.settings', labelKey: 'page.settingsPage', run: () => setPage('settings'), hint: { icon: 'Settings' } },
 	]);
 }

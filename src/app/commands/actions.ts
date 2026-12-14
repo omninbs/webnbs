@@ -19,7 +19,7 @@ import { clearDraft } from '@/engine/io/storage';
 import { addNoteAt, deleteNotes } from '../editing/notes';
 import { pausePlayback, seekTo, startPlayback, stopPlayback } from '../playback';
 import { frameSong, revealPlayhead } from '../follow';
-import { zoomCanvasBy, fitCanvas } from '../surface';
+import { zoomCanvasStep, fitCanvas } from '../surface';
 import {
 	canRedo,
 	canUndo,
@@ -32,12 +32,12 @@ import {
 	song,
 	undo,
 } from '../store/document';
-import { toggleFps } from '../store/fps';
+import { toggleFps, showFps } from '../store/fps';
 import { saveDocumentToHistory } from '../store/documents';
 import { selectedNotes, setSelection } from '../store/selection';
 import { playing, position } from '../store/transport';
 import { toast } from '../store/ui';
-import { defineCommands, type Command } from './index';
+import { defineCommands, switchHint, type Command } from './index';
 import { hasNotes } from './availability';
 import { t } from '../i18n';
 import { openDialog } from '../store/ui';
@@ -199,6 +199,9 @@ export async function openDroppedFile(file: File): Promise<void> {
 }
 
 export function registerActions(): void {
+	// The transport hint names the state the press asked for: startPlayback becomes audible one
+	// engine handshake later, so playing.value is still false at the moment the bubble is read.
+	let playbackOn = false;
 	const commands: Command[] = [
 		{
 			id: 'file.new',
@@ -208,58 +211,83 @@ export function registerActions(): void {
 				frameSong();
 				toast(t('toast.newSong'));
 			},
+			hint: { icon: 'FilePlus2' },
 		},
-		{ id: 'file.open', labelKey: 'menu.file.open', run: openFile },
+		{ id: 'file.open', labelKey: 'menu.file.open', run: openFile, hint: { icon: 'FolderOpen' } },
 		{
 			id: 'file.save',
 			labelKey: 'menu.file.save',
 			run: saveFile,
+			hint: { icon: 'Save' },
 		},
-		{ id: 'file.importMidi', labelKey: 'menu.file.importMidi', run: importMidi },
+		{ id: 'file.importMidi', labelKey: 'menu.file.importMidi', run: importMidi, hint: { icon: 'FileInput' } },
 		{
 			id: 'file.exportMidi',
 			labelKey: 'menu.file.exportMidi',
 			run: exportMidi,
 			visible: () => hasNotes.value,
+			blockedKey: 'hint.empty',
+			hint: { icon: 'FileAudio' },
 		},
 		{
 			id: 'file.exportWav',
 			labelKey: 'menu.file.exportWav',
 			run: exportWav,
 			visible: () => hasNotes.value,
+			blockedKey: 'hint.empty',
+			hint: { icon: 'AudioWaveform' },
 		},
 		{
 			id: 'edit.undo',
 			labelKey: 'menu.edit.undo',
 			run: undo,
 			enabled: () => canUndo.value,
+			blockedKey: 'hint.nothingToUndo',
+			hint: { icon: 'RotateCcw' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.redo',
 			labelKey: 'menu.edit.redo',
 			run: redo,
 			enabled: () => canRedo.value,
+			blockedKey: 'hint.nothingToRedo',
+			hint: { icon: 'RotateCw' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.delete',
 			labelKey: 'menu.edit.delete',
 			run: () => deleteNotes([...selectedNotes.value]),
 			enabled: () => selectedNotes.value.size > 0,
+			blockedKey: 'hint.noSelection',
+			hint: { icon: 'Trash2' },
+			subject: 'focus',
 		},
 		{
 			id: 'edit.selectAll',
 			labelKey: 'menu.edit.selectAll',
 			run: () => setSelection(song.value.notes.map((note) => note.id)),
+			hint: {
+				icon: 'SquareDashed',
+				value: () => ({ text: String(selectedNotes.value.size), tone: 'info' }),
+			},
+			subject: 'focus',
 		},
 		{
 			id: 'transport.toggle',
 			labelKey: 'transport.play',
 			run() {
+				playbackOn = !playing.value;
 				if (playing.value) pausePlayback();
 				else startPlayback();
 			},
+			hint: {
+				icon: 'Play',
+				value: () => switchHint(playbackOn),
+			},
 		},
-		{ id: 'transport.stop', labelKey: 'transport.stop', run: stopPlayback },
+		{ id: 'transport.stop', labelKey: 'transport.stop', run: stopPlayback, hint: { icon: 'Square' } },
 		{
 			id: 'transport.seekStart',
 			labelKey: 'transport.seekStart',
@@ -267,6 +295,7 @@ export function registerActions(): void {
 				seekTo(0);
 				revealPlayhead();
 			},
+			hint: { icon: 'SkipBack' },
 		},
 		{
 			id: 'transport.seekEnd',
@@ -275,6 +304,7 @@ export function registerActions(): void {
 				seekTo(contentLength(song.value));
 				revealPlayhead();
 			},
+			hint: { icon: 'SkipForward' },
 		},
 		{
 			id: 'transport.toggleLoop',
@@ -284,15 +314,29 @@ export function registerActions(): void {
 				const loop = song.value.loop;
 				commit({ kind: 'set-metadata', patch: { loop: { ...loop, enabled: !loop.enabled } } });
 			},
+			hint: {
+				icon: 'Repeat',
+				value: () => switchHint(song.value.loop.enabled),
+			},
 		},
-		{ id: 'view.zoomIn', labelKey: 'menu.view.zoomIn', run: () => zoomCanvasBy(1.25) },
-		{ id: 'view.zoomOut', labelKey: 'menu.view.zoomOut', run: () => zoomCanvasBy(0.8) },
-		{ id: 'view.fit', labelKey: 'menu.view.fit', run: fitCanvas },
-		{ id: 'view.fps', labelKey: 'menu.view.fps', run: toggleFps },
+		{ id: 'view.zoomIn', labelKey: 'menu.view.zoomIn', run: () => zoomCanvasStep(1), hint: { icon: 'Plus' } },
+		{ id: 'view.zoomOut', labelKey: 'menu.view.zoomOut', run: () => zoomCanvasStep(-1), hint: { icon: 'Minus' } },
+		{ id: 'view.fit', labelKey: 'menu.view.fit', run: fitCanvas, hint: { icon: 'Scaling' } },
+		{
+			id: 'view.fps',
+			labelKey: 'menu.view.fps',
+			run: toggleFps,
+			hint: {
+				icon: 'Gauge',
+				value: () => switchHint(showFps.value),
+			},
+		},
 		{
 			id: 'note.add',
 			labelKey: 'menu.edit.addNote',
 			run: () => addNoteAt(position.value),
+			hint: { icon: 'Plus' },
+			subject: 'focus',
 		},
 	];
 	defineCommands(commands);

@@ -32,6 +32,19 @@ export type TimelineMapMode = 'pitch' | 'track';
 /** Timeline bar position: 'top' (default) / 'bottom'. */
 export type TimelinePosition = 'top' | 'bottom';
 
+/** Discrete zoom ladder; both ends include a stop so stepping in and out retraces the scale exactly. */
+export const ZOOM_STOPS: readonly number[] = [0.15, 0.2, 0.25, 0.33, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+
+/** The next zoom stop beyond `scale` in `direction`, or `null` when no stop remains. */
+export function nextZoomStop(scale: number, direction: 1 | -1): number | null {
+	if (direction > 0) return ZOOM_STOPS.find((stop) => stop > scale + 1e-6) ?? null;
+	for (let index = ZOOM_STOPS.length - 1; index >= 0; index -= 1) {
+		const stop = ZOOM_STOPS[index];
+		if (stop < scale - 1e-6) return stop;
+	}
+	return null;
+}
+
 /**
  * Timeline bar, frame metrics and zoom of `Roll`.
  *
@@ -167,7 +180,7 @@ export const rollChromeMethods = {
 
 	/** Sets the overall zoom (0.15~4); when an anchor is given, the world point under it stays put. */
 	setZoom(this: Roll, zoom: number, anchorX?: number, anchorY?: number): void {
-		const newZoom = Math.max(0.15, Math.min(4, zoom));
+		const newZoom = Math.max(ZOOM_STOPS[0], Math.min(ZOOM_STOPS[ZOOM_STOPS.length - 1], zoom));
 		if (anchorX !== undefined && anchorY !== undefined) {
 			const cellW = this._cfg.cellW;
 			const cellH = this._cfg.cellH;
@@ -189,6 +202,14 @@ export const rollChromeMethods = {
 		}
 		this._fullRedrawNeeded = true;
 		this.requestRender();
+	},
+
+	/** Moves the overall zoom one stop along the ladder; false when the ladder has no next stop. */
+	stepZoom(this: Roll, direction: 1 | -1, anchorX?: number, anchorY?: number): boolean {
+		const next = nextZoomStop(this.zoom || 1, direction);
+		if (next === null) return false;
+		this.setZoom(next, anchorX, anchorY);
+		return true;
 	},
 
 	/**

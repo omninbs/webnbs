@@ -187,8 +187,8 @@ function CommandRows(props: { actions: readonly Action[] }) {
 					<button
 						key={action.command}
 						type="button"
-						class="lb-row"
-						disabled={!enabled}
+						class={`lb-row${enabled ? '' : ' disabled'}`}
+						aria-disabled={!enabled || undefined}
 						onClick={() => runCommand(action.command)}
 					>
 						<Icon name={action.icon} class="lb-row-icon" />
@@ -241,10 +241,11 @@ function RecentRow(props: { entry: StoredDocument }) {
 		<li class={`lb-recent${entry.missing ? ' is-missing' : ''}`}>
 			<button
 				type="button"
-				class="lb-row"
+				class={`lb-row${entry.missing ? ' disabled' : ''}`}
 				title={entry.date}
-				disabled={entry.missing}
+				aria-disabled={entry.missing || undefined}
 				onClick={() => {
+					if (entry.missing) return;
 					if (!openStored(entry.id)) toast(t('library.localDataHasBeen'), 'error');
 				}}
 			>

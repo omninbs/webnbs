@@ -18,6 +18,7 @@
 
 import type { Song } from '@/core/song/types';
 import { KEY_MAX } from '@/core/song/types';
+import type { HintSource, HintSpot, RollHint } from './hints';
 import { KEY_WINDOW, keyOf, registerOf, rowOf } from '@/core/music/register';
 import { timebaseOf } from '@/core/music';
 import {
@@ -95,6 +96,8 @@ export interface PianoWindowIntents {
 	onDeleteNotes(ids: readonly number[]): void;
 	onSelect(ids: readonly number[], additive: boolean): void;
 	onSeek(tick: number): void;
+	/** Structured feedback for the shell's hint bubble; the surface never names a word. */
+	onHint?(hint: RollHint, source: HintSource, spot?: HintSpot | null): void;
 	onPreview(instrument: number, key: number): void;
 	onSetVelocity(ids: readonly number[], velocity: number): void;
 	onToolChange(tool: PianoWindowTool): void;
@@ -135,6 +138,8 @@ export interface PianoWindowHandle {
 		tracks: readonly PianoWindowChoice[],
 		instruments: readonly PianoWindowChoice[],
 	): void;
+	/** Viewport rectangle of the selected notes, or `null` when nothing selected is on screen. */
+	focusSpot(): HintSpot | null;
 	fit(): void;
 	dispose(): void;
 }
@@ -308,6 +313,9 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 		},
 		setChoices(nextTracks, nextInstruments) {
 			applyChoices(nextTracks, nextInstruments);
+		},
+		focusSpot() {
+			return gestures.focusSpot();
 		},
 		fit,
 		dispose,

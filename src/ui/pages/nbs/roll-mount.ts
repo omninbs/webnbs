@@ -20,6 +20,8 @@ import type { NoteMove, RollIntents } from '@/engine/roll/interactions';
 import { commit, song } from '@/app/store/document';
 import { currentInstrument, selectedNotes, setSelection } from '@/app/store/selection';
 import { seek, followPlayhead } from '@/app/store/transport';
+import { showRollHint } from '@/app/hint-format';
+import { attachFocusSpot } from '@/app/store/hint';
 import { preferences } from '@/app/store/ui';
 import {
 	frameLimit,
@@ -80,6 +82,7 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	const roll: Roll = createRoll(canvas);
 	// The app drives this canvas from now on; no page keeps a camera of its own beside it.
 	const releaseSurface = attachCanvasSurface(roll);
+	const releaseHintSpot = attachFocusSpot(() => roll.focusSpot());
 	setRollIntents(roll, intents(roll));
 	const stopAudio = watchAudioToRoll(roll);
 	const stopDisplay = effect(() => {
@@ -162,6 +165,7 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 			roll.setPanelCollapsed(width > 10);
 		},
 		dispose() {
+			releaseHintSpot();
 			stopAudio();
 			stopDisplay();
 			stopSettings();
@@ -212,6 +216,7 @@ function intents(roll: Roll): RollIntents {
 			const occupant = noteAt(song.value, tick, layer);
 			commit(occupant ? [{ kind: 'remove-notes', ids: [occupant.id] }, { kind: 'add-notes', notes: [note] }] : { kind: 'add-notes', notes: [note] });
 			setSelection([note.id]);
+			showRollHint({ kind: 'add', count: 1 }, 'pointer');
 		},
 		onAddNotes(notes) {
 			const ops: EditOp[] = [];
@@ -232,18 +237,32 @@ function intents(roll: Roll): RollIntents {
 			}
 			commit(ops);
 			setSelection(ids);
+			showRollHint({ kind: 'add', count: ids.length }, 'pointer');
 		},
 		onMoveNotes(moves) {
 			commit(movesOf(moves));
 		},
 		onDeleteNotes(ids) {
 			commit({ kind: 'remove-notes', ids: ids.map(Number) });
+			if (ids.length > 0) showRollHint({ kind: 'delete', count: ids.length }, 'pointer');
 		},
 		onSelect(ids) {
 			setSelection(ids.map(Number));
 		},
 		onSeek(tick) {
 			seek(tick);
+		},
+		onHint(hint, source, spot) {
+			showRollHint(hint, source, spot);
+		},
+		onSetPan(changes) {
+			commit(
+				changes.map((change) => ({
+					kind: 'update-notes',
+					ids: [Number(change.id)],
+					patch: { pan: change.pan },
+				})),
+			);
 		},
 		onNotePreview(instrument, key) {
 			audition({ instrument, key, velocity: 100, pan: 100, detune: 0 });

@@ -17,16 +17,19 @@ export function registerPreferencesCommands(): void {
 			id: 'app.preferences',
 			labelKey: 'menu.app.preferences',
 			run: () => setPage('settings'),
+			hint: { icon: 'Settings' },
 		},
 		{
 			id: 'help.about',
 			labelKey: 'menu.help.about',
 			run: () => void openDialog('about'),
+			hint: { icon: 'Info' },
 		},
 		{
 			id: 'help.shortcuts',
 			labelKey: 'menu.help.shortcuts',
 			run: () => void openDialog('shortcuts'),
+			hint: { icon: 'Keyboard' },
 		},
 	]);
 }

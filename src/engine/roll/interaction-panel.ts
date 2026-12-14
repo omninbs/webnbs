@@ -26,6 +26,7 @@ import {
 	type TrackPanelHit,
 } from './interaction-notes';
 import type { Roll, TrackInfo } from './roll';
+import { reportReject } from './hints';
 
 // ============ Constants ============
 /** Volume-knob drag sensitivity: 0.4% per pixel. */
@@ -335,6 +336,7 @@ export function handleTrackPanelHit(
 	};
 	roll.setTrackInfo(hit.layer, updated);
 	intents?.onTrackChanged?.(hit.layer, updated);
+	if (hit.type === 'mute') intents?.onHint?.({ kind: 'toggle', target: 'mute', on: updated.muted }, 'pointer');
 	roll._fullRedrawNeeded = true;
 	roll.render();
 }
@@ -346,7 +348,9 @@ export function handleTrackPanelHit(
  * resulting rows back through `setSoloedLayers`; nothing here keeps a solo of its own.
  */
 export function toggleTrackSolo(roll: Roll, layer: number): void {
+	const on = !roll.getTrackInfo(layer).solo;
 	roll._intents?.onToggleSolo?.(layer);
+	roll._intents?.onHint?.({ kind: 'toggle', target: 'solo', on }, 'pointer');
 }
 
 // ============ Panel menus ============
@@ -382,6 +386,7 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 		const updated: TrackInfo = { name: next.name, muted: !next.muted, solo: next.solo, volume: next.volume };
 		roll.setTrackInfo(layer, updated);
 		roll._intents?.onTrackChanged?.(layer, updated);
+		roll._intents?.onHint?.({ kind: 'toggle', target: 'mute', on: updated.muted }, 'pointer');
 		roll._fullRedrawNeeded = true;
 		roll.render();
 	});
@@ -461,8 +466,10 @@ function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 export function previewTrackVolume(roll: Roll, layer: number, value: number): number {
 	const clamped = Math.max(0, Math.min(100, Math.round(value)));
 	const info = roll.getTrackInfo(layer);
+	if (clamped !== Math.round(value)) reportReject(roll._intents, 'limit');
 	if (info.volume === clamped) return clamped;
 	roll.setTrackInfo(layer, { name: info.name, muted: info.muted, solo: info.solo, volume: clamped });
+	roll._intents?.onHint?.({ kind: 'volume', volume: clamped, delta: clamped - (info.volume ?? 100) }, 'pointer');
 	roll._fullRedrawNeeded = true;
 	roll.render();
 	return clamped;
@@ -481,6 +488,11 @@ export function tryVolumeKnobDoubleClick(roll: Roll, e: MouseEvent): boolean {
 	if (x >= roll._currentPanelWidth || y < roll._cfg.timelineHeight) return false;
 	const hit = hitTestTrackPanel(roll, x, y);
 	if (!hit || hit.type !== 'volume') return false;
+	const info = roll.getTrackInfo(hit.layer);
+	if ((info.volume !== undefined ? info.volume : 100) === 100) {
+		reportReject(roll._intents, 'noChange');
+		return true;
+	}
 	roll._intents?.onVolumeChangeStart?.(hit.layer);
 	commitTrackVolume(roll, hit.layer, 100);
 	return true;
@@ -752,6 +764,12 @@ function commitTrackReorder(roll: Roll, from: number, to: number, kind: string):
 	if (fromRow.type !== 'track' || toRow.type !== 'track') return;
 	if (roll._intents?.onReorderTrack) {
 		roll._intents.onReorderTrack(fromRow.layer, toRow.layer);
+		if (fromRow.layer !== toRow.layer) {
+			roll._intents.onHint?.(
+				{ kind: 'move', deltaTick: 0, deltaRow: toRow.layer - fromRow.layer, rowKind: 'track' },
+				'pointer',
+			);
+		}
 		return;
 	}
 	// Without a reorder callback, fall back to moving one row at a time

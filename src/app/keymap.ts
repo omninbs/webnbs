@@ -11,6 +11,8 @@
  */
 
 import { runCommand } from './commands/index';
+import { t } from './i18n';
+import { showHint } from './store/hint';
 import { dialogs } from './store/ui';
 
 export const COMMAND_BINDINGS: Readonly<Record<string, readonly string[]>> = {
@@ -100,10 +102,28 @@ export function installKeymap(): () => void {
 		// A modal owns every key while it is open, and a handler that already took the key keeps it —
 		// which is what a dialog closing on Escape looks like by the time the event reaches here.
 		if (isEditable(event.target) || event.defaultPrevented || dialogs.value.length > 0) return;
-		const command = BINDINGS[combo(event)];
-		if (!command) return;
+		const id = combo(event);
+		const command = BINDINGS[id];
+		if (!command) {
+			if (!id) return;
+			// Another handler may consume the key later in this event; only a truly unhandled key is reported.
+			queueMicrotask(() => {
+				if (event.defaultPrevented) return;
+				showHint(
+					{
+						key: `key.${id}`,
+						icon: 'Keyboard',
+						label: t('hint.unbound'),
+						value: formatBinding(id),
+						tone: 'error',
+					},
+					'keyboard',
+				);
+			});
+			return;
+		}
 		event.preventDefault();
-		runCommand(command);
+		runCommand(command, 'keyboard');
 	};
 	window.addEventListener('keydown', onKeyDown);
 	return () => window.removeEventListener('keydown', onKeyDown);

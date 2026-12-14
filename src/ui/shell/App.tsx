@@ -23,6 +23,7 @@ import { LibraryPage } from '@/ui/pages/library/LibraryPage';
 import { SettingsPage } from '@/ui/pages/settings/SettingsPage';
 import { DialogHost } from '../dialogs/DialogHost';
 import { ToastHost } from '@/ui/primitives';
+import { HintBubble } from './HintBubble';
 import { toasts } from '@/app/store/ui';
 import { page } from '@/app/store/page';
 import { closeMenu } from '@/app/store/menu';
@@ -95,6 +96,7 @@ export function App() {
 			<div id="track-more-menu" class="context-menu" style="display:none" />
 			<DialogHost />
 			<ToastHost toasts={toasts.value} />
+			<HintBubble />
 		</div>
 	);
 }

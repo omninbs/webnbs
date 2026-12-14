@@ -65,11 +65,13 @@ export function Button({
 	return (
 		<button
 			type="button"
-			class={cx('popup-btn', VARIANT_CLASS[variant], size === 'sm' && 'popup-btn-sm', extra)}
+			class={cx('popup-btn', VARIANT_CLASS[variant], size === 'sm' && 'popup-btn-sm', disabled && 'disabled', extra)}
 			data-primary={variant === 'primary' ? 'true' : undefined}
-			disabled={disabled}
+			aria-disabled={disabled || undefined}
 			title={title}
-			onClick={onClick}
+			onClick={(event) => {
+				if (!disabled) onClick?.(event);
+			}}
 		>
 			{icon ? <span class="popup-btn-icon">{icon}</span> : null}
 			{children}
@@ -90,12 +92,14 @@ export function IconButton({
 	return (
 		<button
 			type="button"
-			class={cx('p-btn', 'p-icon-btn', `p-btn--${variant}`, size === 'sm' && 'p-control--sm', extra)}
+			class={cx('p-btn', 'p-icon-btn', `p-btn--${variant}`, size === 'sm' && 'p-control--sm', disabled && 'disabled', extra)}
 			aria-label={title}
 			title={title}
 			aria-pressed={pressed}
-			disabled={disabled}
-			onClick={onClick}
+			aria-disabled={disabled || undefined}
+			onClick={(event) => {
+				if (!disabled) onClick?.(event);
+			}}
 		>
 			{icon}
 		</button>

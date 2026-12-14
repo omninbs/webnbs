@@ -14,16 +14,13 @@
  * instead of reimplemented: lyric/audio blocks report the press through `onLanePress`.
  */
 
+import { makeSelectionRect, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import type { Roll } from './roll';
 import {
 	applyPinchZoom,
 	finishKnobDrag,
 	initTouchState,
-	makeSelectionRect,
 	scrubTo,
-	selectionRect,
-	selectionRectTo,
-	setSelectionRect,
 	volumeKnobDrag,
 	_cancelLongPress,
 	_fadeOutAnimation,
@@ -322,7 +319,7 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		roll._isSelecting = true;
 		roll._selectStartTick = roll._screenToTick(x);
 		roll._selectStartLayer = roll._screenToLayer(y);
-		setSelectionRect(roll, makeSelectionRect(roll, x, y, x, y));
+		setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
 	}
 	// Everything else: on mobile a tap on empty space does not clear the selection, only the deselect button does
 
@@ -464,7 +461,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 			roll._isSelecting = true;
 			roll._selectStartTick = roll._screenToTick(roll._dragStartX);
 			roll._selectStartLayer = roll._screenToLayer(roll._dragStartY);
-			setSelectionRect(roll, makeSelectionRect(roll, roll._dragStartX, roll._dragStartY, x, y));
+			setMarquee(roll, makeSelectionRect(roll, roll._dragStartX, roll._dragStartY, x, y));
 		}
 	}
 
@@ -502,7 +499,7 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 		}
 	} else if (roll._touchMode === 'drag-select') {
 		const rectNow = selectionRectTo(roll, x, y);
-		setSelectionRect(roll, rectNow);
+		setMarquee(roll, rectNow);
 		roll._selectByRect(rectNow.tick1, rectNow.layer1, rectNow.tick2, rectNow.layer2, true);
 		_updateEdgeAutoScroll(roll, x, y, true);
 		roll._fullRedrawNeeded = true;
@@ -627,11 +624,11 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 
 	if (roll._touchMode === 'drag-select') {
 		_stopEdgeAutoScroll(roll);
-		const rect = selectionRect(roll);
+		const rect = marqueeOf(roll);
 		if (rect) roll._selectByRect(rect.tick1, rect.layer1, rect.tick2, rect.layer2, true);
 		roll._touchMode = 'none';
 		roll._isSelecting = false;
-		roll._selectionRect = null;
+		setMarquee(roll, null);
 		roll._fullRedrawNeeded = true;
 		roll.render();
 		return;
@@ -706,4 +703,5 @@ export function bindTouchEvents(roll: Roll): void {
 // Before the split these symbols were exported straight from this module; callers only know `./touch`, so they are forwarded unchanged.
 export { _cancelLongPress, _fadeOutAnimation, _startLongPressAnimation, _startLongPressTimer } from './touch-support';
 export { _startEdgeAutoScroll, _stopEdgeAutoScroll, _updateEdgeAutoScroll } from './touch-support';
-export type { SelectionRect, TouchMode } from './touch-support';
+export type { TouchMode } from './touch-support';
+export type { MarqueeRect } from './marquee';
