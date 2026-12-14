@@ -6,15 +6,16 @@
  * builds a menu of its own.
  *
  * Items are plain data: a label, an icon, an optional shortcut hint and a run callback. A divider is
- * an item with no label.
+ * an item with no label and no icon, which is why both fields are nullable.
  */
 
 import { signal } from '@preact/signals';
+import type { IconName } from '@/app/icons';
 import type { TextKey } from '@/app/i18n';
 
 export interface MenuItem {
 	label: TextKey | '';
-	icon: string;
+	icon: IconName | null;
 	shortcut?: string;
 	disabled?: boolean;
 	run?: () => void;

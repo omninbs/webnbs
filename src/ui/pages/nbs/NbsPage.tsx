@@ -14,7 +14,9 @@ import './nbs.css';
 import { CanvasToolBar } from './CanvasToolBar';
 import { PianoRollView } from './PianoRollView';
 import { StatusBar } from './StatusBar';
+import { activeVoices } from '@/app/store/voices';
 import { t } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 
 export function NbsPage() {
 	return (
@@ -26,9 +28,13 @@ export function NbsPage() {
 			>
 				<PianoRollView />
 				<CanvasToolBar />
-				<div class="voice-status" id="voice-status" title={t('nbs.voices')}>
-					<i class="fa-solid fa-volume-high" />
-					<span id="voice-count">0</span>
+				<div
+					class={`voice-status${activeVoices.value > 0 ? ' active' : ''}`}
+					id="voice-status"
+					title={t('nbs.voices')}
+				>
+					<Icon name="Volume2" />
+					<span id="voice-count">{activeVoices.value}</span>
 				</div>
 			</div>
 			<StatusBar />

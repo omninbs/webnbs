@@ -38,7 +38,7 @@ import { selectedNotes, setSelection } from '../store/selection';
 import { playing, position } from '../store/transport';
 import { toast } from '../store/ui';
 import { defineCommands, type Command } from './index';
-import { hasDocument, hasNotes } from './availability';
+import { hasNotes } from './availability';
 import { t } from '../i18n';
 import { openDialog } from '../store/ui';
 
@@ -214,7 +214,6 @@ export function registerActions(): void {
 			id: 'file.save',
 			labelKey: 'menu.file.save',
 			run: saveFile,
-			visible: () => hasDocument.value,
 		},
 		{ id: 'file.importMidi', labelKey: 'menu.file.importMidi', run: importMidi },
 		{

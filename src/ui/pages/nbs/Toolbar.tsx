@@ -10,7 +10,7 @@
  */
 
 import { useState } from 'preact/hooks';
-import { runCommand, isEnabled, isVisible } from '@/app/commands';
+import { runCommand, isEnabled } from '@/app/commands';
 import { commit, song } from '@/app/store/document';
 import { assistOpen } from '@/app/store/assist';
 import { openDialog } from '@/app/store/ui';
@@ -18,6 +18,7 @@ import { t } from '@/app/i18n';
 import { FunctionsMenu } from '@/ui/shell/FunctionsMenu';
 import { setPage } from '@/app/store/page';
 import { AssistPanel } from '@/ui/shell/AssistPanel';
+import { Icon } from '@/ui/primitives';
 
 export function Toolbar() {
 	const [draft, setDraft] = useState<string | null>(null);
@@ -35,16 +36,14 @@ export function Toolbar() {
 	return (
 		<div class="toolbar" id="toolbar">
 			<div class="toolbar-section">
-				{isVisible('file.save') ? (
-					<button
-						class="toolbar-btn"
-						id="btn-save"
-						title={t('toolbar.save')}
-						onClick={() => runCommand('file.save')}
-					>
-						<i class="fa-solid fa-floppy-disk icon" />
-					</button>
-				) : null}
+				<button
+					class="toolbar-btn"
+					id="btn-save"
+					title={t('toolbar.save')}
+					onClick={() => runCommand('file.save')}
+				>
+					<Icon name="Save" class="icon" />
+				</button>
 				<span class="toolbar-divider" />
 				<span class="toolbar-title" id="toolbar-title">
 					<span id="song-name">{document.name || 'webnbs'}</span>
@@ -59,7 +58,7 @@ export function Toolbar() {
 					disabled={!isEnabled('edit.undo')}
 					onClick={() => runCommand('edit.undo')}
 				>
-					<i class="fa-solid fa-rotate-left icon" />
+					<Icon name="RotateCcw" class="icon" />
 				</button>
 				<button
 					class="toolbar-btn"
@@ -68,7 +67,7 @@ export function Toolbar() {
 					disabled={!isEnabled('edit.redo')}
 					onClick={() => runCommand('edit.redo')}
 				>
-					<i class="fa-solid fa-rotate-right icon" />
+					<Icon name="RotateCw" class="icon" />
 				</button>
 			</div>
 
@@ -101,7 +100,7 @@ export function Toolbar() {
 					title={t('common.settings')}
 					onClick={() => setPage('settings')}
 				>
-					<i class="fa-solid fa-gear icon" />
+					<Icon name="Settings" class="icon" />
 				</button>
 				<button
 					class="toolbar-btn"
@@ -109,7 +108,7 @@ export function Toolbar() {
 					title={t('nbs.about')}
 					onClick={() => openDialog('about')}
 				>
-					<i class="fa-solid fa-circle-info icon" />
+					<Icon name="Info" class="icon" />
 				</button>
 				<button
 					class={`toolbar-btn${assistOpen.value ? ' active' : ''}`}
@@ -118,7 +117,7 @@ export function Toolbar() {
 					aria-pressed={assistOpen.value}
 					onClick={() => runCommand(assistOpen.value ? 'assist.close' : 'assist.open')}
 				>
-					<i class="fa-solid fa-wand-magic-sparkles icon" />
+					<Icon name="Sparkles" class="icon" />
 				</button>
 				<button
 					class="toolbar-btn"
@@ -126,7 +125,7 @@ export function Toolbar() {
 					title={t('dialog.customInstrument')}
 					onClick={() => openDialog('instruments')}
 				>
-					<i class="fa-solid fa-wave-square icon" />
+					<Icon name="AudioWaveform" class="icon" />
 				</button>
 				<button
 					class="toolbar-btn"
@@ -134,7 +133,7 @@ export function Toolbar() {
 					title={t('nbs.tools')}
 					onClick={() => setMenuOpen((open) => !open)}
 				>
-					<i class="fa-solid fa-table-cells-large icon" />
+					<Icon name="Table2" class="icon" />
 				</button>
 			</div>
 

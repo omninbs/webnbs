@@ -34,7 +34,7 @@ function UnreadableImport({ onClose }: { onClose: () => void }) {
 	return (
 		<Dialog
 			title={t('cmd.audioImport')}
-			icon="fa-file-import"
+			icon="FileInput"
 			width={420}
 			onClose={onClose}
 			closeLabel={t('common.close')}
@@ -82,7 +82,7 @@ function AudioImportSurface({
 	return (
 		<Dialog
 			title={t('cmd.audioImport')}
-			icon="fa-file-import"
+			icon="FileInput"
 			width={420}
 			onClose={onClose}
 			closeLabel={t('common.close')}

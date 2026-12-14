@@ -16,6 +16,7 @@ import { song } from '@/app/store/document';
 import { activeLayer, selectedNotes } from '@/app/store/selection';
 import { playing, position } from '@/app/store/transport';
 import { tool } from '@/app/store/tool';
+import { Icon } from '@/ui/primitives';
 import { mountRoll, type RollHandle } from './roll-mount';
 
 export function PianoRollView() {
@@ -63,7 +64,7 @@ export function PianoRollView() {
 				aria-label={t('perf.toggleTrackPanel')}
 				onClick={() => handle.current?.toggleTrackPanel()}
 			>
-				<i class="fa-solid fa-chevron-left" />
+				<Icon name="ChevronLeft" />
 			</button>
 			<canvas id="piano-roll" ref={canvas} style="display:block;width:100%;height:100%" />
 		</>

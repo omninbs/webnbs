@@ -27,7 +27,7 @@ export function ConfirmDialog({ entry, onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={request.title}
-			icon="fa-triangle-exclamation"
+			icon="TriangleAlert"
 			width={360}
 			onClose={onClose}
 			closeLabel={t('common.close')}

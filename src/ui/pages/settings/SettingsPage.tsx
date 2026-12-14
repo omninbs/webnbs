@@ -14,7 +14,7 @@
 import { useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import { updatePreferences } from '@/app/store/ui';
-import { Button } from '@/ui/primitives';
+import { Button, Icon } from '@/ui/primitives';
 import { SETTINGS_TABS, SettingsBody, type SettingsTabId } from '@/ui/dialogs/settings-body';
 import { DEFAULTS } from '@/ui/dialogs/PreferencesDialog';
 import './settings-page.css';
@@ -35,7 +35,7 @@ export function SettingsPage() {
 						aria-current={tab === entry.id ? 'page' : undefined}
 						onClick={() => setTab(entry.id)}
 					>
-						<i class={`fa-solid ${entry.icon}`} aria-hidden="true" />
+						<Icon name={entry.icon} />
 						<span>{t(entry.label)}</span>
 					</button>
 				))}

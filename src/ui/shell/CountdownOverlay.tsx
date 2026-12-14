@@ -17,6 +17,7 @@ import {
 	recordedNotes,
 	stopPerformance,
 } from '@/app/performance';
+import { Icon } from '@/ui/primitives';
 
 export function CountdownOverlay() {
 	const phase = performancePhase.value;
@@ -32,7 +33,7 @@ function CountIn() {
 			style="position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(0,0,0,0.7);pointer-events:none"
 			aria-live="assertive"
 		>
-			<i class="fa-solid fa-music" style="font-size:26px;color:var(--accent)" />
+			<Icon name="Music" size={26} style="color:var(--accent)" />
 			<div
 				style={`font-size:120px;font-weight:700;line-height:1;color:${color};text-shadow:0 0 40px rgba(111,169,230,0.6);font-family:var(--font-family)`}
 			>
@@ -50,7 +51,7 @@ function RecordingStrip() {
 			style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:10002;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--ctrl-stroke-default);border-radius:6px;background:rgba(17,17,17,0.94);box-shadow:0 6px 20px rgba(0,0,0,0.45);color:var(--text-primary);font-size:12px"
 			aria-live="polite"
 		>
-			<i class="fa-solid fa-circle" style="font-size:9px;color:#f04040" />
+			<Icon name="Circle" size={9} style="color:#f04040" />
 			<span>{`${t('shell.recording')} · ${t('unit.note')} ${recordedNotes.value.length}`}</span>
 			<button
 				type="button"
@@ -58,7 +59,7 @@ function RecordingStrip() {
 				title={t('shell.stopRecording')}
 				onClick={stopPerformance}
 			>
-				<i class="fa-solid fa-stop" />
+				<Icon name="Square" />
 				{t('shell.stopRecording')}
 			</button>
 		</div>

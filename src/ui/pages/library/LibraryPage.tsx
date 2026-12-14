@@ -17,6 +17,7 @@ import { isEnabled, isVisible, runCommand } from '@/app/commands';
 import { hasDocument } from '@/app/commands/availability';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
+import type { IconName } from '@/app/icons';
 import {
 	deleteStored,
 	openStored,
@@ -31,35 +32,36 @@ import { commit, dirty, fileName, song } from '@/app/store/document';
 import { instrumentColor } from '@/core/song/palette';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { toast } from '@/app/store/ui';
+import { Icon } from '@/ui/primitives';
 
 /** One file action the page offers, in reading order. */
 interface Action {
 	command: string;
 	label: TextKey;
-	icon: string;
+	icon: IconName;
 }
 
 const NEW_ACTIONS: readonly Action[] = [
-	{ command: 'file.new', label: 'menu.file.new', icon: 'fa-file-circle-plus' },
-	{ command: 'file.open', label: 'menu.file.open', icon: 'fa-folder-open' },
-	{ command: 'file.save', label: 'menu.file.save', icon: 'fa-floppy-disk' },
+	{ command: 'file.new', label: 'menu.file.new', icon: 'FilePlus2' },
+	{ command: 'file.open', label: 'menu.file.open', icon: 'FolderOpen' },
+	{ command: 'file.save', label: 'menu.file.save', icon: 'Save' },
 ];
 
 const PROJECT_ACTIONS: readonly Action[] = [
-	{ command: 'project.save', label: 'menu.file.saveProject', icon: 'fa-box-archive' },
-	{ command: 'project.open', label: 'menu.file.openProject', icon: 'fa-box-open' },
+	{ command: 'project.save', label: 'menu.file.saveProject', icon: 'Archive' },
+	{ command: 'project.open', label: 'menu.file.openProject', icon: 'PackageOpen' },
 ];
 
 const IMPORT_ACTIONS: readonly Action[] = [
-	{ command: 'file.importMidi', label: 'menu.file.importMidi', icon: 'fa-file-import' },
+	{ command: 'file.importMidi', label: 'menu.file.importMidi', icon: 'FileInput' },
 ];
 
 const EXPORT_ACTIONS: readonly Action[] = [
-	{ command: 'export.nbs', label: 'menu.exportAsNbs', icon: 'fa-file-code' },
-	{ command: 'export.mnb', label: 'menu.exportAsMnbProject', icon: 'fa-box-archive' },
-	{ command: 'export.audio', label: 'menu.exportAsAudio', icon: 'fa-volume-high' },
-	{ command: 'export.lyrics', label: 'menu.exportLyricMetadata', icon: 'fa-microphone-lines' },
-	{ command: 'export.batch', label: 'toast.batchExport', icon: 'fa-layer-group' },
+	{ command: 'export.nbs', label: 'menu.exportAsNbs', icon: 'FileCode' },
+	{ command: 'export.mnb', label: 'menu.exportAsMnbProject', icon: 'Archive' },
+	{ command: 'export.audio', label: 'menu.exportAsAudio', icon: 'Volume2' },
+	{ command: 'export.lyrics', label: 'menu.exportLyricMetadata', icon: 'Mic' },
+	{ command: 'export.batch', label: 'toast.batchExport', icon: 'Layers' },
 ];
 
 /** Rows the metadata column edits; every one is a `set-metadata` patch. */
@@ -80,7 +82,7 @@ export function LibraryPage() {
 					<CommandRows actions={PROJECT_ACTIONS} />
 					{hasSong ? (
 						<button type="button" class="lb-row" onClick={() => saveToDevice()}>
-							<i class="fa-solid fa-database lb-row-icon" />
+							<Icon name="Database" class="lb-row-icon" />
 							<span class="lb-row-label">{t('library.saveToDeviceList')}</span>
 						</button>
 					) : null}
@@ -189,7 +191,7 @@ function CommandRows(props: { actions: readonly Action[] }) {
 						disabled={!enabled}
 						onClick={() => runCommand(action.command)}
 					>
-						<i class={`fa-solid ${action.icon} lb-row-icon`} />
+						<Icon name={action.icon} class="lb-row-icon" />
 						<span class="lb-row-label">{t(action.label)}</span>
 					</button>
 				);
@@ -209,7 +211,7 @@ function ResumeRow(props: { restorable: NonNullable<ReturnType<typeof restorable
 				if (!resumeLast()) toast(t('library.noProjectToRestore'), 'error');
 			}}
 		>
-			<i class="fa-solid fa-clock-rotate-left lb-row-icon" />
+			<Icon name="History" class="lb-row-icon" />
 			<span class="lb-row-label">
 				{restorable.name}
 				<span class="lb-row-note">
@@ -246,7 +248,7 @@ function RecentRow(props: { entry: StoredDocument }) {
 					if (!openStored(entry.id)) toast(t('library.localDataHasBeen'), 'error');
 				}}
 			>
-				<i class="fa-solid fa-file-lines lb-row-icon" />
+				<Icon name="FileText" class="lb-row-icon" />
 				{renaming ? (
 					<input
 						class="lb-field lb-recent-input"
@@ -274,7 +276,7 @@ function RecentRow(props: { entry: StoredDocument }) {
 				aria-label={t('library.rename')}
 				onClick={() => setRenaming(true)}
 			>
-				<i class="fa-solid fa-pen" />
+				<Icon name="Pen" />
 			</button>
 			<button
 				type="button"
@@ -283,7 +285,7 @@ function RecentRow(props: { entry: StoredDocument }) {
 				aria-label={t('common.delete')}
 				onClick={() => deleteStored(entry.id)}
 			>
-				<i class="fa-solid fa-trash" />
+				<Icon name="Trash" />
 			</button>
 		</li>
 	);

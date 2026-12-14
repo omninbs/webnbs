@@ -57,7 +57,7 @@
 	transition: color 120ms linear, background-color 120ms linear;
 }
 
-.settings-page-nav-btn i {
+.settings-page-nav-btn .p-icon {
 	width: 14px;
 	font-size: 12px;
 	text-align: center;

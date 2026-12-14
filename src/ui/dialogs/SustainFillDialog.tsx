@@ -9,6 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { applySustainFill } from '@/app/commands/assist';
 import { t, type TextKey } from '@/app/i18n';
 import type { FillEase, FillVolumeMode } from '@/core/edits/assist';
+import { Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -91,7 +92,7 @@ export function SustainFillDialog({ onClose }: AssistDialogProps) {
 		>
 			<div class="popup-content">
 				<div class="settings-header">
-					<i class="fa-solid fa-wave-square" />
+					<Icon name="AudioWaveform" />
 					<h4>{t('assist.sustainFill.title')}</h4>
 					<button class="settings-close-btn" id="sustain-fill-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
@@ -102,7 +103,7 @@ export function SustainFillDialog({ onClose }: AssistDialogProps) {
 						class="dlg-hint"
 						title={t('assist.sustainFill.hint')}
 					>
-						<i class="fa-solid fa-circle-info" />
+						<Icon name="Info" />
 						<span>{t('assist.sustainFill.summary')}</span>
 					</div>
 					<div class="dlg-field">

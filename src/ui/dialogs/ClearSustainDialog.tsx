@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { applyClearSustain } from '@/app/commands/assist';
 import { t } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -65,7 +66,7 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 		>
 			<div class="popup-content">
 				<div class="settings-header">
-					<i class="fa-solid fa-eraser" />
+					<Icon name="Eraser" />
 					<h4>{t('assist.clearSustain.title')}</h4>
 					<button class="settings-close-btn" id="clear-sustain-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
@@ -76,7 +77,7 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 						class="dlg-hint"
 						title={t('assist.clearSustain.hint')}
 					>
-						<i class="fa-solid fa-circle-info" />
+						<Icon name="Info" />
 						<span>{t('assist.clearSustain.summary')}</span>
 					</div>
 					<div class="dlg-field">

@@ -8,6 +8,7 @@
 
 import { PAGES, page, setPage } from '@/app/store/page';
 import { t } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 import './rail.css';
 
 export function Sidebar() {
@@ -26,7 +27,7 @@ export function Sidebar() {
 			aria-current={entry.id === active ? 'page' : undefined}
 			onClick={() => setPage(entry.id)}
 		>
-			<i class={`fa-solid ${entry.icon}`} />
+			<Icon name={entry.icon} />
 		</button>
 	);
 

@@ -294,7 +294,7 @@
     color: var(--text-primary, #e6e6e6);
     margin-bottom: 6px;
 }
-.assist-func-title i {
+.assist-func-title .p-icon {
     color: var(--accent, #6fa9e6);
     margin-right: 4px;
 }
@@ -612,7 +612,7 @@
     white-space: nowrap;
     transition: background 0.12s ease, border-color 0.12s ease;
 }
-.find-pick-btn i {
+.find-pick-btn .p-icon {
     font-size: 11px;
     color: var(--accent, #6fa9e6);
 }
@@ -1455,13 +1455,6 @@
     background: #2d2d2d;
     text-decoration: none;
 }
-.welcome-action i {
-    width: 22px;
-    flex-shrink: 0;
-    text-align: center;
-    font-size: 17px;
-    color: var(--text-secondary, #b8b8b8);
-}
 .welcome-action-text {
     display: flex;
     flex-direction: column;
@@ -1494,9 +1487,6 @@
 }
 .welcome-action-primary:hover {
     background: #2d3945;
-}
-.welcome-action-primary i {
-    color: var(--accent, #6fa9e6);
 }
 .welcome-resume-hint {
     margin-left: auto;
@@ -1824,7 +1814,7 @@
     #settings-popup { --dialog-body-h: min(440px, calc(100svh - 176px)); }
     .settings-header { padding: 2px 8px; gap: 5px; }
     .settings-header h4 { font-size: 12.5px; line-height: 1.2; }
-    .settings-header i { font-size: 11px; }
+    .settings-header .p-icon { font-size: 11px; }
     .settings-close-btn { width: 18px; height: 18px; font-size: 11px; }
     /* Touch hit-area compensation: still 18px visually, expanded to 18+22=40px with a pseudo-element */
     .popup-content .settings-close-btn::after { inset: -11px; }

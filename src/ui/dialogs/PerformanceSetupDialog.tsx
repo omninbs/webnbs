@@ -23,7 +23,7 @@ import {
 } from '@/app/performance';
 import { song } from '@/app/store/document';
 import { TICKS_PER_BEAT } from '@/core/music';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
 const TPS_MIN = 0.01;
@@ -72,7 +72,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('cmd.performanceModeSettings')}
-			icon="fa-music"
+			icon="Music"
 			width={480}
 			onClose={onClose}
 			closeLabel={t('common.close')}
@@ -188,7 +188,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 				style="font-size:12px;color:var(--text-secondary);padding:8px;background:var(--ctrl-fill-tertiary);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
 			>
 				<div style="display:flex;align-items:center;gap:6px;">
-					<i class="fa-solid fa-layer-group" />
+					<Icon name="Layers" />
 					<span
 						id="perf-track-name"
 						style={trackNames.length === 0 ? 'color:#ff8500;' : undefined}

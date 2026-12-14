@@ -42,6 +42,7 @@ import { ArpeggioDialog } from '@/ui/dialogs/ArpeggioDialog';
 import { ClearSustainDialog } from '@/ui/dialogs/ClearSustainDialog';
 import { PitchShiftDialog } from '@/ui/dialogs/PitchShiftDialog';
 import { SustainFillDialog } from '@/ui/dialogs/SustainFillDialog';
+import { Icon } from '@/ui/primitives';
 
 // The toolbar mounts this module before the first render; registering here keeps the ids usable
 // even when the shell's boot list has not been updated yet. main.tsx may call it again harmlessly.
@@ -171,7 +172,7 @@ export function AssistPanel() {
 						onPointerUp={onHeaderPointerUp}
 						onPointerCancel={onHeaderPointerUp}
 					>
-						<i class="fa-solid fa-wand-magic-sparkles" style="margin-right:6px;" />
+						<Icon name="Sparkles" style="margin-right:6px" />
 						<span>{t('assist.title')}</span>
 						<button
 							class="assist-panel-close"
@@ -464,7 +465,7 @@ export function AssistPanel() {
 						>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-fill-drip" /> {t('assist.sustainFill.title')}
+									<Icon name="PaintBucket" /> {t('assist.sustainFill.title')}
 								</div>
 								<div class="assist-func-desc">{t('assist.sustainFill.desc')}</div>
 								<button
@@ -478,7 +479,7 @@ export function AssistPanel() {
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-eraser" /> {t('assist.clearSustain.title')}
+									<Icon name="Eraser" /> {t('assist.clearSustain.title')}
 								</div>
 								<div class="assist-func-desc">{t('assist.clearSustain.desc')}</div>
 								<button
@@ -492,7 +493,7 @@ export function AssistPanel() {
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-music" /> {t('assist.pitchShift.title')}
+									<Icon name="Music" /> {t('assist.pitchShift.title')}
 								</div>
 								<div class="assist-func-desc">{t('assist.pitchShift.desc')}</div>
 								<button
@@ -506,7 +507,7 @@ export function AssistPanel() {
 							</div>
 							<div class="assist-func-block">
 								<div class="assist-func-title">
-									<i class="fa-solid fa-arrows-up-down" /> {t('assist.arpeggio.title')}
+									<Icon name="ArrowUpDown" /> {t('assist.arpeggio.title')}
 								</div>
 								<div class="assist-func-desc">{t('assist.arpeggio.desc')}</div>
 								<button
@@ -527,7 +528,8 @@ export function AssistPanel() {
 									runCommand('find.open');
 								}}
 							>
-								<i class="fa-solid fa-magnifying-glass" style="margin-right:6px;" />{t('assist.findNotes')}
+								<Icon name="Search" style="margin-right:6px" />
+								{t('assist.findNotes')}
 							</button>
 						</div>
 

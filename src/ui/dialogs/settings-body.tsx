@@ -14,6 +14,7 @@
 
 import { useState } from 'preact/hooks';
 import { LOCALES, locale, setLocale, t, type LocaleId, type TextKey } from '@/app/i18n';
+import type { IconName } from '@/app/icons';
 import { preferences, updatePreferences, openDialog } from '@/app/store/ui';
 import { followPlayhead } from '@/app/store/transport';
 import {
@@ -45,11 +46,11 @@ import './settings.css';
 
 /** The groups in the order the popup's tab strip and the page's directory both draw them. */
 export const SETTINGS_TABS = [
-	{ id: 'general', label: 'settings.tab.general', icon: 'fa-sliders' },
-	{ id: 'editor', label: 'settings.tab.editor', icon: 'fa-pen-to-square' },
-	{ id: 'display', label: 'settings.tab.display', icon: 'fa-eye' },
-	{ id: 'personal', label: 'settings.tab.personal', icon: 'fa-palette' },
-] as const;
+	{ id: 'general', label: 'settings.tab.general', icon: 'SlidersVertical' },
+	{ id: 'editor', label: 'settings.tab.editor', icon: 'SquarePen' },
+	{ id: 'display', label: 'settings.tab.display', icon: 'Eye' },
+	{ id: 'personal', label: 'settings.tab.personal', icon: 'Palette' },
+] as const satisfies readonly { id: string; label: TextKey; icon: IconName }[];
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
 

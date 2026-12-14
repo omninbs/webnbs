@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 import { SETTINGS_TABS, SettingsBody, type SettingsTabId } from './settings-body';
 
@@ -53,7 +54,7 @@ export function SettingsDialog({ onClose }: DialogViewProps) {
 				onPointerDown={(event) => event.stopPropagation()}
 			>
 				<div class="settings-header">
-					<i class="fa-solid fa-gear" />
+					<Icon name="Settings" />
 					<h4>{t('common.settings')}</h4>
 					<button
 						class="settings-close-btn"

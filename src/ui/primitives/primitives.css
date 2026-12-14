@@ -818,3 +818,18 @@ button.p-swatch {
 	font: var(--font);
 	white-space: nowrap;
 }
+
+/* Icons ------------------------------------------------------------------ */
+
+/* A glyph is a drawing, not a text box: its size comes from the em of the text it sits beside,
+   its colour from `currentColor`, and the stroke weight is set here once for the whole app. */
+.p-icon {
+	display: inline-block;
+	vertical-align: middle;
+	stroke-width: 2.4;
+}
+
+.p-icon-solid {
+	fill: currentColor;
+	stroke: none;
+}

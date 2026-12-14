@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { applyPitchShift } from '@/app/commands/assist';
 import { t } from '@/app/i18n';
 import type { PitchMode } from '@/core/edits/assist';
+import { Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -120,7 +121,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 		>
 			<div class="popup-content pitch-dialog">
 				<div class="settings-header">
-					<i class="fa-solid fa-music" />
+					<Icon name="Music" />
 					<h4>{t('assist.pitchShift.title')}</h4>
 					<button class="settings-close-btn" id="pitch-shift-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
@@ -128,7 +129,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 				</div>
 				<div class="settings-body dlg-body">
 					<div class="dlg-hint" title={t('assist.pitchShift.hint')}>
-						<i class="fa-solid fa-circle-info" />
+						<Icon name="Info" />
 						<span>{t('assist.pitchShift.summary')}</span>
 					</div>
 					<div class="dlg-field">

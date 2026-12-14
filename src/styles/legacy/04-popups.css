@@ -334,11 +334,6 @@
     border-bottom: 1px solid var(--ctrl-stroke-default);
 }
 
-.midi-import-header i {
-    font-size: 18px;
-    color: var(--accent);
-}
-
 .midi-import-header h3 {
     font-size: var(--font-size-subtitle);
     font-weight: 600;
@@ -1466,11 +1461,6 @@
     color: var(--text-primary);
 }
 
-.task-progress-header i {
-    font-size: 20px;
-    color: var(--accent);
-    animation: task-pulse 1.5s ease-in-out infinite;
-}
 
 @keyframes task-pulse {
     0%, 100% { opacity: 1; }
@@ -1604,7 +1594,7 @@
     font-weight: 600;
     font-family: var(--font-family);
 }
-.settings-header i {
+.settings-header .p-icon {
     color: var(--accent);
     font-size: 12px;
 }
@@ -1699,7 +1689,7 @@
 .about-details a:hover {
     text-decoration: underline;
 }
-.about-details .fa-arrow-up-right-from-square {
+.about-details .p-icon {
     font-size: 10px;
 }
 @media (max-width: 420px) {
@@ -1840,10 +1830,6 @@
     text-decoration: underline;
 }
 
-.popup-link i {
-    color: var(--accent);
-    flex-shrink: 0;
-}
 .settings-toggle-btn {
     display: inline-flex;
     align-items: center;

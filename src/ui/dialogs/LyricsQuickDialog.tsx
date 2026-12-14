@@ -24,7 +24,7 @@ import {
 import { position } from '@/app/store/transport';
 import { toast } from '@/app/store/ui';
 import { t } from '@/app/i18n';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import { LYRIC_DEFAULT_DURATION } from '@/core/lyrics/clips';
 import type { DialogViewProps } from './DialogHost';
 
@@ -106,7 +106,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('lyrics.quickAddLyrics')}
-			icon="fa-wand-magic-sparkles"
+			icon="Sparkles"
 			width={640}
 			onClose={onClose}
 			closeLabel={t('common.close')}
@@ -163,7 +163,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 						</span>
 					</label>
 					<button type="button" class="lq-btn" onClick={addLane}>
-						<i class="fa-solid fa-plus" />
+						<Icon name="Plus" />
 						{t('lyrics.addLyricLane')}
 					</button>
 					<span class="lq-spacer" />
@@ -197,7 +197,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 				/>
 				<div class="lq-row">
 					<button type="button" class="lq-btn" onClick={fillFromBulk}>
-						<i class="fa-solid fa-arrow-down" />
+						<Icon name="ArrowDown" />
 						{t('dialog.lyrics.fill')}
 					</button>
 					<span class="lq-stat-inline">

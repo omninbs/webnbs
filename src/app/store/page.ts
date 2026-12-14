@@ -10,6 +10,7 @@
  */
 
 import { signal } from '@preact/signals';
+import type { IconName } from '@/app/icons';
 import type { TextKey } from '@/app/i18n';
 
 export type PageId = 'library' | 'nbs' | 'piano' | 'settings';
@@ -18,17 +19,17 @@ export type PageId = 'library' | 'nbs' | 'piano' | 'settings';
 export interface PageEntry {
 	id: PageId;
 	label: TextKey;
-	icon: string;
+	icon: IconName;
 	/** The entry sits at the bottom of the rail instead of the top. */
 	footer?: boolean;
 }
 
 /** Rail order, top to bottom, with the settings page pinned to the bottom. */
 export const PAGES: readonly PageEntry[] = [
-	{ id: 'library', label: 'rail.library', icon: 'fa-folder-tree' },
-	{ id: 'nbs', label: 'rail.nbs', icon: 'fa-table-cells-large' },
-	{ id: 'piano', label: 'rail.piano', icon: 'fa-keyboard' },
-	{ id: 'settings', label: 'common.settings', icon: 'fa-gear', footer: true },
+	{ id: 'library', label: 'rail.library', icon: 'Folder' },
+	{ id: 'nbs', label: 'rail.nbs', icon: 'Table2' },
+	{ id: 'piano', label: 'rail.piano', icon: 'Keyboard' },
+	{ id: 'settings', label: 'common.settings', icon: 'Settings', footer: true },
 ];
 
 export const page = signal<PageId>('library');

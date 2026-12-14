@@ -56,7 +56,7 @@ export function PreferencesDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('dialog.preferences.title')}
-			icon="fa-sliders"
+			icon="Sliders"
 			width={460}
 			onClose={onClose}
 			closeLabel={t('common.close')}

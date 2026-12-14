@@ -18,7 +18,7 @@ import { dialogs } from '@/app/store/ui';
 import { importMidiFile, PERCUSSION_CHANNEL, type MidiImportOptions } from '@/core/midi/import';
 import type { MidiFile, MidiTrack } from '@/core/midi/reader';
 import { VANILLA_INSTRUMENTS } from '@/core/song/types';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 import './midi-dialog.css';
 
@@ -156,7 +156,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 			>
 				<div class="settings-header midi-header">
 					<span class="midi-header-glyph">
-						<i class="fa-solid fa-file-import" />
+						<Icon name="FileInput" />
 					</span>
 					<div class="midi-header-copy">
 						<h4>{t('dialog.importMidi')}</h4>
@@ -169,19 +169,19 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 
 				<div class="midi-file-info">
 					<span class="midi-meta-chip">
-						<i class="fa-solid fa-file-audio" />
+						<Icon name="FileAudio" />
 						<span>{t('dialog.format')} {file.format}</span>
 					</span>
 					<span class="midi-meta-chip">
-						<i class="fa-regular fa-clock" />
+						<Icon name="Clock" />
 						<span>{formatDuration(fileDuration(file))}</span>
 					</span>
 					<span class="midi-meta-chip">
-						<i class="fa-solid fa-layer-group" />
+						<Icon name="Layers" />
 						<span>{file.tracks.length} {t('dialog.find.track')}</span>
 					</span>
 					<span class="midi-meta-chip">
-						<i class="fa-solid fa-music" />
+						<Icon name="Music" />
 						<span>{noteTotal(file)} {t('unit.notes')}</span>
 					</span>
 				</div>
@@ -195,7 +195,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 							aria-selected={tab === 'basic'}
 							onClick={() => setTab('basic')}
 						>
-							<i class="fa-solid fa-sliders" />
+							<Icon name="Sliders" />
 							<span>{t('dialog.basic')}</span>
 						</button>
 						<button
@@ -205,7 +205,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 							aria-selected={tab === 'tracks'}
 							onClick={() => setTab('tracks')}
 						>
-							<i class="fa-solid fa-list-ul" />
+							<Icon name="List" />
 							<span>{t('dialog.midi.track')}</span>
 						</button>
 					</nav>
@@ -220,7 +220,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 								<section class="midi-group">
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
-											<i class="fa-solid fa-gauge-high" />
+											<Icon name="Gauge" />
 											{t('dialog.timingPrecision')}
 										</h5>
 										<p class="midi-group-desc">
@@ -261,7 +261,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 										</div>
 										{tempoValid ? null : (
 											<div class="midi-row midi-row-warn">
-												<i class="fa-solid fa-triangle-exclamation" />
+												<Icon name="TriangleAlert" />
 												<span>{t('toast.tempoRange', { min: TEMPO_MIN, max: TEMPO_MAX })}</span>
 											</div>
 										)}
@@ -271,7 +271,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 								<section class="midi-group">
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
-											<i class="fa-solid fa-list-ul" />
+											<Icon name="List" />
 											{t('dialog.trackHandling')}
 										</h5>
 										<p class="midi-group-desc">
@@ -288,10 +288,9 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 												/>
 												<span>{t('dialog.enableSmartTimbreSubstitution')}</span>
 											</label>
-											<i
-												class="fa-solid fa-circle-question midi-help"
-												title={t('dialog.midi.smartTimbreHint')}
-											/>
+											<span class="midi-help" title={t('dialog.midi.smartTimbreHint')}>
+												<Icon name="CircleHelp" />
+											</span>
 										</div>
 										<div class="midi-row">
 											<label class="midi-check">
@@ -302,10 +301,9 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 												/>
 												<span>{t('dialog.midi.mergeSameTimbre')}</span>
 											</label>
-											<i
-												class="fa-solid fa-circle-question midi-help"
-												title={t('dialog.midi.mergeHint')}
-											/>
+											<span class="midi-help" title={t('dialog.midi.mergeHint')}>
+												<Icon name="CircleHelp" />
+											</span>
 										</div>
 									</div>
 								</section>
@@ -313,12 +311,12 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 								<section class="midi-group">
 									<div class="midi-group-head">
 										<h5 class="midi-group-title">
-											<i class="fa-solid fa-circle-info" />
+											<Icon name="Info" />
 											{t('dialog.midiInformation')}
 										</h5>
 									</div>
 									<p class="midi-note-bar">
-										<i class="fa-solid fa-circle-info" />
+										<Icon name="Info" />
 										<span>
 											{noteCount === 0
 												? t('toast.noNotes')
@@ -330,7 +328,7 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 									</p>
 									{preview.warnings.length === 0 ? null : (
 										<p class="midi-note-bar midi-import-warnings">
-											<i class="fa-solid fa-triangle-exclamation" />
+											<Icon name="TriangleAlert" />
 											<span>
 												{t('dialog.midi.approxCount', {
 													count: preview.warnings.length,
@@ -419,7 +417,11 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 			</td>
 			<td class="midi-import-channels">
 				{channels.length === 0 ? '—' : channels.map((channel) => channel + 1).join(', ')}
-				{drums ? <i class="fa-solid fa-drum midi-import-drum" title={t('dialog.percussion')} /> : null}
+				{drums ? (
+					<span class="midi-import-drum" title={t('dialog.percussion')}>
+						<Icon name="Drum" />
+					</span>
+				) : null}
 			</td>
 			<td class="midi-import-notes">{track.notes.length}</td>
 			<td class="midi-import-timbre">

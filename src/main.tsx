@@ -14,7 +14,6 @@
 
 import { render } from 'preact';
 import '@/styles/theme.css';
-import '@/styles/legacy/fontawesome.css';
 import '@/styles/legacy/01-base.css';
 import '@/styles/legacy/02-toolbar.css';
 import '@/styles/legacy/03-editor.css';

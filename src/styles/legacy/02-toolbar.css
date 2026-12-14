@@ -305,7 +305,7 @@
 .functions-menu-item:hover {
     background: #2f2f2f;
 }
-.functions-menu-item i {
+.functions-menu-item .p-icon {
     font-size: 13px;
     color: var(--text-secondary);
     width: 16px;
@@ -657,7 +657,6 @@ body.segment-edit-mode .tool-bar {
     font-family: inherit;
     cursor: pointer;
 }
-.seg-lane-add i { font-size: 10px; }
 .seg-lane-add:hover { background: rgba(111,169,230, 0.14); color: #e6e6e6; }
 .seg-lane-add:active { background: rgba(111,169,230, 0.22); }
 .seg-lane-row {
@@ -977,9 +976,6 @@ body.knob-pointer-locked * {
 .segment-edit-bar {
     border-color: rgba(255, 255, 255, 0.14);
 }
-.segment-edit-bar > i {
-    color: #a3a3a3;
-}
 .segment-edit-bar .lyrics-edit-bar-count {
     color: #e6e6e6;
     background: #343434;
@@ -1018,9 +1014,6 @@ body.knob-pointer-locked * {
     color: var(--text-primary);
     font-size: 12px;
     z-index: 9999;
-}
-.lyrics-edit-bar > i {
-    color: var(--accent, #6fa9e6);
 }
 .lyrics-edit-bar-text {
     white-space: nowrap;
@@ -1421,9 +1414,7 @@ body.knob-pointer-locked * {
     background: linear-gradient(90deg, #2a333d, #2d2d2d);
 }
 
-.functions-menu-item:hover i,
-.file-menu-item:hover i,
-.fab-context-menu-item:hover i {
+.functions-menu-item:hover .p-icon {
     color: var(--accent, #6fa9e6);
 }
 

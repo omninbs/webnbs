@@ -32,7 +32,7 @@ import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { song } from '@/app/store/document';
 import { instrumentColor } from '@/core/song/palette';
 import { KEY_MAX, KEY_MIN, VANILLA_INSTRUMENTS, type Song } from '@/core/song/types';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
 type Mode = 'find' | 'replace';
@@ -286,7 +286,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('dialog.find.title')}
-			icon="fa-magnifying-glass"
+			icon="Search"
 			width={560}
 			onClose={close}
 			closeLabel={t('common.close')}
@@ -329,7 +329,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					id="find-inst-btn"
 					onClick={() => togglePicker('instrument')}
 				>
-					<i class="fa-solid fa-sliders" aria-hidden="true" />
+					<Icon name="Sliders" />
 					<span>{t('dialog.selectTimbre')}</span>
 				</button>
 				<span

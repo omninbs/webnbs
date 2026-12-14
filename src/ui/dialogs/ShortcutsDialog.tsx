@@ -41,7 +41,7 @@ export function ShortcutsDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('dialog.shortcuts.title')}
-			icon="fa-keyboard"
+			icon="Keyboard"
 			width={560}
 			onClose={onClose}
 			closeLabel={t('common.close')}

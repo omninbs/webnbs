@@ -11,7 +11,9 @@
  */
 
 import './piano-window.css';
+import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import type { IconName } from '@/app/icons';
 import { closePianoWindow } from '@/app/commands/piano-window';
 import { t } from '@/app/i18n';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
@@ -40,6 +42,14 @@ import {
 import { createNote, noteAt } from '@/core/song/song';
 import { KEY_MAX, KEY_MIN, VANILLA_INSTRUMENT_COUNT } from '@/core/song/types';
 import type { EditOp } from '@/core/edit/ops';
+import { Icon } from '@/ui/primitives';
+
+/** Draws the glyphs the engine's chrome named, which is the shell's side of the icon contract. */
+function fillChromeIcons(root: HTMLElement): void {
+	for (const slot of root.querySelectorAll<HTMLElement>('[data-icon]')) {
+		render(<Icon name={slot.dataset.icon as IconName} />, slot);
+	}
+}
 
 /** The shell's five tools collapsed onto the piano view's three pointer tools. */
 function windowTool(tool: Tool): PianoWindowTool {
@@ -156,6 +166,7 @@ export function PianoPage() {
 			},
 		});
 		handle.current = instance;
+		fillChromeIcons(host.current);
 		return () => {
 			instance.dispose();
 			document.body.classList.remove('view-piano');

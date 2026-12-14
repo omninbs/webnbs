@@ -16,6 +16,7 @@ import { currentInstrument } from '@/app/store/selection';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { instrumentColor } from '@/core/song/palette';
 import { openDialog } from '@/app/store/ui';
+import { Icon } from '@/ui/primitives';
 
 /**
  * The position readout: a negative tick keeps its sign, and a fraction under half a hundredth
@@ -45,7 +46,7 @@ export function StatusBar() {
 					style="min-width:28px;min-height:24px;font-size:11px;border-radius:4px"
 					onClick={() => runCommand('transport.toggle')}
 				>
-					<i class={playing.value ? 'fa-solid fa-pause' : 'fa-solid fa-play'} />
+					<Icon name={playing.value ? 'Pause' : 'Play'} solid />
 				</button>
 				<button
 					class="toolbar-btn"
@@ -54,7 +55,7 @@ export function StatusBar() {
 					style="min-width:24px;min-height:24px;font-size:11px"
 					onClick={() => runCommand('transport.stop')}
 				>
-					<i class="fa-solid fa-stop" />
+					<Icon name="Square" solid />
 				</button>
 				<span id="progress-time" style="font-family:var(--font-family-mono);font-size:11px;white-space:nowrap">
 					{`${formatTick(position.value)} / ${document.length} tick`}

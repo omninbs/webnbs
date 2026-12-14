@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { applyArpeggioTracks, selectedNoteList } from '@/app/commands/assist';
 import { t, type TextKey } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -105,7 +106,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 		>
 			<div class="popup-content arp-dialog">
 				<div class="settings-header">
-					<i class="fa-solid fa-arrow-up-right-dots" />
+					<Icon name="ArrowUpRight" />
 					<h4>{t('assist.arpeggio.title')}</h4>
 					<button class="settings-close-btn" id="arpeggio-tracks-close-x" title={t('assist.close')} onClick={onClose}>
 						&times;
@@ -116,7 +117,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 						class="dlg-hint"
 						title={t('assist.arpeggio.hint')}
 					>
-						<i class="fa-solid fa-circle-info" />
+						<Icon name="Info" />
 						<span>{t('assist.arpeggio.selection', { count: selectedCount })}</span>
 					</div>
 					<div class="dlg-field">

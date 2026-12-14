@@ -12,7 +12,6 @@
  */
 
 import { useState } from 'preact/hooks';
-import { AlertTriangle } from 'lucide-preact';
 import { t } from '@/app/i18n';
 import { addInstrument, customInstruments, removeInstrument } from '@/app/store/instruments';
 import { toast } from '@/app/store/ui';
@@ -20,7 +19,7 @@ import { KEY_WINDOW } from '@/core/music/register';
 import { CUSTOM_INSTRUMENT_BASE } from '@/core/nbs';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import { pickFile } from '@/engine/io/files';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
 /** Highest slot the wire format can address; ids above it cannot be written back. */
@@ -77,7 +76,7 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('dialog.customInstrument')}
-			icon="fa-guitar"
+			icon="Guitar"
 			width={600}
 			onClose={onClose}
 			closeLabel={t('common.close')}
@@ -195,11 +194,13 @@ export function InstrumentDialog({ onClose }: DialogViewProps) {
 							</span>
 							<span class="settings-control">
 								{entry.decoded ? null : (
-									<AlertTriangle
-										size={11}
-										color="var(--accent-orange)"
+									<span
+										role="img"
 										aria-label={t('dialog.instrument.decoding')}
-									/>
+										style="color:var(--accent-orange)"
+									>
+										<Icon name="TriangleAlert" size={11} />
+									</span>
 								)}
 								<Button size="sm" variant="ghost" onClick={() => removeInstrument(entry.id)}>
 									{t('dialog.instrument.remove')}

@@ -4,8 +4,8 @@
  *
  * The markup and the class names are the ported legacy ones, so every dialog keeps the exact
  * header, close button, body rhythm and footer the stylesheets already draw; a dialog only supplies
- * its body and its footer buttons. The optional `icon` is the FontAwesome glyph the legacy header
- * carried, and `width` widens a surface that needs more columns than the default settings card.
+ * its body and its footer buttons. The optional `icon` is the glyph the legacy header carried, and
+ * `width` widens a surface that needs more columns than the default settings card.
  *
  * The dialog renders only while the caller mounts it: there is no `open` flag, so no hidden modal
  * lingers in the tree. Escape closes the topmost open dialog, Enter submits its primary action, Tab
@@ -15,7 +15,9 @@
 
 import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import type { IconName } from '@/app/icons';
 import { t } from '@/app/i18n';
+import { Icon } from './Icon';
 import { cx } from './util';
 
 const FOCUSABLE =
@@ -35,8 +37,8 @@ export interface DialogProps {
 	class?: string;
 	/** Extra class on `.settings-body`, e.g. the legacy `about-body` padding. */
 	bodyClass?: string;
-	/** FontAwesome glyph shown before the title, e.g. `fa-music`; always rendered solid. */
-	icon?: string;
+	/** Glyph shown before the title, e.g. `Music`. */
+	icon?: IconName;
 	/** Card width: a pixel count or any CSS length. Defaults to the legacy `.settings-dialog`. */
 	width?: number | string;
 }
@@ -133,7 +135,7 @@ export function Dialog({
 				tabIndex={-1}
 			>
 				<div class="settings-header">
-					{icon ? <i class={cx('fa-solid', icon)} aria-hidden="true" /> : null}
+					{icon ? <Icon name={icon} /> : null}
 					<h4 id={titleId}>{title}</h4>
 					<button
 						type="button"

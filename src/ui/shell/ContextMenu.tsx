@@ -11,6 +11,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { closeMenu, menu } from '@/app/store/menu';
 import { t } from '@/app/i18n';
+import { Icon } from '@/ui/primitives';
 
 export function ContextMenu() {
 	const state = menu.value;
@@ -54,9 +55,7 @@ export function ContextMenu() {
 							closeMenu();
 						}}
 					>
-						<span class="ctx-icon">
-							<i class={`fa-solid ${item.icon}`} />
-						</span>
+						<span class="ctx-icon">{item.icon ? <Icon name={item.icon} /> : null}</span>
 						<span class="ctx-label">{t(item.label)}</span>
 						{item.shortcut && <span class="ctx-shortcut">{item.shortcut}</span>}
 					</div>

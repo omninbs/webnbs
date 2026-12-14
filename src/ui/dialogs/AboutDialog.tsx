@@ -11,7 +11,7 @@
 
 import { useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 import logoUrl from '@/assets/logo.png';
 
@@ -28,7 +28,7 @@ export function AboutDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
 			title={t('dialog.about.title')}
-			icon="fa-circle-info"
+			icon="Info"
 			width={380}
 			bodyClass="about-body"
 			onClose={onClose}
@@ -41,8 +41,11 @@ export function AboutDialog({ onClose }: DialogViewProps) {
 		>
 			<div class="about-brand">
 				{logoMissing ? (
-					<div class="about-logo" style="display:flex;align-items:center;justify-content:center;">
-						<i class="fa-solid fa-music" style="font-size:34px;color:var(--accent);" />
+					<div
+						class="about-logo"
+						style="display:flex;align-items:center;justify-content:center;color:var(--accent);"
+					>
+						<Icon name="Music" size={34} />
 					</div>
 				) : (
 					<img
@@ -66,14 +69,14 @@ export function AboutDialog({ onClose }: DialogViewProps) {
 					{t('dialog.about.source')}{' '}
 					<a href={REPOSITORY} target="_blank" rel="noopener noreferrer">
 						{REPOSITORY_LABEL}{' '}
-						<i class="fa-solid fa-arrow-up-right-from-square" />
+						<Icon name="ArrowUpRightFromSquare" />
 					</a>
 				</p>
 				<p>
 					{t('dialog.about.issues')}{' '}
 					<a href={ISSUES} target="_blank" rel="noopener noreferrer">
 						{ISSUE_LABEL}{' '}
-						<i class="fa-solid fa-arrow-up-right-from-square" />
+						<Icon name="ArrowUpRightFromSquare" />
 					</a>
 				</p>
 				<p>

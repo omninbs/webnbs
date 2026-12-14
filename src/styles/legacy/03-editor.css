@@ -43,11 +43,6 @@
     font-family: var(--font-family);
 }
 
-.track-panel-header h3 i {
-    color: var(--accent);
-    font-size: 14px;
-}
-
 /* WinUI 3 Badge */
 .track-panel-count {
     font-size: var(--font-size-caption);
@@ -128,10 +123,6 @@
     background: var(--ctrl-fill-hover);
 }
 
-.track-panel-add i {
-    font-size: 12px;
-}
-
 /* ----- Piano roll container ----- */
 #piano-roll-container {
     flex: 1;
@@ -188,7 +179,7 @@
     pointer-events: none;
     user-select: none;
 }
-.voice-status i { font-size: 10px; }
+.voice-status .p-icon { font-size: 10px; }
 .voice-status.active { color: #48d9e6; }
 
 .tool-btn {
@@ -589,10 +580,6 @@
     cursor: pointer;
     transition: background 80ms ease;
 }
-.ctx-quick-btn i {
-    font-size: 16px;
-    color: var(--text-primary);
-}
 .ctx-quick-btn span {
     max-width: 100%;
     overflow: hidden;
@@ -699,17 +686,9 @@
     border: 1px solid var(--ctrl-stroke-default);
     background: transparent;
 }
-.ctx-box i {
-    display: none;
-    font-size: 9px;
-    color: #ffffff;
-}
 .ctx-box.on {
     background: var(--accent);
     border-color: var(--accent);
-}
-.ctx-box.on i {
-    display: block;
 }
 .ctx-radio {
     flex: 0 0 auto;
@@ -757,27 +736,7 @@
     color: var(--text-primary);
 }
 
-.context-menu-item i {
-    width: 16px;
-    min-width: 16px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 13px;
-    line-height: 1;
-    flex-shrink: 0;
-    color: var(--text-tertiary);
-}
-
-.context-menu-item:hover i {
-    color: var(--accent);
-}
-
 .context-menu-item.danger {
-    color: var(--accent-red);
-}
-
-.context-menu-item.danger i {
     color: var(--accent-red);
 }
 

@@ -3,8 +3,9 @@
  *
  * The stylesheet that drew the previous editor's window is still the one the app imports, so this
  * module only builds the class names it styles and writes the labels the shell resolved; no string
- * is translated here. Everything below is a write into the DOM, and none of it decides what the
- * view shows, so the window stays the only place that knows its state.
+ * is translated here. A glyph is named by `data-icon` and left empty: the shell owns the icon set,
+ * so it is the only side that can draw one. Everything below is a write into the DOM, and none of it
+ * decides what the view shows, so the window stays the only place that knows its state.
  */
 
 import type { PianoWindowChoice, PianoWindowLabels, PianoWindowTool } from './piano-window';
@@ -44,36 +45,36 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 	rootElement.innerHTML =
 		'<div class="prv-bar" data-role="bar">' +
 			'<button type="button" class="prv-btn" data-act="back" tabindex="-1">' +
-				'<i class="fa-solid fa-arrow-left"></i></button>' +
-			'<span class="prv-name"><i class="fa-solid fa-piano-keyboard"></i>' +
+				'<span class="prv-ico" data-icon="ArrowLeft"></span></button>' +
+			'<span class="prv-name"><span class="prv-ico" data-icon="Music"></span>' +
 				'<span data-role="title"></span></span>' +
 			'<span data-role="track-slot"></span>' +
 			'<span data-role="instrument-slot"></span>' +
 			'<button type="button" class="prv-btn prv-filter active" data-act="only-current"' +
 				' tabindex="-1" aria-pressed="true">' +
-				'<i class="fa-solid fa-filter"></i></button>' +
+				'<span class="prv-ico" data-icon="Filter"></span></button>' +
 			'<span class="prv-spacer"></span>' +
 			'<button type="button" class="prv-btn prv-close" data-act="close" tabindex="-1">' +
-				'<i class="fa-solid fa-xmark"></i></button>' +
+				'<span class="prv-ico" data-icon="X"></span></button>' +
 		'</div>' +
 		'<div class="prv-surface">' +
 			'<div class="spw spw-embed" data-role="piano-window">' +
 				'<div class="spw-body">' +
 					'<div class="spw-toolbar">' +
 						'<button class="spw-btn" type="button" data-act="tool-draw" data-tool="draw"' +
-							' tabindex="-1"><i class="fa-solid fa-pencil"></i></button>' +
+							' tabindex="-1"><span class="prv-ico" data-icon="Pencil"></span></button>' +
 						'<button class="spw-btn" type="button" data-act="tool-erase" data-tool="erase"' +
-							' tabindex="-1"><i class="fa-solid fa-eraser"></i></button>' +
+							' tabindex="-1"><span class="prv-ico" data-icon="Eraser"></span></button>' +
 						'<button class="spw-btn" type="button" data-act="tool-select" data-tool="select"' +
-							' tabindex="-1"><i class="fa-solid fa-arrow-pointer"></i></button>' +
+							' tabindex="-1"><span class="prv-ico" data-icon="MousePointer2"></span></button>' +
 						'<span class="spw-sep"></span>' +
 						'<button class="spw-btn spw-grid" type="button" data-act="grid" tabindex="-1">' +
 							'<span data-role="grid-label"></span></button>' +
 						'<span class="spw-sep"></span>' +
 						'<button class="spw-btn" type="button" data-act="rowh-out" tabindex="-1">' +
-							'<i class="fa-solid fa-minus"></i></button>' +
+							'<span class="prv-ico" data-icon="Minus"></span></button>' +
 						'<button class="spw-btn" type="button" data-act="rowh-in" tabindex="-1">' +
-							'<i class="fa-solid fa-plus"></i></button>' +
+							'<span class="prv-ico" data-icon="Plus"></span></button>' +
 						'<span class="spw-spacer"></span>' +
 					'</div>' +
 					'<div class="spw-stage" data-role="stage">' +

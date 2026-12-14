@@ -39,8 +39,6 @@
 }
 .file-menu-item:hover { background: var(--ctrl-fill-hover); }
 .file-menu-item:active { background: var(--ctrl-fill-pressed); }
-.file-menu-item i { width: 16px; text-align: center; color: var(--text-tertiary); font-size: 12px; }
-.file-menu-item:hover i { color: var(--accent); }
 .file-menu-divider { height: 1px; background: var(--ctrl-stroke-default); margin: var(--space-1) 0; }
 .file-menu-has-sub { position: relative; }
 .file-menu-arrow { margin-left: auto; font-size: 10px; opacity: 0.7; }
@@ -57,12 +55,9 @@
     user-select: none;
 }
 .track-menu-item:hover { background: var(--ctrl-fill-hover); }
-.track-menu-item i { width: 16px; text-align: center; color: var(--text-tertiary); font-size: 12px; }
 .track-menu-divider { height: 1px; background: var(--ctrl-stroke-default); margin: var(--space-1) 0; }
 .track-menu-danger { color: var(--accent-red); }
 .track-menu-danger:hover { background: rgba(255,133,0, 0.15); color: var(--accent-red); }
-.track-menu-danger i { color: var(--accent-red); }
-
 /* ==================================================================
    15.1 Recent files popup — WinUI 3 ContentDialog
    ================================================================== */
@@ -94,12 +89,6 @@
     font-size: var(--font-size-body);
     padding: 40px 20px;
     gap: 12px;
-}
-
-.history-empty i {
-    font-size: 48px;
-    color: var(--text-dim);
-    opacity: 0.5;
 }
 
 .history-empty p {
@@ -270,8 +259,8 @@
     color: var(--text-primary);
     transform: translateY(-1px);
 }
-#track-panel-toggle.track-panel-toggle.collapsed i,
-.track-panel-toggle.collapsed i {
+#track-panel-toggle.track-panel-toggle.collapsed .p-icon,
+.track-panel-toggle.collapsed .p-icon {
     transform: rotate(180deg);
 }
 
@@ -741,13 +730,6 @@
     width: 14px;
     height: 14px;
     image-rendering: pixelated;
-}
-
-#btn-instrument-selector #inst-color-dot.instrument-icon-fallback::after {
-    content: '\f001';
-    color: #ffffff;
-    font: 9px/1 'Font Awesome 6 Free';
-    font-weight: 900;
 }
 
 #btn-instrument-selector #inst-name-text {

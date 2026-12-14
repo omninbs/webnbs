@@ -73,7 +73,7 @@
     white-space: nowrap;
     color: var(--text-primary);
 }
-.prv-name > i { color: var(--accent); font-size: 11px; }
+.prv-name > .prv-ico { color: var(--accent); font-size: 11px; }
 
 .prv-scope {
     flex: none;

@@ -294,9 +294,9 @@ function intents(roll: Roll): RollIntents {
 				commit({ kind: 'set-layers', layers: [...song.value.layers, layer] });
 			};
 			openMenu(clientX, clientY, [
-				{ label: 'track.nbs', icon: 'fa-layer-group', run: addLayer },
-				{ label: 'dialog.lyricLane', icon: 'fa-closed-captioning', run: () => addLyricLane(null) },
-				{ label: 'dialog.audioLane', icon: 'fa-file-audio', run: () => runCommand('audio.import') },
+				{ label: 'track.nbs', icon: 'Layers', run: addLayer },
+				{ label: 'dialog.lyricLane', icon: 'Captions', run: () => addLyricLane(null) },
+				{ label: 'dialog.audioLane', icon: 'FileAudio', run: () => runCommand('audio.import') },
 			]);
 		},
 	};
@@ -331,47 +331,47 @@ function shortcutLabel(command: string): string {
 /** The note menu the legacy canvas offered: clipboard, selection, pitch, timing and dynamics. */
 function noteMenu(hasSelection: boolean): MenuItem[] {
 	return [
-		{ label: 'menu.edit.cut', icon: 'fa-scissors', shortcut: shortcutLabel('edit.cut'), disabled: !hasSelection, run: () => runCommand('edit.cut') },
-		{ label: 'menu.edit.copy', icon: 'fa-copy', shortcut: shortcutLabel('edit.copy'), disabled: !hasSelection, run: () => runCommand('edit.copy') },
-		{ label: 'menu.edit.paste', icon: 'fa-paste', shortcut: shortcutLabel('edit.paste'), run: () => runCommand('edit.paste') },
-		{ label: 'common.delete', icon: 'fa-trash-can', shortcut: shortcutLabel('edit.delete'), disabled: !hasSelection, run: () => runCommand('edit.delete') },
-		{ label: '', icon: '' },
-		{ label: 'dialog.find.selectAll', icon: 'fa-object-group', shortcut: shortcutLabel('edit.selectAll'), run: () => runCommand('edit.selectAll') },
-		{ label: 'menu.edit.quantise', icon: 'fa-magnet', shortcut: shortcutLabel('edit.quantise'), disabled: !hasSelection, run: () => runCommand('edit.quantise') },
-		{ label: 'menu.edit.transposeUp', icon: 'fa-arrow-up', shortcut: shortcutLabel('edit.transposeUp'), disabled: !hasSelection, run: () => runCommand('edit.transposeUp') },
-		{ label: 'menu.edit.transposeDown', icon: 'fa-arrow-down', shortcut: shortcutLabel('edit.transposeDown'), disabled: !hasSelection, run: () => runCommand('edit.transposeDown') },
-		{ label: 'menu.edit.nudgeLeft', icon: 'fa-arrow-left', shortcut: shortcutLabel('edit.nudgeLeft'), disabled: !hasSelection, run: () => runCommand('edit.nudgeLeft') },
-		{ label: 'menu.edit.nudgeRight', icon: 'fa-arrow-right', shortcut: shortcutLabel('edit.nudgeRight'), disabled: !hasSelection, run: () => runCommand('edit.nudgeRight') },
-		{ label: 'menu.edit.velocityUp', icon: 'fa-volume-high', disabled: !hasSelection, run: () => runCommand('edit.velocityUp') },
-		{ label: 'menu.edit.velocityDown', icon: 'fa-volume-low', disabled: !hasSelection, run: () => runCommand('edit.velocityDown') },
-		{ label: '', icon: '' },
-		{ label: 'menu.edit.deleteDuplicates', icon: 'fa-clone', disabled: !hasSelection, run: () => runCommand('edit.deleteDuplicates') },
+		{ label: 'menu.edit.cut', icon: 'Scissors', shortcut: shortcutLabel('edit.cut'), disabled: !hasSelection, run: () => runCommand('edit.cut') },
+		{ label: 'menu.edit.copy', icon: 'Copy', shortcut: shortcutLabel('edit.copy'), disabled: !hasSelection, run: () => runCommand('edit.copy') },
+		{ label: 'menu.edit.paste', icon: 'ClipboardPaste', shortcut: shortcutLabel('edit.paste'), run: () => runCommand('edit.paste') },
+		{ label: 'common.delete', icon: 'Trash2', shortcut: shortcutLabel('edit.delete'), disabled: !hasSelection, run: () => runCommand('edit.delete') },
+		{ label: '', icon: null },
+		{ label: 'dialog.find.selectAll', icon: 'SquareDashed', shortcut: shortcutLabel('edit.selectAll'), run: () => runCommand('edit.selectAll') },
+		{ label: 'menu.edit.quantise', icon: 'Magnet', shortcut: shortcutLabel('edit.quantise'), disabled: !hasSelection, run: () => runCommand('edit.quantise') },
+		{ label: 'menu.edit.transposeUp', icon: 'ArrowUp', shortcut: shortcutLabel('edit.transposeUp'), disabled: !hasSelection, run: () => runCommand('edit.transposeUp') },
+		{ label: 'menu.edit.transposeDown', icon: 'ArrowDown', shortcut: shortcutLabel('edit.transposeDown'), disabled: !hasSelection, run: () => runCommand('edit.transposeDown') },
+		{ label: 'menu.edit.nudgeLeft', icon: 'ArrowLeft', shortcut: shortcutLabel('edit.nudgeLeft'), disabled: !hasSelection, run: () => runCommand('edit.nudgeLeft') },
+		{ label: 'menu.edit.nudgeRight', icon: 'ArrowRight', shortcut: shortcutLabel('edit.nudgeRight'), disabled: !hasSelection, run: () => runCommand('edit.nudgeRight') },
+		{ label: 'menu.edit.velocityUp', icon: 'Volume2', disabled: !hasSelection, run: () => runCommand('edit.velocityUp') },
+		{ label: 'menu.edit.velocityDown', icon: 'Volume1', disabled: !hasSelection, run: () => runCommand('edit.velocityDown') },
+		{ label: '', icon: null },
+		{ label: 'menu.edit.deleteDuplicates', icon: 'CopyX', disabled: !hasSelection, run: () => runCommand('edit.deleteDuplicates') },
 	];
 }
 
 /** The track menu: the row actions the panel's right-click offered. */
 function trackMenu(layer: number): MenuItem[] {
 	return [
-		{ label: 'track.rename', icon: 'fa-i-cursor', run: () => {
+		{ label: 'track.rename', icon: 'TextCursor', run: () => {
 			const name = window.prompt(t('track.namePrompt'), song.value.layers[layer]?.name ?? '');
 			if (name !== null) renameLayer(layer, name);
 		} },
-		{ label: 'track.moveUp', icon: 'fa-arrow-up', run: () => moveLayer(layer, -1) },
-		{ label: 'track.moveDown', icon: 'fa-arrow-down', run: () => moveLayer(layer, 1) },
-		{ label: '', icon: '' },
-		{ label: 'cmd.layerDuplicate', icon: 'fa-copy', run: () => runCommand('layer.duplicate') },
-		{ label: 'cmd.mute', icon: 'fa-volume-xmark', run: () => runCommand('layer.toggleMute') },
-		{ label: '', icon: '' },
-		{ label: 'track.remove', icon: 'fa-trash-can', run: () => deleteLayer(layer) },
+		{ label: 'track.moveUp', icon: 'ArrowUp', run: () => moveLayer(layer, -1) },
+		{ label: 'track.moveDown', icon: 'ArrowDown', run: () => moveLayer(layer, 1) },
+		{ label: '', icon: null },
+		{ label: 'cmd.layerDuplicate', icon: 'Copy', run: () => runCommand('layer.duplicate') },
+		{ label: 'cmd.mute', icon: 'VolumeX', run: () => runCommand('layer.toggleMute') },
+		{ label: '', icon: null },
+		{ label: 'track.remove', icon: 'Trash2', run: () => deleteLayer(layer) },
 	];
 }
 
 /** The timeline menu: the loop and region switches the legacy ruler offered. */
 function timelineMenu(): MenuItem[] {
 	return [
-		{ label: 'transport.loop', icon: 'fa-repeat', run: () => runCommand('transport.toggleLoop') },
-		{ label: 'transport.seekStart', icon: 'fa-backward-step', run: () => runCommand('transport.seekStart') },
-		{ label: 'transport.seekEnd', icon: 'fa-forward-step', run: () => runCommand('transport.seekEnd') },
+		{ label: 'transport.loop', icon: 'Repeat', run: () => runCommand('transport.toggleLoop') },
+		{ label: 'transport.seekStart', icon: 'SkipBack', run: () => runCommand('transport.seekStart') },
+		{ label: 'transport.seekEnd', icon: 'SkipForward', run: () => runCommand('transport.seekEnd') },
 	];
 }
 

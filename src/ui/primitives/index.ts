@@ -13,6 +13,7 @@ export * from './Button';
 export * from './Checkbox';
 export * from './ColorSwatch';
 export * from './Dialog';
+export * from './Icon';
 export * from './NumberField';
 export * from './Panel';
 export * from './Select';

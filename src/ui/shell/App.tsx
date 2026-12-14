@@ -30,6 +30,7 @@ import { openDroppedFile } from '@/app/commands/actions';
 import { song, dirty } from '@/app/store/document';
 import { createDraftWriter } from '@/engine/io/storage';
 import { fps, installFpsMeter, showFps } from '@/app/store/fps';
+import { installVoiceMeter } from '@/app/store/voices';
 
 const writeDraft = createDraftWriter();
 
@@ -46,6 +47,7 @@ export function App() {
 	);
 
 	useEffect(() => installFpsMeter(), []);
+	useEffect(() => installVoiceMeter(), []);
 
 	// A surface's own menu dies with the surface: only the page that opened a menu may show it.
 	useEffect(() => {
