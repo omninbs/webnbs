@@ -20,6 +20,8 @@ export interface ButtonProps {
 	variant?: ButtonVariant;
 	size?: ControlSize;
 	disabled?: boolean;
+	/** Toggle-style action; exposes the state as `aria-pressed`. */
+	pressed?: boolean;
 	/** Leading glyph; the label still supplies the accessible name. */
 	icon?: ComponentChildren;
 	title?: string;
@@ -57,6 +59,7 @@ export function Button({
 	variant = 'default',
 	size = 'default',
 	disabled = false,
+	pressed,
 	icon,
 	title,
 	onClick,
@@ -71,6 +74,7 @@ export function Button({
 			data-primary={variant === 'primary' ? 'true' : undefined}
 			disabled={disabled}
 			aria-disabled={disabled || undefined}
+			aria-pressed={pressed}
 			title={title}
 			onClick={(event) => {
 				if (!disabled) onClick?.(event);

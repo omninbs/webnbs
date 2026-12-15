@@ -74,3 +74,49 @@
 		--rail-width: 34px;
 	}
 }
+
+/* Shared editor header: every page wears the same 28px top bar as the NBS editor. */
+.editor-header {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: 6px;
+	height: var(--toolbar-height);
+	padding: 0 8px;
+	border-bottom: 1px solid var(--b-border);
+	background: var(--b-topbar);
+	color: var(--b-text);
+	white-space: nowrap;
+}
+
+.editor-header-icon {
+	flex: 0 0 auto;
+	width: 15px;
+	height: 15px;
+	color: var(--b-text-dim);
+}
+
+.editor-header-title {
+	margin: 0;
+	color: var(--b-text);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.editor-header-sub {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	padding-left: 6px;
+	border-left: 1px solid #3d3d3d;
+	color: var(--b-text-muted);
+	font-size: 11px;
+	text-overflow: ellipsis;
+}
+
+.editor-header .editor-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+}

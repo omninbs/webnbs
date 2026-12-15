@@ -1,14 +1,9 @@
 /**
- * The library page: the files a session can open, and the metadata of the song it holds.
+ * The library editor: every door into a document on the left, the song's own properties on the right.
  *
- * Two lists on one sheet, split by a hairline: the left column is every door into a document — new,
- * open, save, import, export, the last session and the files stored on the device — and the right
- * column edits the song's own fields and reports what the document weighs. The sheet is centred in
- * the page and draws no frames, so the dividers and the text carry the structure.
- *
- * Every press is a command id and every value is a store projection. The only local state is the
- * editing draft of a field, so a commit lands on blur or Enter rather than per keystroke, and one
- * rename is one undo step.
+ * The left browser groups file, project, import and export commands plus device files; the right
+ * inspector edits the open song's metadata through the shared primitive controls. The page owns no
+ * document state: every action is a command id and every edit commits a metadata patch.
  */
 
 import './library.css';
@@ -33,9 +28,8 @@ import { instrumentColor } from '@/core/song/palette';
 import { flatNotes } from '@/core/song/song';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { toast } from '@/app/store/ui';
-import { Icon } from '@/ui/primitives';
+import { Checkbox, Icon, IconButton, NumberField, TextField } from '@/ui/primitives';
 
-/** One file action the page offers, in reading order. */
 interface Action {
 	command: string;
 	label: TextKey;
@@ -65,7 +59,6 @@ const EXPORT_ACTIONS: readonly Action[] = [
 	{ command: 'export.batch', label: 'toast.batchExport', icon: 'Layers' },
 ];
 
-/** Rows the metadata column edits; every one is a `set-metadata` patch. */
 type MetaField = 'name' | 'author' | 'originalAuthor' | 'description';
 
 export function LibraryPage() {
@@ -76,54 +69,49 @@ export function LibraryPage() {
 
 	return (
 		<div class="page page-library" data-page="library">
-			<div class="lb-sheet">
-				<section class="lb-side lb-files">
-					<h2 class="lb-group">{t('common.file')}</h2>
+			<header class="editor-header">
+				<Icon name="FolderOpen" class="editor-header-icon" />
+				<h2 class="editor-header-title">{t('rail.library')}</h2>
+				<span class="editor-header-sub">{fileName.value ?? (hasSong ? document.name : 'webnbs')}</span>
+				{dirty.value ? <span class="lib-dirty">{t('library.unsaved')}</span> : null}
+			</header>
+
+			<div class="lib-layout">
+				<aside class="lib-browser">
+					<GroupTitle label={t('common.file')} />
 					<CommandRows actions={NEW_ACTIONS} />
 					<CommandRows actions={PROJECT_ACTIONS} />
 					{hasSong ? (
-						<button type="button" class="lb-row" onClick={() => saveToDevice()}>
-							<Icon name="Database" class="lb-row-icon" />
-							<span class="lb-row-label">{t('library.saveToDeviceList')}</span>
+						<button type="button" class="lib-row" onClick={() => saveToDevice()}>
+							<Icon name="Database" class="lib-row-icon" />
+							<span class="lib-row-label">{t('library.saveToDeviceList')}</span>
 						</button>
 					) : null}
-
 					{restorable ? <ResumeRow restorable={restorable} /> : null}
-
 					<ActionGroup title="library.importGroup" actions={IMPORT_ACTIONS} />
 					<ActionGroup title="library.exportGroup" actions={EXPORT_ACTIONS} />
-
 					{recents.length > 0 ? (
 						<>
-							<h2 class="lb-group">{t('library.recentFiles')}</h2>
-							<ul class="lb-recents">
+							<GroupTitle label={t('library.recentFiles')} />
+							<ul class="lib-recents">
 								{recents.map((entry) => (
 									<RecentRow key={entry.id} entry={entry} />
 								))}
 							</ul>
 						</>
 					) : null}
-				</section>
+				</aside>
 
-				{hasSong ? (
-					<>
-						<div class="lb-divider" />
-						<section class="lb-side lb-meta">
-							<h2 class="lb-group">{t('library.song')}</h2>
-							<SongMeta document={document} />
-						</section>
-					</>
-				) : (
-					<>
-						<div class="lb-divider" />
-						<section class="lb-side lb-brand">
-							<AppInfo />
-						</section>
-					</>
-				)}
+				<section class="lib-inspector">
+					{hasSong ? <SongMeta document={document} /> : <AppInfo />}
+				</section>
 			</div>
 		</div>
 	);
+}
+
+function GroupTitle({ label }: { label: string }) {
+	return <h3 class="lib-group">{label}</h3>;
 }
 
 function saveToDevice(): void {
@@ -131,27 +119,17 @@ function saveToDevice(): void {
 	else toast(t('library.saveFailed'), 'error');
 }
 
-/**
- * What webnbs is, in the words the repository uses for it.
- *
- * The description lives in the repository settings and the app cannot read it at runtime, so the
- * dictionary carries it: the English entry is the repository's wording, and the other locales
- * translate it like any other string.
- */
-
-/** The links the repository itself publishes: its homepage, its source and its issue tracker. */
 const HOMEPAGE = 'https://omninbs.github.io/webnbs/';
 const SOURCE = 'https://github.com/omninbs/webnbs';
 const ISSUES = 'https://github.com/omninbs/webnbs/issues';
 
-/** What the page shows instead of song metadata: the application itself. */
 function AppInfo() {
 	return (
-		<div class="lb-brand-body">
-			<h1 class="lb-brand-name">webnbs</h1>
-			<p class="lb-brand-version">{__APP_VERSION__}</p>
-			<p class="lb-brand-line">{t('library.appDescription')}</p>
-			<div class="lb-brand-links">
+		<div class="lib-about">
+			<h1 class="lib-about-name">webnbs</h1>
+			<p class="lib-about-version">{__APP_VERSION__}</p>
+			<p class="lib-about-line">{t('library.appDescription')}</p>
+			<div class="lib-about-links">
 				<a href={HOMEPAGE} target="_blank" rel="noopener noreferrer">
 					{t('library.homepage')}
 				</a>
@@ -166,66 +144,62 @@ function AppInfo() {
 	);
 }
 
-/** One titled block; the whole block disappears when the state model offers none of its rows. */
 function ActionGroup(props: { title: TextKey; actions: readonly Action[] }) {
 	if (!props.actions.some((action) => isVisible(action.command))) return null;
 	return (
 		<>
-			<h2 class="lb-group">{t(props.title)}</h2>
+			<GroupTitle label={t(props.title)} />
 			<CommandRows actions={props.actions} />
 		</>
 	);
 }
 
-/** The rows themselves, filtered: a command the state model does not offer is not drawn. */
 function CommandRows(props: { actions: readonly Action[] }) {
 	const visible = props.actions.filter((action) => isVisible(action.command));
 	return (
-		<>
+		<div class="lib-group-rows">
 			{visible.map((action) => {
 				const enabled = isEnabled(action.command);
 				return (
 					<button
 						key={action.command}
 						type="button"
-						class={`lb-row${enabled ? '' : ' disabled'}`}
+						class={`lib-row${enabled ? '' : ' disabled'}`}
 						aria-disabled={!enabled || undefined}
 						onClick={() => runCommand(action.command)}
 					>
-						<Icon name={action.icon} class="lb-row-icon" />
-						<span class="lb-row-label">{t(action.label)}</span>
+						<Icon name={action.icon} class="lib-row-icon" />
+						<span class="lib-row-label">{t(action.label)}</span>
 					</button>
 				);
 			})}
-		</>
+		</div>
 	);
 }
 
-/** The last session: what resuming would restore, as one row in the list. */
 function ResumeRow(props: { restorable: NonNullable<ReturnType<typeof restorableProject>> }) {
 	const { restorable } = props;
 	return (
 		<button
 			type="button"
-			class="lb-row lb-row-resume"
+			class="lib-row lib-row-resume"
 			onClick={() => {
 				if (!resumeLast()) toast(t('library.noProjectToRestore'), 'error');
 			}}
 		>
-			<Icon name="History" class="lb-row-icon" />
-			<span class="lb-row-label">
+			<Icon name="History" class="lib-row-icon" />
+			<span class="lib-row-label">
 				{restorable.name}
-				<span class="lb-row-note">
+				<span class="lib-row-note">
 					{restorable.source === 'draft' ? t('library.unsavedDraft') : t('library.lastSavedFile')} ·{' '}
 					{t('library.countNotes', { count: restorable.noteCount })}
 				</span>
 			</span>
-			<span class="lb-row-tail">{t('library.resumeLastSession')}</span>
+			<span class="lib-row-tail">{t('library.resumeLastSession')}</span>
 		</button>
 	);
 }
 
-/** One stored file: open, rename in place, or delete with the press of its bin. */
 function RecentRow(props: { entry: StoredDocument }) {
 	const { entry } = props;
 	const [renaming, setRenaming] = useState(false);
@@ -239,10 +213,10 @@ function RecentRow(props: { entry: StoredDocument }) {
 	};
 
 	return (
-		<li class={`lb-recent${entry.missing ? ' is-missing' : ''}`}>
+		<li class={`lib-recent${entry.missing ? ' is-missing' : ''}`}>
 			<button
 				type="button"
-				class={`lb-row${entry.missing ? ' disabled' : ''}`}
+				class={`lib-row${entry.missing ? ' disabled' : ''}`}
 				title={entry.date}
 				aria-disabled={entry.missing || undefined}
 				onClick={() => {
@@ -250,116 +224,106 @@ function RecentRow(props: { entry: StoredDocument }) {
 					if (!openStored(entry.id)) toast(t('library.localDataHasBeen'), 'error');
 				}}
 			>
-				<Icon name="FileText" class="lb-row-icon" />
+				<Icon name="FileText" class="lib-row-icon" />
 				{renaming ? (
-					<input
-						class="lb-field lb-recent-input"
+					<TextField
+						class="lib-rename-field"
 						value={draft}
 						autoFocus
-						onInput={(event) => setDraft(event.currentTarget.value)}
+						ariaLabel={t('library.rename')}
+						onChange={setDraft}
 						onBlur={submit}
 						onKeyDown={(event) => {
 							if (event.key === 'Enter') submit();
 							if (event.key === 'Escape') setRenaming(false);
 						}}
-						onClick={(event) => event.stopPropagation()}
 					/>
 				) : (
-					<span class="lb-row-label">{entry.name}</span>
+					<span class="lib-row-label">{entry.name}</span>
 				)}
-				<span class="lb-row-tail">
+				<span class="lib-row-tail">
 					{entry.missing ? t('library.cleanedUp') : formatSize(entry.size)}
 				</span>
 			</button>
-			<button
-				type="button"
-				class="lb-icon-btn"
-				title={t('library.rename')}
-				aria-label={t('library.rename')}
-				onClick={() => setRenaming(true)}
-			>
-				<Icon name="Pen" />
-			</button>
-			<button
-				type="button"
-				class="lb-icon-btn"
-				title={t('common.delete')}
-				aria-label={t('common.delete')}
-				onClick={() => deleteStored(entry.id)}
-			>
-				<Icon name="Trash" />
-			</button>
+			<div class="lib-recent-actions">
+				<IconButton
+					size="sm"
+					variant="ghost"
+					title={t('library.rename')}
+					icon={<Icon name="Pen" />}
+					onClick={() => setRenaming(true)}
+				/>
+				<IconButton
+					size="sm"
+					variant="ghost"
+					title={t('common.delete')}
+					icon={<Icon name="Trash" />}
+					onClick={() => deleteStored(entry.id)}
+				/>
+			</div>
 		</li>
 	);
 }
 
-/** The song's own fields, one commit per field edit. */
 function SongMeta(props: { document: ReturnType<typeof song.peek> }) {
 	const doc = props.document;
 	return (
 		<>
-			<div class="lb-file-line">
-				<span class="lb-file-name">{fileName.value ?? t('library.untitled')}</span>
-				{dirty.value ? <span class="lb-dirty">{t('library.unsaved')}</span> : null}
-			</div>
+			<h3 class="lib-group lib-inspector-title">{t('library.song')}</h3>
+			<div class="lib-props">
+				<MetaInput label={t('library.title')} field="name" value={doc.name} />
+				<MetaInput label={t('library.author')} field="author" value={doc.author} />
+				<MetaInput label={t('library.originalAuthor')} field="originalAuthor" value={doc.originalAuthor} />
+				<MetaInput label={t('library.description')} field="description" value={doc.description} multiline />
 
-			<MetaInput label={t('library.title')} field="name" value={doc.name} />
-			<MetaInput label={t('library.author')} field="author" value={doc.author} />
-			<MetaInput label={t('library.originalAuthor')} field="originalAuthor" value={doc.originalAuthor} />
-			<MetaInput label={t('library.description')} field="description" value={doc.description} multiline />
+				<NumberRow
+					label={t('dialog.tempo')}
+					value={doc.tempo}
+					step={0.01}
+					min={0.01}
+					max={512}
+					unit={t('unit.ticksPerSecond')}
+					onCommit={(tempo) => commit({ kind: 'set-metadata', patch: { tempo } })}
+				/>
+				<NumberRow
+					label={t('library.timeSignature')}
+					value={doc.timeSignature}
+					step={1}
+					min={1}
+					max={64}
+					unit={t('unit.perBar')}
+					onCommit={(timeSignature) => commit({ kind: 'set-metadata', patch: { timeSignature } })}
+				/>
 
-			<NumberRow
-				label={t('dialog.tempo')}
-				value={doc.tempo}
-				unit={t('unit.ticksPerSecond')}
-				onCommit={(tempo) => {
-					if (tempo > 0) commit({ kind: 'set-metadata', patch: { tempo } });
-				}}
-			/>
-			<NumberRow
-				label={t('library.timeSignature')}
-				value={doc.timeSignature}
-				unit={t('unit.perBar')}
-				onCommit={(value) => {
-					if (value > 0) commit({ kind: 'set-metadata', patch: { timeSignature: value } });
-				}}
-			/>
-
-			<div class="lb-meta-row">
-				<span class="lb-label">{t('library.loop')}</span>
-				<label class="lb-check">
-					<input
-						type="checkbox"
+				<div class="lib-field-row">
+					<span class="lib-field-label">{t('library.loop')}</span>
+					<Checkbox
 						checked={doc.loop.enabled}
-						onChange={(event) =>
-							commit({
-								kind: 'set-metadata',
-								patch: { loop: { ...doc.loop, enabled: event.currentTarget.checked } },
-							})
+						label={t('library.loopHint')}
+						onChange={(enabled) =>
+							commit({ kind: 'set-metadata', patch: { loop: { ...doc.loop, enabled } } })
 						}
 					/>
-					<span class="lb-hint">{t('library.loopHint')}</span>
-				</label>
-			</div>
+				</div>
 
-			<div class="lb-stats">
-				<span>
-					<b>{flatNotes(doc).length}</b> {t('unit.note')}
-				</span>
-				<span>
-					<b>{doc.tracks.length}</b> {t('library.tracks')}
-				</span>
-				<span>
-					<b>{Math.round(doc.length / Math.max(1, doc.tempo))}</b> {t('unit.seconds')}
-				</span>
-			</div>
+				<div class="lib-stats">
+					<span>
+						<b>{flatNotes(doc).length}</b> {t('unit.note')}
+					</span>
+					<span>
+						<b>{doc.tracks.length}</b> {t('library.tracks')}
+					</span>
+					<span>
+						<b>{Math.round(doc.length / Math.max(1, doc.tempo))}</b> {t('unit.seconds')}
+					</span>
+				</div>
 
-			<Instruments song={doc} />
+				<Instruments song={doc} />
+			</div>
 		</>
 	);
 }
 
-/** What the song actually uses: one row per instrument, heaviest first. */
 function Instruments(props: { song: ReturnType<typeof song.peek> }) {
 	const counts = new Map<number, number>();
 	for (const note of flatNotes(props.song)) {
@@ -370,22 +334,21 @@ function Instruments(props: { song: ReturnType<typeof song.peek> }) {
 
 	const custom = new Map(props.song.instruments.map((item) => [item.id, item.name]));
 	return (
-		<>
-			<h2 class="lb-group">{t('library.instruments')}</h2>
+		<div class="lib-instruments">
+			<GroupTitle label={t('library.instruments')} />
 			{rows.map(([id, count]) => (
-				<div class="lb-ins" key={id}>
-					<span class="lb-ins-dot" style={`background:${instrumentColor(id)}`} />
-					<span class="lb-ins-name">
+				<div class="lib-ins" key={id}>
+					<span class="lib-ins-dot" style={`background:${instrumentColor(id)}`} />
+					<span class="lib-ins-name">
 						{custom.get(id) || vanillaInstrumentLabel(id) || `#${id}`}
 					</span>
-					<span class="lb-ins-count">{count}</span>
+					<span class="lib-ins-count">{count}</span>
 				</div>
 			))}
-		</>
+		</div>
 	);
 }
 
-/** A text field that commits its value on blur or Enter, never per keystroke. */
 function MetaInput(props: { label: string; field: MetaField; value: string; multiline?: boolean }) {
 	const [draft, setDraft] = useState(props.value);
 
@@ -396,57 +359,57 @@ function MetaInput(props: { label: string; field: MetaField; value: string; mult
 		commit({ kind: 'set-metadata', patch: { [props.field]: draft } });
 	};
 
-	const field = {
-		class: 'lb-field',
-		value: draft,
-		placeholder: props.multiline ? t('library.optional') : t('library.notSet'),
-		onInput: (event: Event) => setDraft((event.currentTarget as HTMLInputElement).value),
-		onBlur: submit,
-		onKeyDown: (event: KeyboardEvent) => {
-			if (event.key === 'Enter' && !props.multiline) submit();
-		},
-	};
-
 	return (
-		<div class={`lb-meta-row${props.multiline ? ' is-multiline' : ''}`}>
-			<span class="lb-label">{props.label}</span>
-			{props.multiline ? <textarea {...field} rows={3} /> : <input {...field} />}
-		</div>
-	);
-}
-
-/** A numeric field with the same commit rule as the text ones. */
-function NumberRow(props: {
-	label: string;
-	value: number;
-	unit: string;
-	onCommit: (value: number) => void;
-}) {
-	const [draft, setDraft] = useState(String(props.value));
-
-	useEffect(() => setDraft(String(props.value)), [props.value]);
-
-	const submit = (): void => {
-		const value = Number.parseFloat(draft);
-		if (Number.isFinite(value)) props.onCommit(value);
-		else setDraft(String(props.value));
-	};
-
-	return (
-		<div class="lb-meta-row">
-			<span class="lb-label">{props.label}</span>
-			<span class="lb-num">
-				<input
-					class="lb-field lb-field-num"
+		<div class={`lib-field-row${props.multiline ? ' is-multiline' : ''}`}>
+			<span class="lib-field-label">{props.label}</span>
+			{props.multiline ? (
+				<textarea
+					class="lib-textarea"
 					value={draft}
+					rows={3}
+					placeholder={t('library.optional')}
 					onInput={(event) => setDraft(event.currentTarget.value)}
+					onBlur={submit}
+				/>
+			) : (
+				<TextField
+					class="lib-input"
+					value={draft}
+					placeholder={t('library.notSet')}
+					ariaLabel={props.label}
+					onChange={setDraft}
 					onBlur={submit}
 					onKeyDown={(event) => {
 						if (event.key === 'Enter') submit();
 					}}
 				/>
-				<span class="lb-hint">{props.unit}</span>
-			</span>
+			)}
+		</div>
+	);
+}
+
+function NumberRow(props: {
+	label: string;
+	value: number;
+	unit: string;
+	step: number;
+	min: number;
+	max: number;
+	onCommit: (value: number) => void;
+}) {
+	return (
+		<div class="lib-field-row">
+			<span class="lib-field-label">{props.label}</span>
+			<NumberField
+				class="lib-number"
+				value={props.value}
+				step={props.step}
+				min={props.min}
+				max={props.max}
+				suffix={props.unit}
+				ariaLabel={props.label}
+				onChange={props.onCommit}
+			/>
 		</div>
 	);
 }
