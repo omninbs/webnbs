@@ -205,6 +205,10 @@ export const rollSurfaceMethods = {
 	 */
 	setSoloedLayers(this: Roll, layers: readonly number[]): void {
 		const soloed = new Set(layers);
+		for (const layer of layers) {
+			const span = Math.max(1, Math.floor(this.getTrackInfo(layer).span ?? 1));
+			for (let offset = 0; offset < span; offset++) soloed.add(layer + offset);
+		}
 		let changed = false;
 		for (let layer = 0; layer < this.trackCount; layer++) {
 			const info = this.getTrackInfo(layer);

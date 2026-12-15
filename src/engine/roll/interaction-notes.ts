@@ -318,6 +318,11 @@ export function placementRow(roll: Roll, y: number): number {
 	return Math.max(0, Math.min(roll.trackCount - 1, row));
 }
 
+/** Whether a placement row addresses an editable display row in the current view. */
+export function isPlacementLayer(roll: Roll, layer: number): boolean {
+	return layer >= 0 && layer < roll.trackCount;
+}
+
 /** Captures the current single-note template before an empty press clears the selection. */
 export function capturePlacementTemplate(roll: Roll): void {
 	const template = selectionTemplate(roll);
@@ -488,7 +493,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	}
 	const tick = roll._screenToTick(x);
 	const layer = placementRow(roll, y);
-	if (layer < 0 || layer >= roll.trackCount) {
+	if (!isPlacementLayer(roll, layer)) {
 		reportReject(roll._intents, 'outOfRange');
 		return;
 	}
@@ -526,7 +531,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 
 /** Single placement entry: plain or sustain placement, depending on the config. */
 export function placeBrushNote(roll: Roll, tick: number, layer: number, key: number, isStart: boolean): void {
-	if (layer < 0 || layer >= roll.trackCount) {
+	if (!isPlacementLayer(roll, layer)) {
 		reportReject(roll._intents, 'outOfRange');
 		return;
 	}

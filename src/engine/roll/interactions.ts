@@ -35,6 +35,7 @@ import {
 	middleEraseStart,
 	noteAt,
 	notifySelection,
+	isPlacementLayer,
 	placeBrushNote,
 	placeNoteAt,
 	placementKey,
@@ -538,7 +539,7 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		const brushLayer = placementRow(roll, y);
 		const brushKey = placementKey(roll);
 		if (x >= pw && y >= roll._cfg.timelineHeight
-			&& brushLayer >= 0 && brushLayer < roll.trackCount) {
+			&& isPlacementLayer(roll, brushLayer)) {
 			roll._lastPaintTick = brushTick;
 			roll._lastPaintLayer = brushLayer;
 			placeBrushNote(roll, brushTick, brushLayer, brushKey, true);

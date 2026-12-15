@@ -26,7 +26,7 @@ export interface ViewRow {
 	layerIndex: number;
 	/** Empty row separating track groups in Global view. */
 	separator?: boolean;
-	/** Blank growth row below a track view's derived layers; editable, never a note owner itself. */
+	/** Blank growth row below a track group's derived layers; editable through its owning track, never a note owner itself. */
 	growth?: boolean;
 }
 
@@ -70,14 +70,14 @@ export interface ViewSong {
 	clips: ViewClip[];
 }
 
-/** Builds the derived layer view; hidden tracks are optional and separators belong to Global view. */
-export function viewSong(song: Song, includeHidden = false, withSeparators = false): ViewSong {
+/** Builds the derived layer view; hidden tracks are optional, separators belong to Global view, and tail growth rows extend the last group's editable space. */
+export function viewSong(song: Song, includeHidden = false, withSeparators = false, tailGrowthRows = 0): ViewSong {
 	const tracks = includeHidden ? song.tracks : song.tracks.filter((track) => track.exposed);
 	const formatted = formatTracks(song, tracks);
-	return assembleView(song, formatted, withSeparators);
+	return assembleView(song, formatted, withSeparators, 0, tailGrowthRows);
 }
 
-/** Minimum blank rows a track view carries below its derived layers, so every visible band can be edited. */
+/** Minimum editable rows a growable view carries: Track view's single group, or Global view's last group. */
 export const TRACK_VIEW_GROW_ROWS = 128;
 
 /** Builds a single-track view, including a hidden template track; growth rows let the canvas be edited anywhere. */
@@ -115,6 +115,7 @@ function assembleView(
 	formatted: readonly { track: Track; layers: FormattedLayer[] }[],
 	withSeparators: boolean,
 	minRows = 0,
+	tailGrowthRows = 0,
 ): ViewSong {
 	const notes: ViewNote[] = [];
 	const clips: ViewClip[] = [];
@@ -134,7 +135,8 @@ function assembleView(
 				for (const item of layer.items) pushItem(song, item, track, row, notes, clips);
 			}
 		}
-		while (rows.length - firstRow < minRows) {
+		const targetRows = trackIndex === formatted.length - 1 ? Math.max(minRows, tailGrowthRows) : minRows;
+		while (rows.length - firstRow < targetRows) {
 			rows.push({ id: rows.length, track: track.id, layerIndex: -1, growth: true });
 		}
 		groups.push({

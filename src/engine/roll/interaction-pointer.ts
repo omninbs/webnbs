@@ -20,6 +20,7 @@ import {
 	laneAt,
 	middleEraseAt,
 	noteAt,
+	isPlacementLayer,
 	placeBrushNote,
 	placeNoteAt,
 	placementKey,
@@ -384,7 +385,7 @@ function brushDragTo(roll: Roll, x: number, y: number): void {
 	const brushLayer = placementRow(roll, y);
 	const brushKey = placementKey(roll);
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
-	if (brushLayer < 0 || brushLayer >= roll.trackCount) return;
+	if (!isPlacementLayer(roll, brushLayer)) return;
 	if (roll._lastPaintTick === brushTick && roll._lastPaintLayer === brushLayer) return;
 	roll._lastPaintTick = brushTick;
 	roll._lastPaintLayer = brushLayer;

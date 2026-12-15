@@ -2,9 +2,10 @@
  * The seam between the track document and the derived-row canvas surface.
  *
  * Tracks are formatted into temporary display rows grouped under one panel per track, and every
- * intent the canvas reports maps back to the owning track. Track view hides the canvas panel, scopes
- * every edit to the viewed track and sets the vertical axis to pitch, so derived rows can grow
- * without becoming edit targets; the document never stores its rows.
+ * intent the canvas reports maps back to the owning track. Both views append growth rows to the
+ * editable group (the last Global group or the whole Track view), so any visible row is a placement
+ * target; Track view hides the canvas panel, scopes every edit to the viewed track and sets the
+ * vertical axis to pitch; the document never stores its rows.
  */
 
 import { effect } from '@preact/signals';
@@ -85,7 +86,7 @@ function buildView(source: Song): ViewSong {
 	if (state.mode === 'track' && source.tracks.some((track) => track.id === state.trackId)) {
 		return viewTrack(source, state.trackId, TRACK_VIEW_GROW_ROWS);
 	}
-	return viewSong(source, false, true);
+	return viewSong(source, false, true, TRACK_VIEW_GROW_ROWS);
 }
 
 export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
@@ -230,12 +231,16 @@ function pushSelection(roll: Roll, ids: ReadonlySet<number>): void {
 
 /** The edit intents a gesture may report, expressed as track document operations. */
 function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
-	const trackForRow = (row: number): number | null =>
-		scopedTrackId() ?? rowTrack(currentView(), row);
+	const trackForRow = (row: number): number | null => {
+		const scoped = scopedTrackId();
+		if (scoped !== null) return scoped;
+		return rowTrack(currentView(), row);
+	};
 	return {
 		onAddNote(tick, layer, key) {
 			const trackId = trackForRow(layer);
 			if (trackId === null) return;
+			setActiveTrack(trackId);
 			const [note] = addNotesToTracks([{
 				trackId,
 				draft: { tick, instrument: currentInstrument.value, key },
@@ -249,6 +254,7 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 			const entries = notes.flatMap((item) => {
 				const trackId = trackForRow(item.layer);
 				if (trackId === null) return [];
+				setActiveTrack(trackId);
 				return [{
 					trackId,
 					draft: {
@@ -288,6 +294,9 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		},
 		onSelect(ids) {
 			setSelection(ids.map(Number));
+			const chosen = new Set(ids);
+			const trackId = currentView().notes.find((note) => chosen.has(String(note.id)))?.track;
+			if (trackId !== undefined) setActiveTrack(trackId);
 		},
 		onSeek(tick) {
 			seek(tick);
@@ -380,7 +389,9 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		},
 		onOpenTrack(layer) {
 			const trackId = trackForRow(layer);
-			if (trackId !== null) setTrackView(trackId);
+			if (trackId === null) return;
+			setActiveTrack(trackId);
+			setTrackView(trackId);
 		},
 		onTimelineContextMenu(clientX, clientY) {
 			openMenu(clientX, clientY, timelineMenu());
