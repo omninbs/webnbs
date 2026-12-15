@@ -1,5 +1,9 @@
 # webnbs handoff
 
+## Goal
+
+Completely overturn and rewrite webnbs from zero instead of layering incremental patches over the old implementation. The current focus is the whole interface and interaction design, derived from the model rather than carried over from MiauNoteBlock or the legacy webnbs UI, and kept visually and behaviourally consistent with the latest Blender 5.3 interface: one dark theme, one shared component set, flat widget fills, selection blue, square checkboxes, full-height numeric sliders, Blender menus/dialogs/panels, and model-driven editing interactions. Core formats, audio and the tested track formatter stay unless their design blocks the rewrite.
+
 ## What changed
 
 - **Full interface rewrite**: removed the legacy Fluent/VSCode stylesheet stack (`src/styles/legacy/`, `theme.css`, the `blender.css` override layer, 13k+ lines) and replaced it with one Blender 5.3-derived design system:
@@ -24,6 +28,16 @@
 - Dev server: `http://127.0.0.1:5173`; restart with `nohup ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort >> /tmp/webnbs-vite.log 2>&1 &`.
 - Git: several local commits ahead of `origin/main` (`38f9672`, `7913d30`, plus this handoff commit). **Do not push** until the user asks.
 - `AGENTS.md` was restored to `origin/main`; the user has not approved rewriting its undocumented changes.
+
+## Next steps
+
+1. Finish the Blender 5.3 component audit: check every primitive against the installed Blender UI (buttons, fields, selects, checkboxes, radios, sliders, tabs, menus, panels, dialogs, colour picker) and fix remaining mismatches in geometry, fills, outlines, spacing and states.
+2. Smoke-test and polish the remaining screens after the primitive refresh: Settings General/Editor/Display/Personalization, all dialogs (Find, Sustain, Clear Sustain, Pitch Shift, Arpeggio, Instrument, Audio Import, MIDI Import, Lyrics Quick, Confirm, Shortcuts, Performance Setup), Library empty/song states, Piano page, NBS Global/Track views and mobile layouts.
+3. Re-run clip add/remove and track context-menu checks after the probe selector fix; keep `/tmp/rewrite-verify.mjs` and the CDP probes green.
+4. Continue rewriting the roll engine interaction layer around the model-first rules (tracks as growable containers, layers as derived rows, explicit axis priority, unified marquee/placement) instead of extending the remaining prototype code.
+5. Decide whether to tune the track formatter search constants (`NEAR_WIDTH`, `IDENTITY_WIDTH`); W32 improves energy from 7,175,216 to 7,094,056 at higher runtime. Do not change them without measuring runtime and the corpus checks.
+6. Replace remaining native browser tooltips/title attributes with the shared tooltip visual style if the user wants full Blender parity.
+7. Only after user review: audit and update `AGENTS.md` (keep its current rules intact until explicitly approved), update any docs, and keep commits/pushes aligned with the user's instructions.
 
 ## Known follow-ups
 
