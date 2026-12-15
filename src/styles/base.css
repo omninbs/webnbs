@@ -1,0 +1,81 @@
+/**
+ * Base document rules: reset, scrollbars, text selection and the root host.
+ *
+ * The document never scrolls; each editor surface owns its own overflow. Fonts, colours and
+ * widgets all read the tokens in `tokens.css`.
+ */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+	padding: 0;
+}
+
+html,
+body,
+#app {
+	width: 100%;
+	height: 100%;
+	overflow: hidden;
+	background: var(--b-topbar);
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+button {
+	cursor: pointer;
+}
+
+button:disabled {
+	cursor: default;
+}
+
+a {
+	color: var(--accent-hover);
+}
+
+::selection {
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+:focus-visible {
+	outline: 1px solid var(--b-accent);
+	outline-offset: 1px;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--b-widget) var(--b-field);
+}
+
+*::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+	background: var(--b-field);
+}
+
+*::-webkit-scrollbar-thumb {
+	border: 1px solid var(--b-field);
+	border-radius: 2px;
+	background: var(--b-widget);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background: var(--b-widget-hover);
+}

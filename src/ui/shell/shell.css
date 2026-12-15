@@ -1,4 +1,4 @@
-/* The shell's own layout glue; everything visible is styled by the ported stylesheets. */
+/* Shell-level surfaces: app frame, piano canvas host, FPS badge and playback overlays. */
 
 #app-root {
 	display: flex;
@@ -6,6 +6,7 @@
 	height: 100%;
 	overflow: hidden;
 	position: relative;
+	background: var(--b-topbar);
 }
 
 #app-root #main-content {
@@ -23,20 +24,53 @@
 	width: 100%;
 	height: 100%;
 	touch-action: none;
+	outline: none;
 }
 
-/* The F3 readout: a flat badge in the corner, above every canvas and below every dialog. */
 #fps-indicator {
 	position: fixed;
-	left: 8px;
-	bottom: 8px;
+	left: 40px;
+	bottom: 30px;
 	z-index: 900;
-	display: block;
-	padding: 3px 7px;
-	border: 1px solid var(--line);
-	border-radius: 4px;
-	background: var(--bg-primary);
-	color: var(--accent-teal);
-	font: 12px/1.2 var(--font-family-mono);
+	padding: 1px 5px;
+	border: 1px solid var(--b-border);
+	border-radius: 3px;
+	background: var(--b-menu);
+	color: var(--b-text-dim);
+	font: 10px/1.2 var(--font-family-mono);
 	pointer-events: none;
+}
+
+.lyrics-overlay {
+	position: fixed;
+	left: 50%;
+	bottom: 44px;
+	transform: translateX(-50%);
+	z-index: 9000;
+	max-width: calc(100vw - 32px);
+	padding: 8px 16px;
+	border: 1px solid var(--b-border);
+	border-radius: var(--r-sm);
+	background: rgba(24, 24, 24, 0.92);
+	box-shadow: var(--shadow-flyout);
+	color: #ffffff;
+	text-align: center;
+	pointer-events: none;
+}
+
+.lyrics-overlay-text {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px 16px;
+}
+
+.lyrics-overlay-line {
+	white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+	.rail {
+		--rail-width: 34px;
+	}
 }

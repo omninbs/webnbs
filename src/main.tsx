@@ -1,31 +1,15 @@
 /**
  * Application entry: installs global behaviour once and mounts the shell.
  *
- * Registration happens before the first render so the first click has commands to run; the keymap
- * and the stylesheets are installed here rather than in a component so they stay independent of
- * layout. The visual language is the one the previous editor shipped: its stylesheets are imported
- * verbatim so every control keeps the exact metrics the users of that editor learned.
- *
- * `styles/theme.css` carries the tokens those sheets do not declare, so it is imported first: the
- * ported palette stays the last word on every name it owns.
+ * Registration happens before the first render so the first click has commands to run; the base
+ * document rules are installed here, while each surface imports the stylesheet it owns.
  *
  * Nothing in this file is imported by another module; it runs once per page load.
  */
 
 import { render } from 'preact';
-import '@/styles/theme.css';
-import '@/styles/legacy/01-base.css';
-import '@/styles/legacy/02-toolbar.css';
-import '@/styles/legacy/03-editor.css';
-import '@/styles/legacy/04-popups.css';
-import '@/styles/legacy/05-responsive.css';
-import '@/styles/legacy/06-menus.css';
-import '@/styles/legacy/07-overlays.css';
-import '@/styles/legacy/08-dialogs.css';
-import '@/styles/legacy/09-mobile.css';
-import '@/styles/legacy/10-feature-dialogs.css';
-import '@/styles/legacy/11-views.css';
-import '@/ui/shell/shell.css';
+import '@/styles/tokens.css';
+import '@/styles/base.css';
 import { App } from '@/ui/shell/App';
 import { registerActions } from '@/app/commands/actions';
 import { registerEditingCommands } from '@/app/commands/editing';
@@ -49,7 +33,6 @@ import { installKeymap } from '@/app/keymap';
 import { installOperationFallback } from '@/app/hint-fallback';
 import { t, type TextKey } from '@/app/i18n';
 import { toast } from '@/app/store/ui';
-import '@/styles/blender.css';
 
 /** The port the canvas engine uses to label its own drawing; it may not import the app itself. */
 interface EngineTextPort {

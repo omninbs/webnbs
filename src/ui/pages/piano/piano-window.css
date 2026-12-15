@@ -1,12 +1,13 @@
-/* Full-area piano view: the legacy `.prv` shell around the embedded piano-window stage. */
+/* Piano page: the full-area pitch-roll editor chrome and its embedded stage. */
 
 .piano-window-host {
 	flex: 1 1 auto;
-	min-width: 0;
-	min-height: 0;
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
 	overflow: hidden;
+	background: var(--b-editor);
 }
 
 .piano-window-host > .prv {
@@ -14,11 +15,196 @@
 	min-height: 0;
 }
 
-/* The legacy embedded window fills the surface and keeps the stage above the velocity lane. */
-.piano-window-host .spw-embed .spw-body {
+.prv {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
 	min-height: 0;
+	background: var(--b-editor);
+	color: var(--b-text);
 }
 
+.prv-bar {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: 2px;
+	height: 28px;
+	padding: 0 4px;
+	border-bottom: 1px solid var(--b-border);
+	background: var(--b-topbar);
+}
+
+.prv-btn,
+.spw-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+}
+
+.prv-btn:hover,
+.spw-btn:hover {
+	background: var(--b-editor);
+	color: #ffffff;
+}
+
+.prv-btn.active,
+.spw-btn.active {
+	border-color: var(--b-accent);
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.prv-close:hover {
+	background: #4b2525;
+	color: #ffa028;
+}
+
+.prv-ico {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.prv-ico .p-icon,
+.prv-btn .p-icon,
+.spw-btn .p-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.prv-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 4px;
+	color: var(--b-text);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.prv-name > .prv-ico {
+	color: var(--b-accent-hover);
+}
+
+.prv-spacer,
+.spw-spacer {
+	flex: 1 1 auto;
+	min-width: 4px;
+}
+
+.prv-surface {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--b-editor);
+}
+
+.prv-bar .cdd-wrap {
+	flex: none;
+}
+
+.prv-bar .cdd-trigger {
+	height: 20px;
+	padding: 0 5px;
+	font-size: 11px;
+}
+
+.prv-bar .cdd-label {
+	max-width: 160px;
+}
+
+.prv-bar .cdd-list {
+	top: calc(100% + 3px);
+}
+
+/* Embedded stage -------------------------------------------------------- */
+
+.spw {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	background: var(--b-editor);
+}
+
+.spw-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--b-editor);
+}
+
+.spw-toolbar {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	gap: 2px;
+	height: 28px;
+	padding: 0 4px;
+	border-bottom: 1px solid var(--b-border);
+	background: var(--b-editor);
+	overflow: hidden;
+}
+
+.spw-sep {
+	flex: none;
+	width: 1px;
+	height: 16px;
+	margin: 0 3px;
+	background: #3d3d3d;
+}
+
+.spw-grid {
+	width: auto;
+	min-width: 24px;
+	padding: 0 6px;
+	gap: 4px;
+	font-family: var(--font-family-mono);
+	font-size: 10px;
+}
+
+.spw-stage {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	border-bottom: 1px solid var(--b-border);
+	background: #181818;
+	overflow: hidden;
+}
+
+.spw-stage canvas,
+.spw-vel canvas {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	touch-action: none;
+}
+
+.spw-vel {
+	position: relative;
+	flex: none;
+	height: 54px;
+	border-top: 1px solid var(--b-border);
+	background: #242424;
+}
+
+.piano-window-host .spw-embed .spw-body,
 .piano-window-host .spw-embed .spw-stage {
 	min-height: 0;
 }
@@ -27,17 +213,173 @@
 	flex: none;
 }
 
-/* Instrument sprites in the picker list; the closed trigger stays text-only like the legacy bar. */
+/* Inline dropdown chrome ------------------------------------------------ */
+
+.cdd-wrap {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	vertical-align: middle;
+}
+
+.cdd-trigger {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 20px;
+	padding: 0 5px;
+	border: 1px solid var(--b-border-soft);
+	border-radius: 4px;
+	background: var(--b-widget);
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+	cursor: pointer;
+	user-select: none;
+	white-space: nowrap;
+}
+
+.cdd-trigger:hover {
+	background: var(--b-widget-hover);
+}
+
+.cdd-trigger.cdd-open {
+	border-color: var(--b-accent);
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.cdd-label {
+	flex: 1 1 auto;
+	overflow: hidden;
+	font-size: 11px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.cdd-arrow {
+	flex: 0 0 auto;
+	width: 0;
+	height: 0;
+	border-left: 3px solid transparent;
+	border-right: 3px solid transparent;
+	border-top: 4px solid currentColor;
+	opacity: 0.7;
+	font-size: 0;
+}
+
+.cdd-list {
+	position: absolute;
+	top: calc(100% + 3px);
+	left: 0;
+	z-index: 10003;
+	display: none;
+	min-width: 100%;
+	max-width: 280px;
+	max-height: 260px;
+	padding: 3px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-menu);
+	box-shadow: var(--shadow-flyout);
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+	overflow-y: auto;
+}
+
+.cdd-list.cdd-visible {
+	display: block;
+}
+
+.cdd-option {
+	display: flex;
+	align-items: center;
+	height: 20px;
+	padding: 0 5px;
+	border-radius: 3px;
+	color: var(--b-text);
+	white-space: nowrap;
+	cursor: pointer;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.cdd-option:hover {
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.cdd-option.cdd-selected {
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.cdd-tip {
+	display: none;
+}
+
 .piano-window-host .cdd-option {
 	display: flex;
 	align-items: center;
 }
 
 .pw-picker-icon {
+	flex: none;
 	width: 16px;
 	height: 16px;
 	margin-right: 6px;
 	object-fit: contain;
 	image-rendering: pixelated;
-	flex: none;
+}
+
+/* Lane knob chrome used by the canvas stage overlays. */
+.seg-lane-knob {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--b-field);
+	cursor: ns-resize;
+	touch-action: none;
+	flex-shrink: 0;
+}
+
+.seg-lane-knob-dial {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.seg-lane-knob-val {
+	min-width: 22px;
+	color: var(--b-text-dim);
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+	.prv-bar {
+		height: auto;
+		min-height: 28px;
+		flex-wrap: wrap;
+	}
+
+	.spw-toolbar {
+		height: auto;
+		min-height: 28px;
+		flex-wrap: wrap;
+	}
+}
+
+.page-piano {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
 }

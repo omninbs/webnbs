@@ -1,10 +1,4 @@
-/*
- * The operation bubble: one solid pill per reading, above every dialog and tooltip.
- *
- * The layer itself covers the viewport but never takes a pointer event, so a bubble cannot steal
- * the gesture it describes. Colour is the signal: a rise is green, a fall is orange, information is
- * blue, a warning is amber, an error is red, and an unchanged reading stays on the normal surface.
- */
+/* The operation bubble layer: real-time pills and the bottom breadcrumb trail. */
 
 .hint-layer {
 	position: fixed;
@@ -17,52 +11,51 @@
 	position: fixed;
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 	max-width: min(320px, calc(100vw - 16px));
-	padding: 4px 8px;
-	border: 1px solid var(--line-strong);
-	border-radius: var(--r-sm);
-	background: var(--bg-raised);
-	color: var(--text);
-	font: 600 11px/1.25 var(--font-family);
+	padding: 3px 6px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-menu);
+	color: var(--b-text);
+	font: 500 10px/1.25 var(--font-family);
 	white-space: nowrap;
-	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
-	animation: hint-in 90ms ease-out;
+	box-shadow: var(--shadow-flyout);
 }
 
 .hint-bubble--normal {
-	border-color: var(--line-strong);
-	background: var(--bg-raised);
-	color: var(--text);
+	border-color: var(--b-border);
+	background: var(--b-menu);
+	color: var(--b-text);
 }
 
 .hint-bubble--increase {
-	border-color: #3f8a49;
-	background: #2e6b36;
-	color: #eaf7ea;
+	border-color: #3f7a3f;
+	background: #2f5d2f;
+	color: #f0fff0;
 }
 
 .hint-bubble--decrease {
-	border-color: #b35a23;
-	background: #8a4318;
-	color: #ffefe3;
+	border-color: #a05a25;
+	background: #7a431c;
+	color: #fff3e6;
 }
 
 .hint-bubble--info {
-	border-color: #3f7fb5;
-	background: #1f4f7a;
-	color: #eaf4ff;
+	border-color: var(--b-accent);
+	background: #2f4f79;
+	color: #eef5ff;
 }
 
 .hint-bubble--warning {
-	border-color: #c49a3f;
-	background: #8a6a1f;
-	color: #fff6df;
+	border-color: #9e7d27;
+	background: #755a18;
+	color: #fff8e0;
 }
 
 .hint-bubble--error {
-	border-color: #c24545;
-	background: #8a1f1f;
+	border-color: #a63a3a;
+	background: #7d2626;
 	color: #ffecec;
 }
 
@@ -73,7 +66,7 @@
 
 .hint-value {
 	flex: 0 0 auto;
-	padding-left: 6px;
+	padding-left: 5px;
 	border-left: 1px solid currentColor;
 	font-family: var(--font-family-mono);
 	font-weight: 600;
@@ -83,12 +76,12 @@
 .hint-crumbs {
 	position: fixed;
 	left: 50%;
-	bottom: 38px;
+	bottom: 30px;
 	transform: translateX(-50%);
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 6px;
+	gap: 4px;
 	max-width: calc(100vw - 16px);
 }
 
@@ -98,15 +91,4 @@
 
 .hint-separator {
 	opacity: 0.5;
-}
-
-@keyframes hint-in {
-	from {
-		opacity: 0;
-		transform: translateY(2px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
 }

@@ -1,15 +1,4 @@
-/* The VSCode-shaped frame: a narrow activity rail, then the page host. */
-
-:root {
-	--rail-width: 48px;
-	--rail-bg: #181818;
-	--rail-line: rgba(255, 255, 255, 0.07);
-	--rail-fg: #8b8b8b;
-	--rail-fg-hover: #d7d7d7;
-	--rail-fg-active: #f2f2f2;
-	--rail-hover: rgba(255, 255, 255, 0.06);
-	--rail-accent: var(--accent);
-}
+/* The page rail: icon-only tabs pinned to the left edge of the shell. */
 
 .app-frame {
 	display: flex;
@@ -17,18 +6,20 @@
 	min-height: 0;
 	width: 100%;
 	overflow: hidden;
+	background: var(--b-browser);
 }
 
 .rail {
+	--rail-width: 36px;
 	flex: 0 0 var(--rail-width);
 	width: var(--rail-width);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 6px 0 8px;
+	padding: 4px 3px;
 	gap: 2px;
-	background: var(--rail-bg);
-	border-right: 1px solid var(--rail-line);
+	background: var(--b-topbar);
+	border-right: 1px solid var(--b-border);
 	z-index: 5;
 }
 
@@ -51,46 +42,33 @@
 	align-items: center;
 	justify-content: center;
 	width: 100%;
-	height: 40px;
+	height: 30px;
 	padding: 0;
 	border: 0;
+	border-radius: 4px;
 	background: transparent;
-	color: var(--rail-fg);
+	color: var(--b-text-dim);
 	font-size: 16px;
 	cursor: pointer;
-	transition: color 120ms linear, background-color 120ms linear;
 }
 
 .rail-btn:hover {
-	color: var(--rail-fg-hover);
-	background: var(--rail-hover);
+	background: var(--b-editor);
+	color: var(--b-text);
 }
 
 .rail-btn.active {
-	color: var(--rail-fg-active);
+	background: var(--b-accent);
+	color: #ffffff;
 }
 
-.rail-btn.active::before {
-	content: '';
-	position: absolute;
-	left: 0;
-	top: 9px;
-	bottom: 9px;
-	width: 2px;
-	border-radius: 0 2px 2px 0;
-	background: var(--rail-accent);
-}
-
-/* The browser paints its own ring on a focused button; the rail keeps one ring, and only for
-   keyboard focus, so a mouse press never draws a box the rest of the rail does not have. */
 .rail-btn:focus {
 	outline: none;
 }
 
 .rail-btn:focus-visible {
-	outline: 1px solid var(--rail-accent);
-	outline-offset: -4px;
-	border-radius: 4px;
+	outline: 1px solid var(--b-accent);
+	outline-offset: -2px;
 }
 
 .page-host {
@@ -101,9 +79,9 @@
 	flex-direction: column;
 	overflow: hidden;
 	position: relative;
+	background: var(--b-editor);
 }
 
-/* A page fills the host; each page owns its own scrolling and never the shell's. */
 .page {
 	flex: 1 1 auto;
 	min-width: 0;
@@ -111,4 +89,6 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
+	background: var(--b-editor);
+	color: var(--b-text);
 }

@@ -1,4 +1,4 @@
-/* NBS editor layout: Blender density chrome around the layer canvas and track properties. */
+/* NBS editor layout: header, canvas stage, track inspector and footer transport. */
 
 .page-nbs {
 	flex: 1 1 auto;
@@ -10,12 +10,115 @@
 	background: var(--b-editor);
 }
 
-.roll-stage {
-	flex: 1 1 auto;
+/* Header ---------------------------------------------------------------- */
+
+.toolbar {
 	position: relative;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	height: var(--toolbar-height);
+	padding: 0 4px;
+	gap: 2px;
+	border-bottom: 1px solid var(--b-border);
+	background: var(--b-topbar);
+	color: var(--b-text);
+	white-space: nowrap;
+}
+
+.toolbar-section {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+}
+
+.toolbar-right {
+	margin-left: auto;
+	gap: 2px;
+}
+
+.toolbar-divider {
+	width: 1px;
+	height: 16px;
+	margin: 0 3px;
+	background: #3d3d3d;
+}
+
+.toolbar-btn {
+	width: 24px;
+	height: 24px;
+	min-width: 24px;
+	min-height: 24px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--b-text);
+}
+
+.toolbar-btn:hover {
+	border-color: transparent;
+	background: var(--b-editor);
+	color: var(--b-text-strong);
+}
+
+.toolbar-btn:active,
+.toolbar-btn[aria-pressed='true'] {
+	border-color: var(--b-accent);
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.toolbar-btn:disabled,
+.toolbar-btn[aria-disabled='true'] {
+	color: #6b6b6b;
+	background: transparent;
+}
+
+.toolbar-btn .p-icon,
+.toolbar-btn svg {
+	width: 16px;
+	height: 16px;
+}
+
+.toolbar-title {
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 5px;
+	max-width: 240px;
+	color: var(--b-text);
+	font-size: 11px;
+	font-weight: 600;
 	overflow: hidden;
-	min-width: 0;
-	min-height: 0;
+	text-overflow: ellipsis;
+}
+
+.toolbar-tempo-section {
+	gap: 4px;
+	margin-left: 2px;
+}
+
+.toolbar-tempo-label {
+	color: var(--b-text-dim);
+	font-size: 11px;
+}
+
+.toolbar-tempo-field {
+	width: 82px;
+	flex: 0 0 82px;
+	height: 20px;
+}
+
+.toolbar-tempo-field .p-num {
+	height: 20px;
+	padding-left: 11px;
+}
+
+.toolbar-tempo-field .p-num-input {
+	font-size: 11px;
 }
 
 .toolbar-view-select {
@@ -54,7 +157,108 @@
 	display: inline-flex;
 }
 
-/* Track view: a Blender properties column beside the scoped layer canvas. */
+/* Stage ----------------------------------------------------------------- */
+
+.roll-stage {
+	flex: 1 1 auto;
+	position: relative;
+	overflow: hidden;
+	min-width: 0;
+	min-height: 0;
+	background: var(--b-editor);
+}
+
+.track-panel-toggle {
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	z-index: 5;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-menu);
+	color: var(--b-text-dim);
+}
+
+.track-panel-toggle:hover {
+	background: var(--b-widget);
+	color: var(--b-text-strong);
+}
+
+.track-panel-toggle .p-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.track-panel-toggle.collapsed .p-icon {
+	transform: rotate(180deg);
+}
+
+.tool-bar {
+	position: absolute;
+	right: 8px;
+	bottom: 8px;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-menu);
+	box-shadow: var(--shadow-flyout);
+}
+
+.tool-btn {
+	width: 30px;
+	height: 30px;
+	min-width: 30px;
+	min-height: 30px;
+	border-radius: 4px;
+	color: var(--b-text-dim);
+	font-size: 16px;
+}
+
+.tool-btn:hover {
+	background: var(--b-widget);
+	color: var(--b-text-strong);
+}
+
+.tool-btn.active,
+.tool-btn[aria-pressed='true'] {
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.voice-status {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 7px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-menu);
+	color: var(--b-text-dim);
+	font-size: 10px;
+	pointer-events: none;
+}
+
+.voice-status.active {
+	color: var(--b-accent-hover);
+}
+
+/* Track inspector ------------------------------------------------------- */
+
 .nbs-track-view {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -68,7 +272,7 @@
 	min-width: 0;
 }
 
-.nbs-track-view .track-settings-panel {
+.track-settings-panel {
 	flex: 0 0 264px;
 	width: 264px;
 	min-width: 0;
@@ -77,66 +281,66 @@
 	background: var(--b-browser);
 }
 
-.nbs-track-view .track-settings-panel .p-panel {
+.track-settings-panel .p-panel {
 	border: 0;
 	border-radius: 0;
 	background: transparent;
 }
 
-.nbs-track-view .track-settings-panel .p-panel + .p-panel {
+.track-settings-panel .p-panel + .p-panel {
 	border-top: 1px solid var(--b-border);
 }
 
-.nbs-track-view .track-settings-panel .p-panel-header {
+.track-settings-panel .p-panel-header {
 	height: 24px;
 	padding: 0 8px;
 	background: var(--b-panel-header);
 }
 
-.nbs-track-view .track-settings-panel .p-panel-title {
+.track-settings-panel .p-panel-title {
 	font-size: 11px;
 	font-weight: 600;
 	color: var(--b-text);
 }
 
-.nbs-track-view .track-settings-panel .p-panel-body {
+.track-settings-panel .p-panel-body {
 	padding: 8px;
 }
 
-.nbs-track-view .track-settings-body {
+.track-settings-body {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 }
 
-.nbs-track-view .track-settings-row {
+.track-settings-row {
 	display: flex;
 	align-items: flex-end;
 	gap: 6px;
 }
 
-.nbs-track-view .track-settings-row > .p-field {
+.track-settings-row > .p-field {
 	flex: 1 1 auto;
 	min-width: 0;
 }
 
-.nbs-track-view .track-settings-row > button {
+.track-settings-row > button {
 	flex: 0 0 auto;
 }
 
-.nbs-track-view .track-settings-checks {
+.track-settings-checks {
 	display: flex;
 	flex-direction: column;
 	gap: 3px;
 	padding: 2px 0;
 }
 
-.nbs-track-view .track-settings-empty {
+.track-settings-empty {
 	font-size: 11px;
 	color: var(--b-text-muted);
 }
 
-.nbs-track-view .track-clip-list {
+.track-clip-list {
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -145,7 +349,7 @@
 	gap: 2px;
 }
 
-.nbs-track-view .track-clip-item {
+.track-clip-item {
 	display: flex;
 	align-items: center;
 	gap: 4px;
@@ -153,7 +357,7 @@
 	font-size: 11px;
 }
 
-.nbs-track-view .track-clip-source {
+.track-clip-source {
 	flex: 1 1 auto;
 	min-width: 0;
 	overflow: hidden;
@@ -168,19 +372,19 @@
 	border-radius: var(--r-xs);
 }
 
-.nbs-track-view .track-clip-source:hover {
+.track-clip-source:hover {
 	background: var(--b-widget);
 	color: var(--b-text-strong);
 }
 
-.nbs-track-view .track-clip-meta {
+.track-clip-meta {
 	flex: none;
 	color: var(--b-text-muted);
 	font-family: var(--font-family-mono);
 	font-variant-numeric: tabular-nums;
 }
 
-.nbs-track-view .track-view-link {
+.track-view-link {
 	display: flex;
 	align-items: center;
 	gap: 4px;
@@ -196,18 +400,127 @@
 	cursor: pointer;
 }
 
-.nbs-track-view .track-view-link:hover {
+.track-view-link:hover {
 	background: var(--b-widget);
 	color: var(--b-text-strong);
 }
 
-.nbs-track-view .track-view-link svg {
+.track-view-link svg {
 	width: 12px;
 	height: 12px;
 }
 
+/* Footer ---------------------------------------------------------------- */
+
+.status-bar {
+	display: flex;
+	align-items: center;
+	flex: 0 0 auto;
+	height: var(--status-height);
+	padding: 0 5px;
+	gap: 6px;
+	border-top: 1px solid var(--b-border);
+	background: var(--b-editor);
+	color: var(--b-text-muted);
+	font-size: 11px;
+}
+
+.status-controls,
+.status-right {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.status-right {
+	margin-left: auto;
+}
+
+.status-play,
+.status-stop {
+	width: 20px;
+	height: 20px;
+	min-width: 20px;
+	min-height: 20px;
+	color: var(--b-text);
+}
+
+.status-play:hover,
+.status-stop:hover {
+	background: var(--b-widget);
+	color: var(--b-text-strong);
+}
+
+.status-play[aria-pressed='true'] {
+	background: var(--b-accent);
+	color: #ffffff;
+}
+
+.status-time {
+	font-family: var(--font-family-mono);
+	font-size: 11px;
+	color: var(--b-text);
+	white-space: nowrap;
+}
+
+.status-note-count {
+	font-size: 10px;
+	color: var(--b-text-muted);
+	white-space: nowrap;
+}
+
+.status-instrument {
+	height: 20px;
+	padding: 0 5px 0 3px;
+	gap: 4px;
+	border-radius: 4px;
+	color: var(--b-text);
+	font-size: 11px;
+}
+
+.status-inst-dot {
+	position: relative;
+	display: inline-block;
+	width: 14px;
+	height: 14px;
+	overflow: hidden;
+	vertical-align: middle;
+	border-radius: 2px;
+}
+
+.status-inst-dot img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	image-rendering: pixelated;
+}
+
+.status-inst-name {
+	vertical-align: middle;
+}
+
+/* Popup layering -------------------------------------------------------- */
+
+.functions-menu {
+	z-index: 9998;
+	top: calc(var(--toolbar-height) + 4px);
+	right: 4px;
+}
+
+.context-menu {
+	z-index: 9999;
+	min-width: 210px;
+	max-width: 300px;
+	max-height: calc(100vh - 16px);
+}
+
+.context-menu[style*='display: none'] {
+	display: none;
+}
+
 @media (max-width: 768px) {
-	.page-nbs .toolbar {
+	.toolbar {
 		height: auto;
 		min-height: var(--toolbar-height);
 		flex-wrap: wrap;
@@ -215,33 +528,19 @@
 		padding: 2px 4px;
 	}
 
-	.page-nbs .toolbar-tempo-section,
-	.page-nbs .toolbar-right {
-		display: flex;
+	.tool-bar,
+	.track-panel-toggle {
+		display: none;
+	}
+
+	.status-bar {
+		height: auto;
+		min-height: var(--status-height);
+		padding: 2px 4px;
 	}
 
 	.nbs-track-view .track-settings-panel {
 		flex-basis: 200px;
 		width: 200px;
 	}
-}
-
-/* Blender footer: transport sits at the left edge, the active instrument at the right edge. */
-.status-bar .status-controls {
-	flex: 0 0 auto;
-	justify-content: flex-start;
-}
-
-.status-bar .status-right {
-	margin-left: auto;
-}
-
-/* Ported legacy menu overrides use !important; keep the Blender menu surface authoritative. */
-.p-menu,
-.functions-menu,
-.context-menu {
-	border: 1px solid var(--b-border) !important;
-	border-radius: 4px !important;
-	background: var(--b-menu) !important;
-	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
 }

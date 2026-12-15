@@ -1,0 +1,153 @@
+/**
+ * Root design tokens: one dark Blender-derived palette and one control geometry.
+ *
+ * Every surface reads these names; no component declares a colour, spacing step or radius of its
+ * own. The palette is the dark theme the editor shells in, with blue reserved for selection,
+ * focus and active state.
+ */
+
+@font-face {
+	font-family: 'WebNBS Inter';
+	src: url('../assets/fonts/Inter.woff2') format('woff2');
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+@font-face {
+	font-family: 'WebNBS Mono';
+	src: url('../assets/fonts/DejaVuSansMono.woff2') format('woff2');
+	font-weight: 400 700;
+	font-style: normal;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: dark;
+
+	/* Surfaces */
+	--b-topbar: #181818;
+	--b-editor: #303030;
+	--b-browser: #282828;
+	--b-panel-header: #3d3d3d;
+	--b-widget: #545454;
+	--b-widget-hover: #626262;
+	--b-field: #1d1d1d;
+	--b-menu: #181818;
+	--b-border: #242424;
+	--b-border-soft: #4a4a4a;
+	--b-text: #e6e6e6;
+	--b-text-strong: #ffffff;
+	--b-text-dim: #b3b3b3;
+	--b-text-muted: #848484;
+	--b-accent: #4772b3;
+	--b-accent-hover: #5b86c9;
+	--b-accent-pressed: #3a5f96;
+
+	--bg-window: var(--b-topbar);
+	--bg-editor: var(--b-editor);
+	--bg-panel: var(--b-editor);
+	--bg-raised: var(--b-menu);
+	--bg-menu: var(--b-menu);
+	--bg-inset: var(--b-field);
+	--bg-field: var(--b-field);
+	--bg-header: var(--b-panel-header);
+	--bg-panel-header: var(--b-panel-header);
+	--bg-widget: var(--b-widget);
+	--bg-widget-hover: var(--b-widget-hover);
+	--bg-widget-active: var(--b-accent);
+	--bg-widget-disabled: #3d3d3d;
+	--bg-primary: var(--b-editor);
+	--bg-secondary: var(--b-browser);
+	--bg-tertiary: var(--b-panel-header);
+
+	--text: var(--b-text);
+	--text-strong: var(--b-text-strong);
+	--text-muted: var(--b-text-dim);
+	--text-dim: var(--b-text-muted);
+	--text-on-accent: #ffffff;
+	--text-primary: var(--b-text);
+	--text-secondary: var(--b-text-dim);
+	--text-tertiary: var(--b-text-muted);
+	--text-disabled: #5c5c5c;
+
+	--line: var(--b-border-soft);
+	--line-strong: var(--b-border);
+	--line-soft: #3d3d3d;
+	--line-hover: #6a6a6a;
+
+	--accent: var(--b-accent);
+	--accent-hover: var(--b-accent-hover);
+	--accent-pressed: var(--b-accent-pressed);
+	--accent-line: var(--b-accent);
+	--accent-soft: rgba(71, 114, 179, 0.35);
+	--accent-orange: #e87d0d;
+	--accent-teal: #6fa9e6;
+	--ok: #4f9d4f;
+	--danger: #c94a4a;
+	--danger-hover: #db5b5b;
+
+	--ctrl-fill-default: var(--b-widget);
+	--ctrl-fill-secondary: var(--b-panel-header);
+	--ctrl-fill-tertiary: var(--b-editor);
+	--ctrl-fill-hover: var(--b-widget-hover);
+	--ctrl-fill-pressed: var(--b-accent);
+	--ctrl-fill-disabled: var(--b-panel-header);
+	--ctrl-stroke-default: var(--b-border-soft);
+	--ctrl-stroke-secondary: var(--b-border);
+	--ctrl-stroke-hover: #6a6a6a;
+	--ctrl-stroke-focus: var(--b-accent);
+	--ctrl-stroke-disabled: #333333;
+
+	/* Geometry and type */
+	--u: 20px;
+	--u-sm: 18px;
+	--pad: 7px;
+	--pad-xs: 4px;
+	--pad-sm: 6px;
+	--pad-lg: 10px;
+	--pad-xl: 12px;
+	--r-xs: 2px;
+	--r-sm: 4px;
+	--r-md: 4px;
+	--r-lg: 6px;
+	--radius-xs: 2px;
+	--radius-sm: 4px;
+	--radius-md: 4px;
+	--radius-lg: 6px;
+	--radius-pill: 8px;
+
+	--space-1: 2px;
+	--space-2: 4px;
+	--space-3: 6px;
+	--space-4: 8px;
+	--space-5: 10px;
+	--space-6: 12px;
+	--space-8: 16px;
+	--space-10: 20px;
+
+	--font-family: 'WebNBS Inter', 'Inter', 'Noto Sans CJK SC', 'Microsoft YaHei UI', sans-serif;
+	--font-family-mono: 'WebNBS Mono', 'DejaVu Sans Mono', monospace;
+	--font: 11px/1.35 var(--font-family);
+	--font-mono: 11px/1.35 var(--font-family-mono);
+	--font-size-caption: 11px;
+	--font-size-body: 11px;
+	--font-size-body-strong: 11px;
+	--font-size-subtitle: 12px;
+	--font-size-title: 12px;
+	--font-size-title-large: 16px;
+	--font-size-display: 24px;
+
+	--toolbar-height: 28px;
+	--status-height: 22px;
+	--dlg-row-h: 22px;
+	--dlg-control-h: 20px;
+	--dlg-divider: var(--b-border);
+
+	--shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.35);
+	--shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.5);
+	--shadow-tooltip: 0 2px 6px rgba(0, 0, 0, 0.35);
+	--anim-fast: 80ms linear;
+	--anim-normal: 100ms ease;
+	--anim-slow: 140ms ease;
+}

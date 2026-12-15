@@ -1,10 +1,8 @@
 /**
  * The creation-assist floating panel: the settings each pointer tool reads while placing or erasing.
  *
- * The markup keeps the legacy ids and classes, so the ported stylesheet draws the same panel, tabs,
- * segmented rows and function blocks. Only the section for the current tool is shown: brush and
- * default share the placement settings, eraser has its own, select has the four operations and find,
- * and performance has the legacy empty state.
+ * Only the section for the current tool is shown: brush and default share the placement settings,
+ * eraser has its own, select has the four operations and find, and performance has an empty state.
  *
  * Settings are store projections; every control writes through a clamped store setter, which saves
  * and hands the object to the roll. The panel is draggable by its header, closes on Escape or its
@@ -42,6 +40,7 @@ import { ArpeggioDialog } from '@/ui/dialogs/ArpeggioDialog';
 import { ClearSustainDialog } from '@/ui/dialogs/ClearSustainDialog';
 import { PitchShiftDialog } from '@/ui/dialogs/PitchShiftDialog';
 import { SustainFillDialog } from '@/ui/dialogs/SustainFillDialog';
+import './assist.css';
 import { Icon } from '@/ui/primitives';
 
 // The toolbar mounts this module before the first render; registering here keeps the ids usable

@@ -1,44 +1,380 @@
-/*
- * Deltas for the settings popup only.
- *
- * The popup, its tabs, groups, rows, expanders, theme cards, fill cards and native controls are
- * already drawn by the ported legacy sheets. This file adds the invisible native colour input that
- * sits over the legacy colour button and theme card, so the browser picker can be used without a
- * second colour-picker component.
- */
+/* Settings rows and appearance controls, shared by dialogs and the settings page. */
 
-.settings-color-btn,
+.settings-body {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	padding: 10px 12px;
+	overflow: auto;
+}
+
+.p-dialog .settings-body {
+	padding: 10px 12px;
+}
+
+.settings-tabs {
+	display: flex;
+	align-items: flex-end;
+	gap: 1px;
+	height: 24px;
+	border-bottom: 1px solid var(--b-border);
+}
+
+.settings-tab {
+	height: 22px;
+	padding: 0 10px;
+	border: 1px solid var(--b-border);
+	border-bottom: 0;
+	border-radius: 4px 4px 0 0;
+	background: var(--b-field);
+	color: var(--b-text-muted);
+	font-family: var(--font-family);
+	font-size: 11px;
+}
+
+.settings-tab:hover {
+	background: var(--b-widget);
+	color: var(--b-text);
+}
+
+.settings-tab.active {
+	background: var(--b-editor);
+	color: var(--b-text-strong);
+}
+
+.settings-tab-panel {
+	display: none;
+}
+
+.settings-tab-panel.active {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.settings-subpanel {
+	display: none;
+}
+
+.settings-subpanel.active {
+	display: block;
+}
+
+.settings-group {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.settings-group + .settings-group {
+	margin-top: 4px;
+}
+
+.settings-group-title {
+	margin: 0;
+	padding: 0 0 3px;
+	border-bottom: 1px solid var(--b-border);
+	color: var(--b-text);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.settings-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-height: var(--dlg-row-h);
+	padding: 1px 0;
+	color: var(--b-text-dim);
+	font-size: 11px;
+}
+
+.settings-row.settings-inline-row {
+	justify-content: space-between;
+	flex-wrap: nowrap;
+}
+
+.settings-row.settings-btn-row {
+	justify-content: flex-start;
+}
+
+.settings-row.settings-sub-row {
+	padding-left: 16px;
+}
+
+.settings-row.settings-sub-row.is-disabled {
+	opacity: 0.45;
+}
+
+.settings-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: 0 1 auto;
+	min-width: 0;
+	color: var(--b-text);
+	font-size: 11px;
+}
+
+.settings-row > .settings-label {
+	flex: 0 0 150px;
+}
+
+.settings-row.settings-inline-row > .settings-label {
+	flex: 0 1 auto;
+}
+
+.settings-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 0 150px;
+	min-width: 0;
+}
+
+.settings-control-wide {
+	flex: 1 1 180px;
+}
+
+.settings-control .p-select,
+.settings-row .p-select {
+	width: 100%;
+	min-width: 0;
+}
+
+.settings-control .p-select-trigger {
+	height: 20px;
+	min-height: 20px;
+	padding: 0 5px;
+	font-size: 11px;
+}
+
+.settings-control .p-slider {
+	min-width: 80px;
+	height: 20px;
+}
+
+.settings-row input[type='text'],
+.settings-row input[type='number'],
+.settings-row input:not([type]) {
+	height: 20px;
+	padding: 0 5px;
+	border: 1px solid var(--b-border-soft);
+	border-radius: 4px;
+	background: var(--b-field);
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+}
+
+.settings-row input[type='text']:focus,
+.settings-row input[type='number']:focus,
+.settings-row input:not([type]):focus {
+	outline: none;
+	border-color: var(--b-accent);
+}
+
+.settings-row input[type='range'] {
+	width: 100%;
+	accent-color: var(--b-accent);
+}
+
+.settings-value {
+	flex: 0 0 auto;
+	color: var(--b-text-dim);
+	font-family: var(--font-family-mono);
+	font-size: 10px;
+}
+
+.settings-hint {
+	color: var(--b-text-muted);
+	font-size: 10px;
+	line-height: 1.45;
+}
+
+.settings-hint-block {
+	display: block;
+	padding: 2px 0;
+}
+
+.settings-mini-btn,
+.settings-action-btn {
+	height: 20px;
+	padding: 0 7px;
+	border: 1px solid var(--b-border-soft);
+	border-radius: 4px;
+	background: var(--b-widget);
+	color: var(--b-text);
+	font-family: var(--font-family);
+	font-size: 11px;
+}
+
+.settings-mini-btn:hover,
+.settings-action-btn:hover {
+	background: var(--b-widget-hover);
+}
+
+.settings-file-name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--b-text-dim);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+}
+
+.settings-kbd {
+	display: inline-block;
+	min-width: 26px;
+	padding: 1px 5px;
+	border: 1px solid var(--b-border-soft);
+	border-radius: 3px;
+	background: var(--b-field);
+	color: var(--b-text);
+	font-family: var(--font-family-mono);
+	font-size: 10px;
+	line-height: 1.4;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.settings-footer-start {
+	margin-right: auto;
+}
+
+/* Theme grid ------------------------------------------------------------ */
+
+.settings-theme-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+	gap: 4px;
+	width: 100%;
+}
+
 .settings-theme-card {
 	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	padding: 5px 4px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-field);
+	color: var(--b-text-dim);
+	font-family: var(--font-family);
+	font-size: 10px;
+	cursor: pointer;
 	overflow: hidden;
 }
 
-.settings-color-native,
-.settings-theme-native {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	margin: 0;
-	padding: 0;
-	border: 0;
-	opacity: 0;
+.settings-theme-card:hover {
+	border-color: var(--line-hover);
+	background: var(--b-widget);
+	color: var(--b-text);
+}
+
+.settings-theme-card.active {
+	border-color: var(--b-accent);
+	background: var(--b-accent-soft);
+	color: #ffffff;
+}
+
+.theme-swatch {
+	width: 24px;
+	height: 12px;
+	border: 1px solid var(--b-border);
+	border-radius: 3px;
+	background: var(--theme-color, var(--b-accent));
+}
+
+.theme-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+/* Expanders and colour controls ----------------------------------------- */
+
+.settings-expander {
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-field);
+}
+
+.settings-expander-head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 6px;
+	color: var(--b-text);
+	font-size: 11px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.settings-expander-head::-webkit-details-marker {
+	display: none;
+}
+
+.settings-expander-head::before {
+	content: '>';
+	color: var(--b-text-muted);
+	font-family: var(--font-family-mono);
+	font-size: 9px;
+}
+
+.settings-expander[open] > .settings-expander-head::before {
+	content: 'v';
+}
+
+.settings-expander-body {
+	padding: 5px 6px;
+	border-top: 1px solid var(--b-border);
+}
+
+.settings-color-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 20px;
+	padding: 0 5px;
+	border: 1px solid var(--b-border-soft);
+	border-radius: 4px;
+	background: var(--b-widget);
+	color: var(--b-text);
+	font-size: 11px;
 	cursor: pointer;
 }
 
-/*
- * The legacy colour button and theme card were buttons; they are labels here so the invisible
- * native colour input can sit inside them. Undo the generic `.popup-content label` metric, which
- * would otherwise add a bottom margin and replace the control's own gap.
- */
-.popup-content label.settings-color-btn {
-	display: inline-flex;
-	gap: 8px;
-	margin-bottom: 0;
-	font-size: 12px;
+.settings-color-btn:hover {
+	background: var(--b-widget-hover);
 }
 
-.popup-content label.settings-theme-card {
+.settings-color-dot {
+	width: 10px;
+	height: 10px;
+	border: 1px solid var(--b-border);
+	border-radius: 2px;
+}
+
+.settings-color-hex {
+	font-family: var(--font-family-mono);
+	font-size: 10px;
+}
+
+.settings-note-preview {
+	padding: 6px;
+	border: 1px solid var(--b-border);
+	border-radius: 4px;
+	background: var(--b-field);
+}
+
+.note-display-preview {
+	display: flex;
+	flex-direction: column;
 	gap: 3px;
-	margin-bottom: 0;
 }
