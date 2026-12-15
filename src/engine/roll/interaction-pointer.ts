@@ -35,7 +35,7 @@ import {
 	type NoteMove,
 	type TrackPanelHit,
 } from './interaction-notes';
-import { marqueeOf, selectByRect, selectionRectTo, setMarquee } from './marquee';
+import { applyMarqueeSelection, endMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import {
 	finishKnobDrag,
 	hitTestTrackPanel,
@@ -64,6 +64,9 @@ type DragPreview = {
 	anchorId: string;
 	anchorKey: number;
 	anchorInstrument: number;
+	anchorVelocity: number;
+	anchorPan: number;
+	anchorDetune: number;
 	anchorOffTick: number;
 	anchorOffLayer: number;
 	baseTick: number;
@@ -123,6 +126,9 @@ export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: str
 		anchorId: id,
 		anchorKey: base.key,
 		anchorInstrument: base.instrument,
+		anchorVelocity: base.velocity,
+		anchorPan: base.pan,
+		anchorDetune: base.detune ?? 0,
 		anchorOffTick: floatTick - base.tick,
 		anchorOffLayer: floatLayer - base.layer,
 		baseTick: base.tick,
@@ -167,11 +173,11 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 			preview.targetKey = preview.anchorKey;
 			preview.keyDelta = 0;
 		} else if (preview.axis === 'key') {
-			const keyDelta = -rawRow;
+			const targetKey = Math.max(KEY_MIN, Math.min(KEY_MAX, preview.anchorKey - rawRow));
 			preview.targetTick = preview.baseTick;
 			preview.targetLayer = preview.baseLayer;
-			preview.targetKey = Math.max(KEY_MIN, Math.min(KEY_MAX, preview.anchorKey + keyDelta));
-			preview.keyDelta = keyDelta;
+			preview.targetKey = targetKey;
+			preview.keyDelta = targetKey - preview.anchorKey;
 		} else {
 			preview.targetTick = preview.baseTick;
 			preview.targetLayer = preview.baseLayer;
@@ -182,7 +188,11 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 		if (preview.targetTick !== previousTick || preview.targetKey !== previousKey) {
 			if (preview.moved) {
 				if (preview.targetKey !== previousKey) {
-					roll._intents?.onNotePreview?.(preview.anchorInstrument, preview.targetKey);
+					roll._intents?.onNotePreview?.(preview.anchorInstrument, preview.targetKey, {
+						velocity: preview.anchorVelocity,
+						pan: preview.anchorPan,
+						detune: preview.anchorDetune,
+					});
 				}
 				roll._intents?.onHint?.({
 					kind: 'move',
@@ -351,21 +361,11 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 		brushDragTo(roll, x, y);
 		return;
 	}
-	if (roll.currentTool === 'select' && roll._isSelecting) {
-		setMarquee(roll, selectionRectTo(roll, x, y));
-		updateEdgeAutoScroll(roll, x, y, true);
-		roll._fullRedrawNeeded = true;
-		roll.requestRender();
-		return;
-	}
 	if (roll._isSelecting) {
 		const rect = selectionRectTo(roll, x, y);
 		setMarquee(roll, rect);
-		if (roll._hasMoved) {
-			const additive = e.shiftKey || e.ctrlKey || e.metaKey;
-			selectByRect(roll, rect.tick1, rect.layer1, rect.tick2, rect.layer2, additive);
-		}
-		updateEdgeAutoScroll(roll, x, y, e.shiftKey || e.ctrlKey || e.metaKey);
+		if (roll._hasMoved) applyMarqueeSelection(roll, rect);
+		updateEdgeAutoScroll(roll, x, y);
 		roll._fullRedrawNeeded = true;
 		roll.requestRender();
 		return;
@@ -406,7 +406,8 @@ function updatePanelHover(roll: Roll, x: number, y: number): void {
 	let hit: TrackPanelHit | null = null;
 	if (pw > 0 && x < pw && y >= roll._cfg.timelineHeight) {
 		hit = hitTestTrackPanel(roll, x, y);
-		if (hit && hit.type === 'name') roll.canvas.style.cursor = 'text';
+		if (hit && hit.type === 'label') roll.canvas.style.cursor = 'pointer';
+		else if (hit && hit.type === 'name') roll.canvas.style.cursor = 'text';
 		else if (hit && hit.type === 'drag') roll.canvas.style.cursor = 'grab';
 	}
 	const next = hit && hit.type !== 'name' && hit.type !== 'drag'
@@ -489,27 +490,17 @@ export function mouseUp(roll: Roll, e: MouseEvent): void {
 		endPlaybackViewHold(roll);
 		return;
 	}
-	// Select-tool marquee ended: always additive (as if Ctrl were held throughout)
+	// Marquee ended: apply the final cell range against the gesture's mode, then clear its transient rect.
 	const marquee = marqueeOf(roll);
-	if (roll.currentTool === 'select' && roll._isSelecting && marquee) {
-		stopEdgeAutoScroll(roll);
-		selectByRect(roll, marquee.tick1, marquee.layer1, marquee.tick2, marquee.layer2, true);
-		roll._isSelecting = false;
-		setMarquee(roll, null);
-		roll._selectStartTick = 0;
-		roll._selectStartLayer = 0;
-		roll.render();
-		return;
-	}
 	if (roll._isSelecting) {
 		stopEdgeAutoScroll(roll);
 		roll._isSelecting = false;
-		const hadRect = !!marquee && (marquee.tick1 !== marquee.tick2 || marquee.layer1 !== marquee.layer2);
-		setMarquee(roll, null);
-		if (hadRect) {
-			roll._fullRedrawNeeded = true;
-			roll.render();
-		}
+		if (marquee && roll._hasMoved) applyMarqueeSelection(roll, marquee);
+		endMarqueeSelection(roll);
+		roll._selectStartTick = 0;
+		roll._selectStartLayer = 0;
+		roll._fullRedrawNeeded = true;
+		roll.render();
 	} else if (roll._isDraggingNote && selectionCount(roll) > 0) {
 		stopEdgeAutoScroll(roll);
 		finalizeDragMove(roll);
@@ -693,10 +684,9 @@ function playbackScrollTarget(roll: Roll): number {
  * current corner is recomputed here each frame; past the left edge (the pointer already over the track
  * panel) it pages left at full speed, otherwise a fast drag would skip the trigger window entirely.
  */
-export function updateEdgeAutoScroll(roll: Roll, x: number, y: number, additive: boolean): void {
+export function updateEdgeAutoScroll(roll: Roll, x: number, y: number): void {
 	roll._edgeCurrentX = x;
 	roll._edgeCurrentY = y;
-	roll._edgeAdditive = additive;
 	const pw = roll._currentPanelWidth;
 	const top = roll._cfg.timelineHeight;
 	const editW = roll.displayWidth - pw;
@@ -731,7 +721,7 @@ function startEdgeScroll(roll: Roll): void {
 		if (currentX != null && roll._isSelecting) {
 			const rect = selectionRectTo(roll, currentX, roll._edgeCurrentY ?? 0);
 			setMarquee(roll, rect);
-			selectByRect(roll, rect.tick1, rect.layer1, rect.tick2, rect.layer2, roll._edgeAdditive);
+			applyMarqueeSelection(roll, rect, roll._selectMode, roll._selectBase);
 		}
 		roll._fullRedrawNeeded = true;
 		roll.render();

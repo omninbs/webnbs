@@ -24,6 +24,7 @@ import { reportReject } from './hints';
 import type { NoteMove, NewNote, PanelHover, TrackDragKind, TrackPanelHit } from './interaction-notes';
 import type { MarqueeRect } from './marquee';
 import {
+	capturePlacementTemplate,
 	clearSelection,
 	closeRollOverlays,
 	eraseAt,
@@ -33,6 +34,7 @@ import {
 	middleEraseAt,
 	middleEraseStart,
 	noteAt,
+	notifySelection,
 	placeBrushNote,
 	placeNoteAt,
 	placementKey,
@@ -42,7 +44,6 @@ import {
 	registerAssistRoll,
 	selectNote,
 	selectionCount,
-	toggleSelection,
 	toggleTrackSelect,
 	updateSustainPreview,
 } from './interaction-notes';
@@ -83,7 +84,15 @@ import {
 	updateDragPreview,
 	updateEdgeAutoScroll,
 } from './interaction-pointer';
-import { makeSelectionRect, selectByRect, selectionRectTo, setMarquee } from './marquee';
+import {
+	beginMarqueeSelection,
+	makeSelectionRect,
+	selectByRect,
+	selectionModeOf,
+	selectionRectTo,
+	setMarquee,
+	type SelectionMode,
+} from './marquee';
 
 // ============ Intents ============
 export type { NoteMove, NewNote } from './interaction-notes';
@@ -114,8 +123,8 @@ export interface RollIntents {
 	/** Stereo positions a pan gesture wrote; one call carries every changed selected note. */
 	onSetPan?(changes: readonly { id: string; pan: number }[]): void;
 	onSelectionChanged?(notes: RollNote[]): void;
-	/** Previews one note (clicking an existing note / the placement cue). */
-	onNotePreview?(instrument: number, key: number): void;
+	/** Previews one note (clicking an existing note / the placement cue), with its full voice when known. */
+	onNotePreview?(instrument: number, key: number, source?: { velocity?: number; pan?: number; detune?: number }): void;
 	/** Volume envelope of a sustaining instrument; without it the sustain run is placed at a constant volume. */
 	sustainVelocity?(instrument: number, startVel: number, elapsedMs: number): number;
 	/** Current tempo (ticks/second), used by the sustain envelope to convert time. */
@@ -123,6 +132,8 @@ export interface RollIntents {
 
 	// ---- Menus ----
 	onContextMenu?(x: number, y: number, ids: string[], isLongPress: boolean): void;
+	/** A pure track label was clicked in Global view: enter that track's Track view. */
+	onOpenTrack?(layer: number): void;
 	onTimelineContextMenu?(clientX: number, clientY: number, tick: number): void;
 	onTrackContextMenu?(layer: number, clientX: number, clientY: number): void;
 	onAddTrackMenu?(clientX: number, clientY: number): void;
@@ -204,7 +215,6 @@ declare module './roll' {
 		_edgeScrollDy: number;
 		_edgeCurrentX: number | null;
 		_edgeCurrentY: number | null;
-		_edgeAdditive: boolean;
 		_knobPointerLocked: boolean;
 		_knobLockBindings: boolean;
 		readOnly: boolean;
@@ -319,7 +329,8 @@ function initInteractionState(roll: Roll): void {
 	roll._edgeScrollDy = 0;
 	roll._edgeCurrentX = null;
 	roll._edgeCurrentY = null;
-	roll._edgeAdditive = false;
+	roll._selectMode = 'replace';
+	roll._selectBase = {};
 	roll._knobPointerLocked = false;
 	roll._knobLockBindings = false;
 	setMarquee(roll, null);
@@ -399,8 +410,8 @@ const rollInteractionMethods = {
 	_beginPlaybackViewHold(this: Roll): void { beginPlaybackViewHold(this); },
 	_endPlaybackViewHold(this: Roll): void { endPlaybackViewHold(this); },
 	_finishKnobDrag(this: Roll): void { finishKnobDrag(this); },
-	_updateEdgeAutoScroll(this: Roll, x: number, y: number, additive: boolean): void {
-		updateEdgeAutoScroll(this, x, y, additive);
+	_updateEdgeAutoScroll(this: Roll, x: number, y: number): void {
+		updateEdgeAutoScroll(this, x, y);
 	},
 	_stopEdgeAutoScroll(this: Roll): void { stopEdgeAutoScroll(this); },
 };
@@ -426,6 +437,7 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	const { x, y } = pointOf(roll, e);
 	roll._lastMouseX = x;
 	roll._lastMouseY = y;
+	roll._pendingTemplate = null;
 	const pw = roll._currentPanelWidth;
 
 	// Right button only goes through contextmenu: no _mouseDown, no seek, no starting/stopping the playback view hold
@@ -491,7 +503,11 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 		return;
 	}
 
-	if (x < pw && y >= roll._cfg.timelineHeight && e.button === 0 && pressTrackPanel(roll, e, x, y)) return;
+	if (x < pw && y >= roll._cfg.timelineHeight && e.button === 0) {
+		if (pressTrackPanel(roll, e, x, y)) return;
+		// The label panel has no other controls; empty panel space swallows the press instead of starting a gesture.
+		return;
+	}
 
 	roll._mouseButton = e.button;
 	roll._mouseDown = true;
@@ -506,10 +522,10 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	roll._rightDragMoved = false;
 
 	const clicked = noteAt(roll, x, y);
-	const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+	const mode = selectionModeOf(e);
 
 	if (roll.currentTool === 'select' && e.button === 0) {
-		beginSelectTool(roll, x, y, clicked);
+		beginSelectTool(roll, x, y, clicked, mode);
 		return;
 	}
 	if (roll.currentTool === 'eraser' && e.button === 0) {
@@ -538,8 +554,8 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	}
 
 	if (e.button === 0) {
-		if (clicked) pressNote(roll, clicked, x, y, additive);
-		else pressEmpty(roll, x, y, additive);
+		if (clicked) pressNote(roll, clicked, x, y, mode);
+		else pressEmpty(roll, x, y, mode);
 		return;
 	}
 	if (e.button === 1) {
@@ -553,54 +569,69 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	}
 }
 
-/** Press with the select tool: on a note it toggles the multi-selection and arms a drag, on empty space it starts a marquee (additive by default). */
-function beginSelectTool(roll: Roll, x: number, y: number, clicked: RollNote | null): void {
+/** Press with the select tool: on a note it applies the selection rule and arms a drag, on empty space it starts a marquee. */
+function beginSelectTool(roll: Roll, x: number, y: number, clicked: RollNote | null, mode: SelectionMode): void {
 	if (clicked) {
-		toggleSelection(roll, clicked);
-		// A note just toggled off does not drag
-		if (clicked.id && roll.selectedNotes[clicked.id]) {
-			snapDragPositions(roll);
-			beginDragPreview(roll, x, y, clicked.id);
-		}
+		pressNote(roll, clicked, x, y, mode);
 		return;
 	}
-	roll._isSelecting = true;
-	roll._selectStartTick = roll._screenToTick(x);
-	roll._selectStartLayer = roll._screenToLayer(y);
-	setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
+	pressEmpty(roll, x, y, mode, false);
 }
 
-/** Press on an existing note (default tool): the legacy selection rules, then always into the drag preview. */
-function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, additive: boolean): void {
-	if (additive) {
-		toggleSelection(roll, clicked);
-	} else if (clicked.id && roll.selectedNotes[clicked.id] && selectionCount(roll) > 1) {
-		// Clicking a note already part of a multi-selection: leave the selection untouched
-	} else if (!clicked.id || !roll.selectedNotes[clicked.id]) {
-		selectNote(roll, clicked, false);
+/** Applies one selection mode to a single clicked note; keep the rest of a multi-selection intact on a plain click. */
+function selectClickedNote(roll: Roll, clicked: RollNote, mode: SelectionMode): boolean {
+	if (!clicked.id) return mode !== 'subtract';
+	if (mode === 'subtract') {
+		if (!roll.selectedNotes[clicked.id]) return false;
+		delete roll.selectedNotes[clicked.id];
+		notifySelection(roll, false);
+		return false;
+	}
+	if (mode === 'add') {
+		if (!roll.selectedNotes[clicked.id]) {
+			roll.selectedNotes[clicked.id] = true;
+			notifySelection(roll, true);
+		}
+		return true;
+	}
+	if (roll.selectedNotes[clicked.id] && selectionCount(roll) > 1) return true;
+	if (!roll.selectedNotes[clicked.id]) selectNote(roll, clicked, false);
+	return true;
+}
+
+/** Press on an existing note: apply the selection rule, then arm the drag preview. */
+function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, mode: SelectionMode): void {
+	const selected = selectClickedNote(roll, clicked, mode);
+	if (!selected) {
+		roll._fullRedrawNeeded = true;
+		roll.render();
+		return;
 	}
 	snapDragPositions(roll);
 	beginDragPreview(roll, x, y, clicked.id ?? null);
-	roll._intents?.onNotePreview?.(clicked.instrument, clicked.key);
+	roll._intents?.onNotePreview?.(clicked.instrument, clicked.key, {
+		velocity: clicked.velocity,
+		pan: clicked.pan,
+		detune: clicked.detune,
+	});
 	roll._fullRedrawNeeded = true;
 	roll.render();
 }
 
 /**
- * Press on an empty cell: arms a marquee and a note placement on the same press.
+ * Press on an empty cell: arms a marquee and a plain note placement on the same press.
  *
- * A plain click places a note on release even when a selection already exists, so the first click is
- * never consumed by clearing the selection. Dragging past the threshold cancels the placement and
- * turns the gesture into a marquee.
+ * A plain click places a note on release when `allowPlace` is set; Shift/Ctrl/Alt clicks only arm
+ * their add/subtract marquee. A replace marquee clears the old selection at press so old selected
+ * notes outside the new rectangle can never remain selected.
  */
-function pressEmpty(roll: Roll, x: number, y: number, additive: boolean): void {
+function pressEmpty(roll: Roll, x: number, y: number, mode: SelectionMode, allowPlace = true): void {
 	const hadSelection = selectionCount(roll) > 0;
+	if (allowPlace) capturePlacementTemplate(roll);
 	roll._isSelecting = true;
-	roll._selectStartTick = roll._screenToTick(x);
-	roll._selectStartLayer = roll._screenToLayer(y);
-	setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
-	roll._pendingPlace = !additive;
-	if (!additive) clearSelection(roll);
+	beginMarqueeSelection(roll, x, y, mode);
+	roll._pendingPlace = allowPlace && mode === 'replace';
+	if (mode === 'replace' && hadSelection) clearSelection(roll);
 	if (hadSelection) {
 		roll._fullRedrawNeeded = true;
 		roll.render();
@@ -668,8 +699,8 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 		roll.canvas.style.cursor = 'ns-resize';
 		return true;
 	}
-	// Press feedback (except on the name area, which opens the input box right away)
-	if (hit.type !== 'name' && hit.type !== 'lyric-name' && hit.type !== 'audio-name') {
+	// Labels open their track view at once and have no press glow.
+	if (hit.type !== 'label' && hit.type !== 'name' && hit.type !== 'lyric-name' && hit.type !== 'audio-name') {
 		roll._trackPanelPressed = { layer: hit.layer, type: hit.type };
 		roll._fullRedrawNeeded = true;
 		roll.render();

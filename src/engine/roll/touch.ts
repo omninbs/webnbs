@@ -14,7 +14,7 @@
  * instead of reimplemented: lyric/audio blocks report the press through `onLanePress`.
  */
 
-import { makeSelectionRect, marqueeOf, selectionRectTo, setMarquee } from './marquee';
+import { applyMarqueeSelection, beginMarqueeSelection, endMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import type { Roll } from './roll';
 import {
 	applyPinchZoom,
@@ -316,11 +316,9 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 			if (clickedNote.id) roll._beginDragPreview(x, y, clickedNote.id);
 		}
 	} else if (roll.currentTool === 'select') {
-		// Touch select tool: pressing empty space starts a marquee at once (additive, keeping the existing selection), and it follows the finger directly
+		// Touch select tool: pressing empty space starts an additive marquee that follows the finger.
 		roll._isSelecting = true;
-		roll._selectStartTick = roll._screenToTick(x);
-		roll._selectStartLayer = roll._screenToLayer(y);
-		setMarquee(roll, makeSelectionRect(roll, x, y, x, y));
+		beginMarqueeSelection(roll, x, y, 'add');
 	}
 	// Everything else: on mobile a tap on empty space does not clear the selection, only the deselect button does
 
@@ -457,12 +455,11 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 			roll._touchMode = 'select';
 			roll._isDraggingNote = true;
 		} else {
-			// Moving after a long press on empty space → marquee mode (additive=true, keeping the current selection)
+			// Moving after a long press on empty space starts an additive marquee anchored at the press.
 			roll._touchMode = 'drag-select';
 			roll._isSelecting = true;
-			roll._selectStartTick = roll._screenToTick(roll._dragStartX);
-			roll._selectStartLayer = roll._screenToLayer(roll._dragStartY);
-			setMarquee(roll, makeSelectionRect(roll, roll._dragStartX, roll._dragStartY, x, y));
+			beginMarqueeSelection(roll, roll._dragStartX, roll._dragStartY, 'add');
+			setMarquee(roll, selectionRectTo(roll, x, y));
 		}
 	}
 
@@ -501,8 +498,8 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	} else if (roll._touchMode === 'drag-select') {
 		const rectNow = selectionRectTo(roll, x, y);
 		setMarquee(roll, rectNow);
-		roll._selectByRect(rectNow.tick1, rectNow.layer1, rectNow.tick2, rectNow.layer2, true);
-		_updateEdgeAutoScroll(roll, x, y, true);
+		applyMarqueeSelection(roll, rectNow);
+		_updateEdgeAutoScroll(roll, x, y);
 		roll._fullRedrawNeeded = true;
 		roll.requestRender();
 	}
@@ -626,10 +623,10 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 	if (roll._touchMode === 'drag-select') {
 		_stopEdgeAutoScroll(roll);
 		const rect = marqueeOf(roll);
-		if (rect) roll._selectByRect(rect.tick1, rect.layer1, rect.tick2, rect.layer2, true);
+		if (rect) applyMarqueeSelection(roll, rect);
 		roll._touchMode = 'none';
 		roll._isSelecting = false;
-		setMarquee(roll, null);
+		endMarqueeSelection(roll);
 		roll._fullRedrawNeeded = true;
 		roll.render();
 		return;

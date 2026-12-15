@@ -15,7 +15,8 @@
 import type { Timebase } from '@/core/music';
 import { RULER_BAR_HEIGHT, getConfig, getTimelineBarHeight, type RollConfig } from './config';
 import { type Register, vanillaRegisters } from '@/core/music/register';
-import type { MarqueeRect } from './marquee';
+import type { MarqueeRect, SelectionMode } from './marquee';
+import type { PanelLabel } from './panel-labels';
 import { bindRollEvents } from './interactions';
 import { bindTouchEvents } from './touch';
 import { bindWheelEvents } from './wheel';
@@ -46,15 +47,17 @@ export interface RollNote {
 	velocity: number;
 	pan: number;
 	pitch: number;
+	/** Detune in cents; optional so a surface that has no detune keeps the default voice. */
+	detune?: number;
 }
 
 /**
  * One display row as the app last pushed it.
  *
- * A track group's first row carries the track's identity and controls and spans all its derived
- * rows; continuation rows only carry shared mix state for masks and soloing. Names, mute and
- * volume are document state; `solo` is the session's solo set mirrored onto rows, and only the app
- * writes it, so the roll never owns a solo of its own.
+ * A track group's first row carries the track's identity and spans all its derived rows;
+ * continuation rows only carry shared mix state for masks and soloing. Names, mute and volume are
+ * document state; `solo` is the session's solo set mirrored onto rows, and only the app writes it,
+ * so the roll never owns a solo of its own.
  */
 export interface TrackInfo {
 	name: string;
@@ -173,6 +176,12 @@ export class Roll {
 	// ---- Marquee: anchored in grid coordinates (so scrolling cannot shift it) ----
 	_selectStartTick = 0;
 	_selectStartLayer = 0;
+	/** Selection rule of the active marquee gesture, captured at press. */
+	_selectMode: SelectionMode = 'replace';
+	/** Selection at the moment the marquee started; add/subtract are applied against this snapshot. */
+	_selectBase: Record<string, boolean> = {};
+	/** Template voice captured when an empty click clears the selection, so the click still places with the selected note's voice. */
+	_pendingTemplate: { key: number; instrument: number } | null = null;
 
 	// ---- Mouse/touch gesture state (read by the drag tests) ----
 	_mouseDown = false;
@@ -230,6 +239,8 @@ export class Roll {
 
 	// ---- Track info (layer -> track info) ----
 	trackInfo: Record<number, TrackInfo> = {};
+	/** Global view panel labels: one pure label row per track group. */
+	panelLabels: PanelLabel[] = [];
 
 	// ---- Authoring aids / hover preview ----
 	assistConfig: unknown = null;
@@ -549,6 +560,12 @@ export class Roll {
 	setTrackInfo(layer: number, info: TrackInfo): void {
 		this.trackInfo[layer] = info;
 		this._staticLayerDirty = true;
+	}
+
+	/** Replaces the panel labels; the panel width and hit test follow this one list. */
+	setPanelLabels(labels: readonly PanelLabel[]): void {
+		this.panelLabels = labels.map((label) => ({ ...label }));
+		this._fullRedrawNeeded = true;
 	}
 
 	/** Gets track info, falling back to default row info when unset. */

@@ -33,6 +33,7 @@ export type NewNote = {
 
 // ============ Transient state shapes ============
 type TrackPanelHitType =
+	| 'label'
 	| 'delete'
 	| 'selectall'
 	| 'mute'
@@ -306,8 +307,9 @@ export function selectedKey(roll: Roll): number {
 /**
  * Display row a pointer addresses for placement or drawing.
  *
- * Global view resolves a concrete track row. In Track view rows are derived display only, so every
- * editable y maps to an existing row and the formatter grows the row set after the track changes.
+ * Global view resolves a concrete track row. In Track view the view carries growth rows below the
+ * formatter's layers, so every editable y maps to an existing row and placement always lands on the
+ * viewed track.
  */
 export function placementRow(roll: Roll, y: number): number {
 	if (y < roll._cfg.timelineHeight || roll.trackCount <= 0) return -1;
@@ -316,9 +318,23 @@ export function placementRow(roll: Roll, y: number): number {
 	return Math.max(0, Math.min(roll.trackCount - 1, row));
 }
 
-/** Pitch for a new note: selected template, selected piano key, otherwise the centered key. */
-export function placementKey(roll: Roll): number {
+/** Captures the current single-note template before an empty press clears the selection. */
+export function capturePlacementTemplate(roll: Roll): void {
 	const template = selectionTemplate(roll);
+	roll._pendingTemplate = template ? { key: template.key, instrument: template.instrument } : null;
+}
+
+/** The voice a click uses: the live single-note selection, the captured template, or the centered fallback key. */
+function activeTemplate(roll: Roll): { key: number; instrument: number } | null {
+	const selected = selectionTemplate(roll);
+	if (selected) return { key: selected.key, instrument: selected.instrument };
+	if (roll._pendingTemplate) return roll._pendingTemplate;
+	return null;
+}
+
+/** Pitch for a new note: selected template, captured template, selected piano key, otherwise the centered key. */
+export function placementKey(roll: Roll): number {
+	const template = activeTemplate(roll);
 	if (template) return template.key;
 	const key = selectedKey(roll);
 	return key >= 0 ? key : KEY_CENTER;
@@ -486,9 +502,9 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 		reportReject(roll._intents, 'occupied');
 		return;
 	}
-	const template = selectionTemplate(roll);
-	const pianoKey = template ? template.key : selectedKey(roll);
-	const useKey = pianoKey >= 0 ? pianoKey : KEY_CENTER;
+	const template = activeTemplate(roll);
+	const selectedPitch = template ? template.key : selectedKey(roll);
+	const useKey = selectedPitch >= 0 ? selectedPitch : KEY_CENTER;
 	const note: NewNote = {
 		tick: tick,
 		layer: layer,
@@ -498,6 +514,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 		pan: PAN_CENTER,
 		pitch: 0,
 	};
+	roll._pendingTemplate = null;
 	if (roll._intents) {
 		// Plain placement uses the batch entry too: pitch/instrument/velocity are computed here, and the app layer commits once and records one undo point.
 		if (roll._intents.onAddNotes) roll._intents.onAddNotes([note]);
@@ -518,7 +535,7 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 		placeSustainAt(roll, tick, layer, isStart);
 		return;
 	}
-	const template = selectionTemplate(roll);
+	const template = activeTemplate(roll);
 	const note: NewNote = {
 		tick: tick,
 		layer: layer,
@@ -550,9 +567,9 @@ function selectionTemplate(roll: Roll): RollNote | null {
 	return index >= 0 ? roll.notes[index] : null;
 }
 
-/** Pitch for sustain playback: selected template key, selected piano key, or the centered key. */
+/** Pitch for sustain playback: active template key, selected piano key, or the centered key. */
 function templateKey(roll: Roll): number {
-	const template = selectionTemplate(roll);
+	const template = activeTemplate(roll);
 	if (template) return template.key;
 	const key = selectedKey(roll);
 	return key >= 0 ? key : KEY_CENTER;

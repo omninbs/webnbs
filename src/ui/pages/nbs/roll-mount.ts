@@ -17,7 +17,7 @@ import { setRollIntents } from '@/engine/roll/interactions';
 import type { RollIntents } from '@/engine/roll/interactions';
 import { commit, song } from '@/app/store/document';
 import { currentInstrument, selectedNotes, setSelection } from '@/app/store/selection';
-import { nbsView, scopedTrackId } from '@/app/store/nbsView';
+import { nbsView, scopedTrackId, setTrackView } from '@/app/store/nbsView';
 import { seek, followPlayhead } from '@/app/store/transport';
 import { showRollHint } from '@/app/hint-format';
 import { attachFocusSpot } from '@/app/store/hint';
@@ -53,7 +53,7 @@ import { addTrack, deleteTrack, moveTrack, renameTrack, trackReferrers } from '@
 import { addNotesToTracks } from '@/app/editing/notes';
 import { setActiveTrack } from '@/app/store/selection';
 import { contentLength, contentStart } from '@/core/song/song';
-import { firstRowOf, trackAtRow, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
+import { TRACK_VIEW_GROW_ROWS, firstRowOf, trackAtRow, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
 import type { Song } from '@/core/song/types';
 import type { Tool } from '@/app/store/tool';
 import { registersOf } from '@/core/music/register';
@@ -83,7 +83,7 @@ function rowTrack(view: ViewSong, row: number, fromRow?: number): number | null 
 function buildView(source: Song): ViewSong {
 	const state = nbsView.value;
 	if (state.mode === 'track' && source.tracks.some((track) => track.id === state.trackId)) {
-		return viewTrack(source, state.trackId);
+		return viewTrack(source, state.trackId, TRACK_VIEW_GROW_ROWS);
 	}
 	return viewSong(source, false, true);
 }
@@ -195,6 +195,13 @@ function pushSong(roll: Roll, source: Song, view: ViewSong): void {
 	roll.registers = registersOf(source);
 	const empty = { name: '', muted: false, solo: false, volume: 0, readOnly: true };
 	for (const row of view.rows) roll.setTrackInfo(row.id, { ...empty });
+	roll.setPanelLabels(view.groups.map((group) => ({
+		track: group.track,
+		row: group.firstRow,
+		rows: group.rowCount,
+		name: group.name,
+		muted: group.locked,
+	})));
 	for (const group of view.groups) {
 		const solo = roll.getTrackInfo(group.firstRow).solo;
 		const base = {
@@ -297,8 +304,14 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 				})),
 			);
 		},
-		onNotePreview(instrument, key) {
-			audition({ instrument, key, velocity: 100, pan: 100, detune: 0 });
+		onNotePreview(instrument, key, source) {
+			audition({
+				instrument,
+				key,
+				velocity: source?.velocity ?? 100,
+				pan: source?.pan ?? 100,
+				detune: source?.detune ?? 0,
+			});
 		},
 		onSetTrackVolume(layer, volume) {
 			const trackId = trackForRow(layer);
@@ -364,6 +377,10 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		onTrackContextMenu(layer, clientX, clientY) {
 			const trackId = trackForRow(layer);
 			if (trackId !== null) openMenu(clientX, clientY, trackMenu(trackId));
+		},
+		onOpenTrack(layer) {
+			const trackId = trackForRow(layer);
+			if (trackId !== null) setTrackView(trackId);
 		},
 		onTimelineContextMenu(clientX, clientY) {
 			openMenu(clientX, clientY, timelineMenu());
@@ -477,5 +494,6 @@ function notesOf(view: ViewSong): RollNote[] {
 		velocity: note.velocity,
 		pan: note.pan,
 		pitch: note.key,
+		detune: note.detune,
 	}));
 }

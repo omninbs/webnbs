@@ -13,7 +13,7 @@
  */
 
 import type { TrackPanelHit } from './interactions';
-import { marqueeOf, selectionRectTo, setMarquee } from './marquee';
+import { applyMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import type { Roll, RollNote } from './roll';
 
 // ============ Touch state ============
@@ -394,7 +394,7 @@ export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: 
 					if (roll._isSelecting && marqueeOf(roll)) {
 						const rect = selectionRectTo(roll, roll._edgeCurrentX, curY);
 						setMarquee(roll, rect);
-						roll._selectByRect(rect.tick1, rect.layer1, rect.tick2, rect.layer2, roll._edgeAdditive || false);
+						applyMarqueeSelection(roll, rect, roll._selectMode, roll._selectBase);
 					}
 				}
 				roll._fullRedrawNeeded = true;
@@ -412,10 +412,9 @@ export function _startEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: 
 }
 
 /** Records the pointer position and recomputes the edge scroll speed. */
-export function _updateEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: number, additive: boolean): void {
+export function _updateEdgeAutoScroll(roll: TouchRoll, screenX: number, screenY: number): void {
 	roll._edgeCurrentX = screenX;
 	roll._edgeCurrentY = screenY;
-	roll._edgeAdditive = !!additive;
 	_startEdgeAutoScroll(roll, screenX, screenY);
 }
 

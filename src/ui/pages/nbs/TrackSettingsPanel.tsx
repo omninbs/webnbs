@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 import { commit, song } from '@/app/store/document';
-import { setTrackView } from '@/app/store/nbsView';
+import { setGlobalView, setTrackView } from '@/app/store/nbsView';
 import { t } from '@/app/i18n';
 import { deleteTrack } from '@/app/commands/tracks';
 import { createClip } from '@/core/song/song';
@@ -89,6 +89,15 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 		<aside class="track-settings-panel" id="track-settings-panel" aria-label={t('track.settings')}>
 			<Panel title={t('track.settings')} collapsible={false}>
 				<div class="track-settings-body">
+					<button
+						type="button"
+						class="track-view-link"
+						id="btn-back-global"
+						onClick={() => setGlobalView()}
+					>
+						<Icon name="ChevronLeft" />
+						<span>{t('nbs.viewGlobal')}</span>
+					</button>
 					<TextField
 						label={t('track.namePrompt')}
 						value={name}
@@ -101,25 +110,23 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 							(event.currentTarget as HTMLInputElement).blur();
 						}}
 					/>
-					<div class="track-settings-row">
-						<NumberField
-							label={t('track.volume')}
-							value={active.volume}
-							min={0}
-							max={100}
-							step={1}
-							suffix="%"
-							onChange={(volume) => commitTrack({ volume })}
-						/>
-						<NumberField
-							label={t('track.pan')}
-							value={active.pan}
-							min={0}
-							max={200}
-							step={1}
-							onChange={(pan) => commitTrack({ pan })}
-						/>
-					</div>
+					<NumberField
+						label={t('track.volume')}
+						value={active.volume}
+						min={0}
+						max={100}
+						step={1}
+						suffix="%"
+						onChange={(volume) => commitTrack({ volume })}
+					/>
+					<NumberField
+						label={t('track.pan')}
+						value={active.pan}
+						min={0}
+						max={200}
+						step={1}
+						onChange={(pan) => commitTrack({ pan })}
+					/>
 					<div class="track-settings-checks">
 						<Checkbox
 							label={t('track.mute')}

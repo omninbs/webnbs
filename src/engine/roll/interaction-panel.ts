@@ -26,6 +26,7 @@ import {
 	type TrackPanelHit,
 } from './interaction-notes';
 import type { Roll, TrackInfo } from './roll';
+import { panelLabelAt, type PanelLabelGeometry } from './panel-labels';
 import { reportReject } from './hints';
 
 // ============ Constants ============
@@ -192,93 +193,25 @@ export function laneButtonLayout(roll: Roll, cellH: number): LaneButtonLayout {
 
 // ============ Hit testing ============
 /**
- * Which panel control is under the pointer, or null.
+ * Which panel label is under the pointer, or null.
  *
- * Only rows the panel actually paints can be hit: each row's own screen band is tested first, so a
- * click in the empty space below the last track never lands on the last track's buttons.
+ * The panel is labels only; the hit test reads the same layout model the painter reads, so a click
+ * lands on the visible one-row label (including its sticky position while the group scrolls) and
+ * never on empty group space or a removed control.
  */
 export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelHit | null {
-	const cfg = roll._cfg;
 	const pw = roll._currentPanelWidth;
 	if (pw <= 0) return null;
-	const cellH = cfg.cellH * roll._zoomY();
-	const layerStart = Math.floor(roll.scrollY / cellH);
-	const layerEnd = Math.ceil((roll.scrollY + roll.displayHeight - cfg.timelineHeight) / cellH);
-	const layout = trackButtonLayout(roll, cellH);
-	const btnSize = layout.btnSize;
-
-	let first = Math.max(0, layerStart);
-	while (first > 0 && roll.getTrackInfo(first).continuation) first--;
-	for (let layer = first; layer <= Math.min(roll.trackCount - 1, layerEnd); layer++) {
-		const info = roll.getTrackInfo(layer);
-		if (info.continuation || info.readOnly) continue;
-		const noteY = roll._rowY(roll._trackRowOrEdge(layer));
-		const height = cellH * Math.max(1, Math.floor(info.span ?? 1));
-		if (!(y >= noteY && y < noteY + height)) continue;
-		const btnCenterY = noteY + height / 2;
-		const inButtons = y >= btnCenterY - btnSize / 2 && y <= btnCenterY + btnSize / 2;
-		if (inButtons && layout.isDesktop) {
-			if (x >= layout.deleteX && x <= layout.deleteX + layout.deleteW) return { layer, type: 'delete' };
-			if (x >= layout.selX && x <= layout.selX + layout.selW) return { layer, type: 'selectall' };
-			if (x >= layout.muteX && x <= layout.muteX + layout.muteW) return { layer, type: 'mute' };
-			if (x >= layout.volStart && x <= layout.volEnd) return { layer, type: 'volume' };
-			if (x >= layout.dragX && x <= layout.dragX + layout.dragW) return { layer, type: 'drag' };
-		} else if (inButtons) {
-			if (x >= layout.moreX && x <= layout.moreX + layout.moreW) return { layer, type: 'more' };
-			if (x >= layout.dragX && x <= layout.dragX + layout.dragW) return { layer, type: 'drag' };
-			if (layout.selX >= 0 && x >= layout.selX && x <= layout.selX + layout.selW) {
-				return { layer, type: 'selectall' };
-			}
-		}
-		if (x >= layout.nameStart && x <= layout.nameEnd) return { layer, type: 'name' };
-		return null;
-	}
-
-	const lyricRows = hitTestLaneRows(roll, x, y, 'lyric');
-	if (lyricRows !== undefined) return lyricRows;
-	const audioRows = hitTestLaneRows(roll, x, y, 'audio');
-	if (audioRows !== undefined) return audioRows;
-
-	// The "add" button (the track panel publishes its hit rect when it paints it; absent otherwise)
-	const rect = roll._addEntryBtnRect;
-	if (rect && x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
-		return { layer: -3, type: 'addentry' };
-	}
-	return null;
-}
-
-/** Hit on a lyric/audio row; undefined means the pointer is not on a row of this kind. */
-function hitTestLaneRows(
-	roll: Roll,
-	x: number,
-	y: number,
-	kind: 'lyric' | 'audio',
-): TrackPanelHit | null | undefined {
-	const count = kind === 'lyric' ? roll._lyricLaneCount() : roll._audioLaneCount();
-	if (count <= 0) return undefined;
 	const cellH = roll._cfg.cellH * roll._zoomY();
-	const layout = laneButtonLayout(roll, cellH);
-	for (let lane = 0; lane < count; lane++) {
-		const row = kind === 'lyric' ? roll._lyricRow(lane) : roll._rowIndexOfAudio(lane);
-		const rowY = roll._rowScreenY(row);
-		if (y < rowY || y >= rowY + cellH) continue;
-		const mid = rowY + cellH / 2;
-		const inButtons = y >= mid - layout.btnSize / 2 && y <= mid + layout.btnSize / 2;
-		const layer = -(kind === 'lyric' ? 100 + lane : 200 + lane);
-		if (inButtons) {
-			if (x >= layout.deleteX && x <= layout.deleteX + layout.deleteW) {
-				return { layer, lane, type: kind === 'lyric' ? 'lyric-delete' : 'audio-delete' };
-			}
-			if (x >= layout.dragX && x <= layout.dragX + layout.dragW) {
-				return { layer, lane, type: kind === 'lyric' ? 'lyric-drag' : 'audio-drag' };
-			}
-		}
-		if (x >= layout.nameStart && x <= layout.nameEnd) {
-			return { layer, lane, type: kind === 'lyric' ? 'lyric-name' : 'audio-name' };
-		}
-		return null;
-	}
-	return undefined;
+	const geometry: PanelLabelGeometry = {
+		rowTop: (row) => roll._layerToScreen(row),
+		rowHeight: cellH,
+		viewportTop: roll._cfg.timelineHeight,
+		viewportBottom: roll.displayHeight,
+	};
+	const hit = panelLabelAt(roll.panelLabels, geometry, x, y, pw);
+	if (!hit) return null;
+	return { layer: hit.label.row, type: 'label' };
 }
 
 // ============ Panel actions ============
@@ -289,6 +222,10 @@ export function handleTrackPanelHit(
 	e: { clientX: number; clientY: number },
 ): void {
 	const intents = roll._intents;
+	if (hit.type === 'label') {
+		intents?.onOpenTrack?.(hit.layer);
+		return;
+	}
 	if (hit.type === 'addentry') {
 		// "Add" dropdown: the menu opens on press and its mouseup cannot reset the pressed state, so clear it here
 		roll._addEntryReleaseAt = performance.now();
@@ -813,6 +750,8 @@ function trackPanelTooltipText(roll: Roll, hit: TrackPanelHit | null): string {
 	if (!hit) return '';
 	const info = hit.layer >= 0 ? roll.getTrackInfo(hit.layer) : null;
 	switch (hit.type) {
+		case 'label':
+			return info?.name || '';
 		case 'name':
 			return translate('roll.trackRenameHint');
 		case 'selectall':

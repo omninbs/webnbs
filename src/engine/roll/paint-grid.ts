@@ -14,7 +14,7 @@
 import { TICKS_PER_BEAT, barAt } from '@/core/music';
 import { instrumentColor } from '@/core/song/palette';
 import { ORIGIN_SHADE } from './config';
-import { marqueeOf } from './marquee';
+import { marqueeCellsOf, marqueeOf } from './marquee';
 import type { Roll } from './roll';
 
 // ============ Grid geometry ============
@@ -617,16 +617,13 @@ export function paintSelectionRect(roll: Roll, ctx: CanvasRenderingContext2D): v
 	if (!roll._isSelecting) return;
 	const rect = marqueeOf(roll);
 	if (!rect) return;
-	if (rect.tick1 === rect.tick2 && rect.layer1 === rect.layer2) return;
+	const cells = marqueeCellsOf(rect);
+	if (cells.firstTick === cells.lastTick && cells.firstRow === cells.lastRow) return;
 	const cellH = roll._cfg.cellH * roll._zoomY();
-	const x1 = roll._tickToScreen(rect.tick1);
-	const y1 = roll._layerToScreen(rect.layer1);
-	const x2 = roll._tickToScreen(rect.tick2 + 1);
-	const y2 = roll._layerToScreen(rect.layer2) + cellH;
-	const sx = Math.min(x1, x2);
-	const sy = Math.min(y1, y2);
-	const sw = Math.abs(x2 - x1);
-	const sh = Math.abs(y2 - y1);
+	const sx = roll._tickToScreen(cells.firstTick);
+	const sy = roll._layerToScreen(cells.firstRow);
+	const sw = roll._tickToScreen(cells.lastTick + 1) - sx;
+	const sh = roll._layerToScreen(cells.lastRow) + cellH - sy;
 	if (sw <= 2 && sh <= 2) return;
 	ctx.fillStyle = roll._cfg.selectionColor;
 	ctx.fillRect(sx, sy, sw, sh);

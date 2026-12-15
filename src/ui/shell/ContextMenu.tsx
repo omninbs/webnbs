@@ -8,7 +8,7 @@
  * A press anywhere outside closes it, as does Escape, so the menu never outlives its context.
  */
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { closeMenu, menu } from '@/app/store/menu';
 import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
@@ -17,6 +17,17 @@ import { Icon } from '@/ui/primitives';
 export function ContextMenu() {
 	const state = menu.value;
 	const host = useRef<HTMLDivElement>(null);
+	const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+
+	useLayoutEffect(() => {
+		if (!state || !host.current) return;
+		const rect = host.current.getBoundingClientRect();
+		const margin = 4;
+		setPosition({
+			left: Math.max(margin, Math.min(state.x, window.innerWidth - rect.width - margin)),
+			top: Math.max(margin, Math.min(state.y, window.innerHeight - rect.height - margin)),
+		});
+	}, [state]);
 
 	useEffect(() => {
 		if (!state) return;
@@ -41,7 +52,7 @@ export function ContextMenu() {
 			id="context-menu"
 			class="context-menu"
 			ref={host}
-			style={`display:block;position:fixed;left:${state.x}px;top:${state.y}px;z-index:10000`}
+			style={`display:block;position:fixed;left:${position?.left ?? state.x}px;top:${position?.top ?? state.y}px;z-index:10000`}
 		>
 			{state.items.map((item, index) =>
 				item.label === '' ? (

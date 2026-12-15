@@ -298,23 +298,29 @@ export const rollChromeMethods = {
 	},
 
 	// ============ Panel width / collapse animation ============
-	/** Computes the panel width the longest track name needs (220~320 on desktop, 134~250 on mobile). */
+	/** Computes the label panel width: wide enough for the longest group name, capped so the grid keeps its room. */
 	_calculatePanelWidth(this: Roll): number {
 		if (!this.panelVisible) return 0;
 		const ctx = this.ctx;
 		if (!ctx) return this._cfg.sidePanelWidth;
 		ctx.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
 		let longestW = 0;
-		for (let layer = 0; layer < this.trackCount; layer++) {
-			const info = this.getTrackInfo(layer);
-			if (info.readOnly || info.continuation) continue;
-			const name = info.name || 'Track ' + (layer + 1);
-			const w = ctx.measureText(name).width;
-			if (w > longestW) longestW = w;
+		if (this.panelLabels.length > 0) {
+			for (const label of this.panelLabels) {
+				const name = label.name || 'Track ' + label.track;
+				longestW = Math.max(longestW, ctx.measureText(name).width);
+			}
+		} else {
+			for (let layer = 0; layer < this.trackCount; layer++) {
+				const info = this.getTrackInfo(layer);
+				if (info.readOnly || info.continuation) continue;
+				const name = info.name || 'Track ' + (layer + 1);
+				longestW = Math.max(longestW, ctx.measureText(name).width);
+			}
 		}
-		const minW = this._cfg.sidePanelWidth;
-		const maxW = minW + 100;
-		return Math.max(minW, Math.min(maxW, Math.ceil(longestW) + 120));
+		const minW = this._isDesktop ? 140 : 120;
+		const maxW = this._isDesktop ? 480 : 240;
+		return Math.max(minW, Math.min(maxW, Math.ceil(longestW) + 24));
 	},
 
 	/** Shows or hides the left track panel column; Track view hides it because the track is the page. */

@@ -39,7 +39,7 @@
 }
 
 .nbs-track-view .track-settings-panel {
-	flex: 0 0 240px;
+	flex: 0 0 280px;
 	min-width: 0;
 	overflow-y: auto;
 	border-right: 1px solid var(--ctrl-stroke-default);
@@ -59,9 +59,13 @@
 	gap: 8px;
 }
 
-.nbs-track-view .track-settings-row > * {
-	flex: 1 1 0;
+.nbs-track-view .track-settings-row > .p-field {
+	flex: 1 1 auto;
 	min-width: 0;
+}
+
+.nbs-track-view .track-settings-row > button {
+	flex: 0 0 auto;
 }
 
 .nbs-track-view .track-settings-checks {
@@ -112,11 +116,13 @@
 }
 
 .nbs-track-view .track-view-link {
-	display: block;
+	display: flex;
+	align-items: center;
+	gap: 4px;
 	width: 100%;
 	text-align: left;
 	font-size: 11px;
-	padding: 3px 6px;
+	padding: 4px 6px;
 	color: var(--text-secondary);
 	background: none;
 	border: none;

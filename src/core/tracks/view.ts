@@ -17,15 +17,17 @@ export interface ViewNote extends Note {
 	layer: number;
 }
 
-/** One display row: a derived layer owned by a track, or a separator between track groups. */
+/** One display row: a derived layer owned by a track, a growth row, or a separator between groups. */
 export interface ViewRow {
 	id: number;
 	/** Owning track id; 0 for a separator row. */
 	track: number;
-	/** Derived layer index inside the owning track, or -1 for a separator. */
+	/** Derived layer index inside the owning track, or -1 for a separator or growth row. */
 	layerIndex: number;
 	/** Empty row separating track groups in Global view. */
 	separator?: boolean;
+	/** Blank growth row below a track view's derived layers; editable, never a note owner itself. */
+	growth?: boolean;
 }
 
 /** One track's presentation group: track metadata once plus the run of rows it owns. */
@@ -75,12 +77,15 @@ export function viewSong(song: Song, includeHidden = false, withSeparators = fal
 	return assembleView(song, formatted, withSeparators);
 }
 
-/** Builds a single-track view, including a hidden template track; its timeline keeps the song extent. */
-export function viewTrack(song: Song, trackId: number): ViewSong {
+/** Minimum blank rows a track view carries below its derived layers, so every visible band can be edited. */
+export const TRACK_VIEW_GROW_ROWS = 128;
+
+/** Builds a single-track view, including a hidden template track; growth rows let the canvas be edited anywhere. */
+export function viewTrack(song: Song, trackId: number, minRows = 0): ViewSong {
 	const track = song.tracks.find((item) => item.id === trackId);
 	if (!track) return viewSong(song);
 	const layers = formatTrack(song, trackId);
-	return assembleView(song, [{ track, layers }], false);
+	return assembleView(song, [{ track, layers }], false, minRows);
 }
 
 /** Effective timeline extent helpers re-exported so old surfaces read the track model. */
@@ -109,6 +114,7 @@ function assembleView(
 	song: Song,
 	formatted: readonly { track: Track; layers: FormattedLayer[] }[],
 	withSeparators: boolean,
+	minRows = 0,
 ): ViewSong {
 	const notes: ViewNote[] = [];
 	const clips: ViewClip[] = [];
@@ -127,6 +133,9 @@ function assembleView(
 				rows.push({ id: row, track: track.id, layerIndex: layer.index });
 				for (const item of layer.items) pushItem(song, item, track, row, notes, clips);
 			}
+		}
+		while (rows.length - firstRow < minRows) {
+			rows.push({ id: rows.length, track: track.id, layerIndex: -1, growth: true });
 		}
 		groups.push({
 			track: track.id,
