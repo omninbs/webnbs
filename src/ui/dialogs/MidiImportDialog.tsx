@@ -6,8 +6,8 @@
  * with the choices currently on screen. Confirming hands the options to the command that replaces
  * the document, so one import is one document revision rather than a stack of edits.
  *
- * The surface is mounted inside the shared Blender dialog frame; `midi-dialog.css` adds only the
- * track table and the hint deltas.
+ * The surface mounts the shared `Dialog` primitive; `midi-dialog.css` adds only the track table
+ * and the hint deltas.
  */
 
 import { useMemo, useState } from 'preact/hooks';
@@ -29,7 +29,7 @@ const AUTOMATIC = -1;
 const TEMPO_MIN = 0.01;
 const TEMPO_MAX = 655.35;
 
-/** The bar lengths the model can store, offered the way the legacy dialog offered them. */
+/** Bar lengths the model can store, offered as 1/4 through 32/4 in the time-signature picker. */
 const BAR_CHOICES = Array.from({ length: 32 }, (_, index) => index + 1);
 
 const INSTRUMENT_IDS = Array.from({ length: VANILLA_INSTRUMENTS.length }, (_, id) => id);

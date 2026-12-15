@@ -99,7 +99,7 @@ export interface TouchState {
 export type TouchRoll = Roll & TouchState;
 
 /**
- * Seeds the touch state machine with its initial values, matching the legacy constructor.
+ * Seeds the touch state machine with its initial values.
  *
  * Mode/spacing/animation fields are all zeroed before the listeners exist and the long-press duration
  * takes the feedback default, so rebinding the same `Roll` cannot carry residue from the previous
@@ -222,7 +222,7 @@ export function applyPinchZoom(roll: TouchRoll, e: TouchEvent): void {
 }
 
 // ============ Long-press feedback ============
-/** Long-press trigger delay (ms), matching the legacy LONG_PRESS_DELAY. */
+/** Long-press trigger delay (ms). */
 const LONG_PRESS_DELAY = 600;
 /** Duration (ms) of the long-press feedback grow and shrink. */
 export const LONG_PRESS_ANIM_MS = 360;
@@ -231,9 +231,8 @@ const LONG_PRESS_FADE_MS = 160;
 /**
  * Starts the long-press timer; when it fires the feedback animation plays and the mode becomes `longpress-anim`.
  *
- * It plays whether the press landed on a note or on empty space (the legacy steady touch feedback): the
- * note grows plus a ripple at the finger, the last frame is held, a release opens the menu, and moving
- * turns it into a drag/marquee.
+ * It plays whether the press landed on a note or on empty space: the note grows plus a ripple at the
+ * finger, the last frame is held, a release opens the menu, and moving turns it into a drag/marquee.
  */
 export function _startLongPressTimer(roll: TouchRoll, note: RollNote | null): void {
 	_cancelLongPress(roll);

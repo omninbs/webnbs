@@ -2,8 +2,9 @@
  * The accent palette: the presets the appearance tab offers and the writers that apply one.
  *
  * The accent is the only colour the user chooses; every surface is opaque, so a preference here
- * changes a highlight and nothing else. The choice is stored under the key the legacy editor used,
- * and `initializeAppearance` replays it before the settings surface mounts.
+ * changes a highlight and nothing else. The choice is persisted under `ui_theme` and its custom
+ * colour under `ui_theme_custom`, and `initializeAppearance` replays it before the settings
+ * surface mounts.
  */
 
 import { t, type TextKey } from '@/app/i18n';

@@ -5,9 +5,9 @@
  * and a reset is the stored defaults written back. Language is read and set through the i18n
  * module, which persists it and relabels the interface on the spot.
  *
- * The card and the row ladder are the legacy popup's, with the shared slider, checkbox and select
- * primitives. The dialog is a projection of the preference signals; closing it never discards a
- * change.
+ * The surface mounts the shared `Dialog` primitive over the settings row ladder, with the shared
+ * slider, checkbox and select primitives. The dialog is a projection of the preference signals;
+ * closing it never discards a change.
  */
 
 import { locale, locales, setLocale, t, type LocaleId, type TextKey } from '@/app/i18n';

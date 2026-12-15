@@ -49,7 +49,7 @@ type TrackPanelHitType =
 	| 'audio-name'
 	| 'addentry';
 
-/** Track info panel hit: for lyric/audio rows `layer` uses the legacy negative-offset encoding. */
+/** Track info panel hit: for lyric/audio rows `layer` uses a negative-offset encoding. */
 export type TrackPanelHit = { layer: number; type: TrackPanelHitType; lane?: number };
 
 export type PanelHover = { layer: number; type: TrackPanelHitType };
@@ -130,7 +130,7 @@ export function escapeHTML(text: string): string {
 }
 
 // ============ Authoring assist config ============
-/** Fields of the assist config this layer reads (same names and meaning as the legacy assistConfig). */
+/** Fields of the assist config this layer reads. */
 export type AssistConfig = {
 	brush?: {
 		mode?: string;

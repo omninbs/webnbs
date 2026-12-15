@@ -27,7 +27,7 @@ interface GridGeometry {
 	cellW: number;
 	cellH: number;
 	timelineHeight: number;
-	/** Grid opacity (0-1, 1 = fully transparent); the legacy gridAlpha = 1 - gridOpacity. */
+	/** Grid opacity (0-1, 1 = fully transparent); gridAlpha = 1 - gridOpacity. */
 	gridAlpha: number;
 }
 
@@ -150,8 +150,8 @@ function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeome
  *
  * Three weights: bar lines (a 4/4 bar: 4 beats × 4 ticks = 16 ticks) 3px / beat lines (4 ticks) 2px / tick
  * dividers 1px; each of the two lighter levels skips the coarser one so two lines never stack on one x.
- * The lower bound is row count × row height minus the scroll offset, the same formula as `trackAreaBottom`
- * in the legacy `_drawGrid`; when the rows fill the canvas it naturally becomes the canvas height.
+ * The lower bound is row count × row height minus the scroll offset; when the rows fill the canvas it
+ * naturally becomes the canvas height.
  */
 function paintTickLines(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
 	const { w, h, pw, cellW, cellH, timelineHeight, gridAlpha } = geo;

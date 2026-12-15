@@ -1,13 +1,12 @@
 /**
  * Find and replace surface over the open song.
  *
- * The dialog is the legacy panel's row ladder: instrument, pitch, track, time and velocity filters,
- * a result bar that steps the transport, and an optional replacement half. Every condition reads
- * and writes the shared query in `app/commands/find.ts`, so the panel and `find.next` never keep
- * two different cursors.
+ * The dialog lays out the instrument, pitch, track, time and velocity filters on the dialog row
+ * ladder, followed by a result bar that steps the transport and an optional replacement half.
+ * Every condition reads and writes the shared query in `app/commands/find.ts`, so the panel and
+ * `find.next` never keep two different cursors.
  *
- * The layout and ids are the legacy ones, so a user coming from MiauNoteBlock finds the same rows
- * and a future stylesheet can address the same elements.
+ * The ids stay stable so probes and stylesheets can address the same rows.
  */
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -48,7 +47,7 @@ interface InstrumentChoice {
 
 const PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 
-/** The pitch spelling the legacy find picker showed: pitch class plus NBS octave. */
+/** Pitch spelling for the find picker: pitch class plus NBS octave. */
 function keyLabel(key: number): string {
 	const midi = key + 21;
 	return `${PITCH_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
@@ -443,7 +442,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 			<div class="find-row">
 				<span class="find-row-label">{t('dialog.time')}</span>
 				<input
-					class="assist-number find-num"
+					class="find-num"
 					type="number"
 					id="find-tick-min"
 					step="1"
@@ -454,7 +453,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 				/>
 				<span class="find-range-tilde">~</span>
 				<input
-					class="assist-number find-num"
+					class="find-num"
 					type="number"
 					id="find-tick-max"
 					step="1"
@@ -490,7 +489,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 			{query.velocityMode === 'single' ? (
 				<div class="find-row find-row-sub find-vel-single" id="find-vel-single">
 					<input
-						class="assist-number find-num"
+						class="find-num"
 						type="number"
 						id="find-vel-eq"
 						min="0"
@@ -505,7 +504,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 			) : (
 				<div class="find-row find-row-sub find-vel-range" id="find-vel-range">
 					<input
-						class="assist-number find-num"
+						class="find-num"
 						type="number"
 						id="find-vel-min"
 						min="0"
@@ -517,7 +516,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					/>
 					<span class="find-range-tilde">~</span>
 					<input
-						class="assist-number find-num"
+						class="find-num"
 						type="number"
 						id="find-vel-max"
 						min="0"
@@ -624,7 +623,7 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					<div class="find-row">
 						<span class="find-row-label">{t('dialog.volume')}</span>
 						<input
-							class="assist-number find-num"
+							class="find-num"
 							type="number"
 							id="find-replace-velocity"
 							min="1"

@@ -225,7 +225,7 @@
 .lib-input .p-input {
 	height: 22px;
 	width: 100%;
-	border-color: var(--b-border);
+	border-color: var(--line);
 	background: var(--b-field);
 	font-size: 12px;
 }
@@ -235,7 +235,7 @@
 	min-width: 0;
 	min-height: 58px;
 	padding: 4px 6px;
-	border: 1px solid var(--b-border);
+	border: 1px solid var(--line);
 	border-radius: 4px;
 	background: var(--b-field);
 	color: var(--b-text);
@@ -267,7 +267,7 @@
 	height: 22px;
 	width: 100%;
 	background: var(--b-field);
-	border-color: var(--b-border);
+	border-color: var(--line);
 }
 
 .lib-field-row .p-check {

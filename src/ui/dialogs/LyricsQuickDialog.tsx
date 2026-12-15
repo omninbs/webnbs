@@ -1,9 +1,9 @@
 /**
  * Quick add lyrics: the dialog that turns a selection into timed lyric clips.
  *
- * The surface offers the two granularities the reference editor's quick-add started from: one row
- * per note of the selection, or one row per bar. Each row owns one line of words, and applying the
- * dialog writes the non-empty rows onto the picked lane as one document revision.
+ * The surface mounts the shared `Dialog` primitive and offers two granularities: one row per note
+ * of the selection, or one row per bar. Each row owns one line of words, and applying the dialog
+ * writes the non-empty rows onto the picked lane as one document revision.
  *
  * Rows are derived from the song and the selection; no lyric state is kept here beyond the draft
  * text while the dialog is open, so closing it never edits the document.

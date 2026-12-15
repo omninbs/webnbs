@@ -99,8 +99,8 @@ export function fitCamera(size: SurfaceSize, song: Song, bounds: AxisSpan): Pian
 	const endTick = Math.max(startTick + 1, contentLength(song));
 	const span = rowExtent(song, bounds);
 	const rows = Math.max(1, span.high - span.low + 1);
-	// The default row height keeps the legacy margins while the song stays inside the register band;
-	// a song that reaches further zooms out just enough to hold every note, readable floor or not.
+	// The default row height applies while the song stays inside the register band; a song that
+	// reaches further zooms out just enough to hold every note, readable floor or not.
 	const pxPerKey = clamp(Math.min(DEFAULT_ROW_HEIGHT, height / rows), Math.min(MIN_ROW_HEIGHT, height / rows), MAX_ROW_HEIGHT);
 	const topKey = span.high + (height - rows * pxPerKey) / (2 * pxPerKey);
 	const ticks = Math.max(1, endTick - startTick);
@@ -152,7 +152,7 @@ export function velocityAlpha(velocity: number): number {
 	return 1;
 }
 
-/** Legacy pitch spelling: key 0 is MIDI A0, so the pitch class comes from key + 9. */
+/** Pitch spelling: key 0 is MIDI A0, so the pitch class comes from key + 9. */
 export function pitchClass(key: number): number {
 	return (((key + 9) % 12) + 12) % 12;
 }

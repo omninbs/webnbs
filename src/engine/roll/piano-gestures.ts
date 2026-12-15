@@ -521,7 +521,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		if (delta !== 0) intents.onHint?.({ kind: 'velocity', velocity: next, delta }, 'pointer');
 	}
 
-	/** Notes at the tick nearest to a lane X, within the legacy tolerance. */
+	/** Notes at the tick nearest to a lane X, within the hit tolerance. */
 	function velocityTargetsAt(x: number): Note[] {
 		const tolerance = Math.max(6, scene.camera.pxPerTick * 2);
 		let bestTick: number | null = null;

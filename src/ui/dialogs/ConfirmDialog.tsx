@@ -5,9 +5,9 @@
  * the dialog host knows nothing about; the cancel path is always translated chrome. Confirming
  * closes the dialog first and then runs the request, keeping one dialog open at a time.
  *
- * The card is the legacy warning popup: the triangle header icon, one paragraph in the body and a
- * cancel / confirm pair in the footer. A payload that does not match the contract falls back to a
- * plain notice and runs nothing.
+ * The surface mounts the shared `Dialog` and `Button` primitives: the triangle header icon, one
+ * paragraph in the body and a cancel / confirm pair in the footer. A payload that does not match
+ * the contract falls back to a plain notice and runs nothing.
  */
 
 import { t } from '@/app/i18n';
@@ -48,7 +48,7 @@ export function ConfirmDialog({ entry, onClose }: DialogViewProps) {
 				</>
 			}
 		>
-			<p style="margin:0;font-size:13px;">{request.body}</p>
+			<p class="dlg-text">{request.body}</p>
 		</Dialog>
 	);
 }

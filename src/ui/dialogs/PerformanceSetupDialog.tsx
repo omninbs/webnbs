@@ -1,14 +1,15 @@
 /**
- * Performance setup: the previous editor's popup for a recording pass.
+ * Performance setup: the shared dialog for a recording pass.
  *
- * Every row and every inline metric is the legacy popup's, so the surface keeps the same header,
- * rhythm and footer its users learned: the metronome and its time signature, the passing tempo,
- * the note snap, sustain recording, the armed track read-out the canvas feeds, and the external
- * MIDI switch. The values live in `app/performance.ts`, so reopening the dialog shows what the last
- * visit chose and only Start Performance begins a pass.
+ * The surface mounts the shared `Dialog` primitive and lays every row on the settings ladder: the
+ * metronome and its time signature, the passing tempo, the note snap, sustain recording, the armed
+ * track read-out the canvas feeds, and the external MIDI switch. The values live in
+ * `app/performance.ts`, so reopening the dialog shows what the last visit chose and only Start
+ * Performance begins a pass.
  *
- * The armed tracks are projected through `armedTracks`; the dialog never keeps a second copy. Starting hands the pass its snap and sustain policy too, so the count-in and the
- * captured notes follow exactly what the rows show.
+ * The armed tracks are projected through `armedTracks`; the dialog never keeps a second copy.
+ * Starting hands the pass its snap and sustain policy too, so the count-in and the captured notes
+ * follow exactly what the rows show.
  */
 
 import { useState } from 'preact/hooks';
@@ -39,7 +40,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 	const tempoValid = Number.isFinite(tempoValue) && tempoValue >= TPS_MIN && tempoValue <= TPS_MAX;
 	const trackNames = armed.map((id) => tracks.find((track) => track.id === id)?.name || `${t('dialog.midi.track')} ${id}`);
 	const snapStep = Math.max(1, Math.round((TICKS_PER_BEAT * 4) / settings.snapDivision));
-	// The stored `0` means "follow the song", which the legacy select showed as its 4/4 default.
+	// The stored `0` means "follow the song"; the select displays it as its 4/4 default.
 	const beatChoice = (TIME_SIGNATURES as readonly number[]).includes(settings.timeSignature)
 		? settings.timeSignature
 		: 4;
@@ -91,7 +92,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 				<select
 					id="perf-beat"
 					aria-label={t('dialog.metronome')}
-					style="padding:4px 8px;border:1px solid var(--ctrl-stroke-default);border-radius:4px;background:var(--ctrl-fill-default);color:var(--text-primary);font-size:12px;"
+					style="padding:4px 8px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);font-size:12px;"
 					value={String(beatChoice)}
 					onChange={(event) =>
 						updatePerformanceSettings({ timeSignature: Number.parseInt(event.currentTarget.value, 10) })
@@ -123,14 +124,14 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 					max="512"
 					step="0.01"
 					aria-label={t('dialog.tempo')}
-					style="width:70px;padding:4px 6px;font-size:12px;border:1px solid var(--ctrl-stroke-default);border-radius:4px;background:var(--ctrl-fill-default);color:var(--text-primary);text-align:center;"
+					style="width:70px;padding:4px 6px;font-size:12px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);text-align:center;"
 					value={tempoText}
 					onInput={(event) => changeTempo(event.currentTarget.value)}
 					onBlur={() => {
 						if (!tempoValid) setTempoText(String(settings.tempo > 0 ? settings.tempo : song.value.tempo));
 					}}
 				/>
-				<span style="font-size:11px;color:var(--text-tertiary);">TPS</span>
+				<span style="font-size:11px;color:var(--b-text-muted);">TPS</span>
 			</div>
 
 			<div class="settings-row" style="flex-direction:column;align-items:flex-start;gap:4px;">
@@ -146,7 +147,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 				<select
 					id="perf-snap-beat"
 					aria-label={t('cmd.noteSnap')}
-					style="padding:4px 8px;border:1px solid var(--ctrl-stroke-default);border-radius:4px;background:var(--ctrl-fill-default);color:var(--text-primary);font-size:12px;"
+					style="padding:4px 8px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);font-size:12px;"
 					value={String(settings.snapDivision)}
 					onChange={(event) =>
 						updatePerformanceSettings({ snapDivision: Number.parseInt(event.currentTarget.value, 10) })
@@ -158,7 +159,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 						</option>
 					))}
 				</select>
-				<span id="perf-snap-info" style="font-size:11px;color:var(--text-tertiary);">
+				<span id="perf-snap-info" style="font-size:11px;color:var(--b-text-muted);">
 					{settings.snapEnabled
 						? t('perf.snapInfo', { division: settings.snapDivision, ticks: snapStep })
 						: t('perf.snapOff')}
@@ -167,7 +168,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 
 			<div
 				class="settings-row"
-				style="font-size:12px;padding:8px;background:var(--ctrl-fill-tertiary);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
+				style="font-size:12px;padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
 			>
 				<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
 					<input
@@ -178,19 +179,19 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 					/>
 					{t('dialog.sustainRecording')}
 				</label>
-				<div style="font-size:11px;color:var(--text-tertiary);padding-left:22px;">{t('perf.sustainHint')}</div>
+				<div style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">{t('perf.sustainHint')}</div>
 			</div>
 
 			<div
 				class="settings-row"
 				id="perf-track-info"
-				style="font-size:12px;color:var(--text-secondary);padding:8px;background:var(--ctrl-fill-tertiary);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
+				style="font-size:12px;color:var(--b-text-dim);padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
 			>
 				<div style="display:flex;align-items:center;gap:6px;">
 					<Icon name="Layers" />
 					<span
 						id="perf-track-name"
-						style={trackNames.length === 0 ? 'color:#ff8500;' : undefined}
+						style={trackNames.length === 0 ? 'color:var(--accent-orange);' : undefined}
 					>
 						{trackNames.length > 0
 							? t('perf.recordingTo', { tracks: trackNames.join(', ') })
@@ -199,12 +200,12 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 								: t('perf.noTrack')}
 					</span>
 				</div>
-				<div style="font-size:11px;color:var(--text-tertiary);">{t('perf.trackHint')}</div>
+				<div style="font-size:11px;color:var(--b-text-muted);">{t('perf.trackHint')}</div>
 			</div>
 
 			<div
 				class="settings-row"
-				style="font-size:12px;padding:8px;background:var(--ctrl-fill-tertiary);border-radius:4px;flex-direction:column;align-items:flex-start;gap:6px;"
+				style="font-size:12px;padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:6px;"
 			>
 				<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
 					<input
@@ -215,10 +216,10 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 					/>
 					{t('dialog.externalMidiInput')}
 				</label>
-				<div id="perf-midi-device-status" style="font-size:11px;color:var(--text-tertiary);padding-left:22px;">
+				<div id="perf-midi-device-status" style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">
 					{t('dialog.notConnected')}
 				</div>
-				<div style="font-size:11px;color:var(--text-tertiary);padding-left:22px;">
+				<div style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">
 					{t('perf.midiHint')}
 				</div>
 			</div>

@@ -2,10 +2,10 @@
  * Wheel input of the roll canvas: pitch nudging, scrolling, zoom, and the touch paint stroke.
  *
  * `bindWheelEvents` installs the canvas listener; the handlers are exported as plain functions so
- * the touch machine can reuse the stroke without a prototype mixin. The numbers are the legacy
- * editor's: the same delta normalisation, the same anchor fallback, the same volume-knob and mode
- * zone tests, and the same 0..87 pitch clamp. Zoom travels the roll's discrete stop ladder instead
- * of multiplying a ratio, so equal opposite scrolls always return to the same breakpoint.
+ * the touch machine can reuse the stroke without a prototype mixin. The numbers follow fixed rules:
+ * delta normalisation, the anchor fallback, the volume-knob and mode zone tests, and the 0..87
+ * pitch clamp. Zoom travels the roll's discrete stop ladder instead of multiplying a ratio, so
+ * equal opposite scrolls always return to the same breakpoint.
  *
  * Edits leave through `RollIntents`, the same table the mouse layer reports to, so the app sees one
  * contract whatever device produced the gesture.
@@ -257,8 +257,8 @@ export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean)
  * Installs the wheel listener on the canvas.
  *
  * The listener sits on `canvas` with `passive: false`: the wheel must be able to stop the browser from
- * scrolling the whole page, as in the legacy editor. `bindRollEvents` must have installed the track panel
- * and brush methods first; the wheel only calls them.
+ * scrolling the whole page. `bindRollEvents` must have installed the track panel and brush methods
+ * first; the wheel only calls them.
  */
 export function bindWheelEvents(roll: Roll): void {
 	roll.canvas.addEventListener('wheel', (event) => {

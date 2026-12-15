@@ -8,8 +8,8 @@
  * The general and editor tabs own their rows; the values they edit come from the settings store,
  * which the canvas adapter reads. The personalization tab keeps its state and handlers here and
  * renders the appearance rows the shared appearance module provides. Appearance controls write the
- * CSS variables and body classes the ported base stylesheet reads, so changing a colour, a material
- * or the background opacity takes effect without a reload.
+ * accent CSS variables and theme attribute on the root element, so changing the accent takes
+ * effect without a reload.
  */
 
 import { useState } from 'preact/hooks';

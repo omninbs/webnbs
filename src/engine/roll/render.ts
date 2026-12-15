@@ -6,9 +6,9 @@
  * between 1 and that cap. Only this module reallocates the backing buffers, so nothing else has to
  * know that a resolution change clears the canvas.
  *
- * A frame is the legacy `render()` order — the cached background/grid/mute-mask layer is blitted,
- * the notes and the timeline bands follow, and the track panel covers both; the playhead lands on
- * the main canvas while playing and on the overlay canvas while paused. During playback the static
+ * A frame renders in order — the cached background/grid/mute-mask layer is blitted, the notes and
+ * the timeline bands follow, and the track panel covers both; the playhead lands on the main canvas
+ * while playing and on the overlay canvas while paused. During playback the static
  * layer is painted straight into the main canvas instead of being rebuilt, because the view scrolls
  * every frame and a rebuild would draw the grid twice.
  *
@@ -414,7 +414,7 @@ export const rollRenderMethods = {
 	/**
 	 * Paints one frame.
 	 *
-	 * The order matches the legacy `render()`: blit the static layer (background/grid/mask), draw the notes,
+	 * The paint order: blit the static layer (background/grid/mask), draw the notes,
 	 * then the track panel on top; the playback indicator lands last on the main canvas or the overlay.
 	 */
 	render(this: Roll): void {

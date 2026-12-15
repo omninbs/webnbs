@@ -2,8 +2,8 @@
  * Roll configuration: the geometry, labels and colour helpers the canvas draws from.
  *
  * Geometry is counted in cells: one tick is one cell wide and one track row is one cell high, so
- * every pixel figure here scales with the desktop/mobile cell size and with zoom. The numbers are
- * the legacy editor's, unchanged, because the canvas has to line up with the CSS chrome around it.
+ * every pixel figure here scales with the desktop/mobile cell size and with zoom. The numbers line
+ * up with the CSS chrome around the canvas.
  *
  * Display settings are plain functions of their input: the caller resolves a stored preference and
  * passes it in, so nothing here reads a store, a global object or localStorage.
@@ -26,7 +26,7 @@ export const ORIGIN_SHADE = 'rgba(0, 0, 0, 0.35)';
 /** Device pixel budget of the main canvas: above it the render scale drops by √(budget / display area). */
 export const RENDER_PIXEL_BUDGET = 3200000;
 
-/** Current timeline bar level (process-wide, like the legacy `gTimelineBarLevel`, shared by every roll). */
+/** Current timeline bar level (process-wide, shared by every roll). */
 let timelineBarLevel: TimelineBarLevel = 'small';
 /** Current timeline bar height (px), derived from the level. */
 let timelineBarHeight: number = TIMELINE_BAR_HEIGHTS.small;
@@ -44,8 +44,8 @@ export function getTimelineBarHeight(): number {
 /**
  * Sets the "timeline bar view height": 'small' (default) / 'medium' / 'large'.
  *
- * An invalid level falls back to 'small', as in the legacy editor; the normalised level is returned
- * so the caller can update its own configuration.
+ * An invalid level falls back to 'small'; the normalised level is returned so the caller can update
+ * its own configuration.
  */
 export function setTimelineBarLevel(level: TimelineBarLevel): TimelineBarLevel {
 	const next: TimelineBarLevel = TIMELINE_BAR_HEIGHTS[level] ? level : 'small';
@@ -124,7 +124,7 @@ export function pitchClassLabel(row: Row, options: PitchLabelOptions = {}): stri
 }
 
 // ============ Note display config (settings → display → note display) ============
-/** Level semantics: "small" is the legacy "medium" size; medium/large both shift one level up. */
+/** Level semantics: "small" is the base size; medium/large both shift one level up. */
 export type NoteSizeLevel = 'small' | 'medium' | 'large';
 /** Corner anchors of the text/icons drawn on a note. */
 export type NoteCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -242,7 +242,7 @@ export interface Rgb {
 	b: number;
 }
 
-/** '#rgb' / '#rrggbb' → components; a length other than 6/3 is left to parseInt, as the legacy editor did. */
+/** '#rgb' / '#rrggbb' → components; a length other than 6/3 is left to parseInt. */
 export function hexToRgb(hex: string): Rgb {
 	let h = hex.replace('#', '');
 	if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];

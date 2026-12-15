@@ -8,7 +8,7 @@
  * change what a minimap draws sit with them.
  *
  * The scale those frames are measured in lives here too: the overall `zoom` and the per-axis
- * factors. The methods are mixed onto `Roll` through `view.ts` with the legacy bodies unchanged.
+ * factors. The methods are mixed onto `Roll` through `view.ts`.
  */
 
 import {
@@ -48,8 +48,8 @@ export function nextZoomStop(scale: number, direction: 1 | -1): number | null {
 /**
  * Timeline bar, frame metrics and zoom of `Roll`.
  *
- * Each method declares `this: Roll` because it is mixed onto the prototype: the body is the legacy
- * body with `this._x` intact, so a painter and a hit test measure the same band and lane.
+ * Each method declares `this: Roll` because it is mixed onto the prototype: the body reads the roll
+ * state through `this`, so a painter and a hit test measure the same band and lane.
  */
 export const rollChromeMethods = {
 	// ============ Timeline bar geometry (single source of truth for the top/bottom layout) ============

@@ -3,16 +3,15 @@
  * canvas primitives every row draws with.
  *
  * A row painter needs more of the roll than `Roll` declares — hover/press hits, the glow and name
- * caches, the add-button animation, the dragged layer — so the panel reads them under the legacy
- * field names through `PanelStateFields`; all fields are optional, so a gesture port can write the
- * same names without changing this module. The button geometry and the interaction state live here
+ * caches, the add-button animation, the dragged layer — so the panel reads them through
+ * `PanelStateFields`; all fields are optional, so an interaction writer can use the same names
+ * without changing this module. The button geometry and the interaction state live here
  * rather than in the painter because the hit test and the draw pass must agree on the same numbers
  * and the same 0/1/2 button state.
  *
  * The primitives take a context and numbers (or a label and a width) and nothing else: the volume
  * knob, the drag grip, the delete chip, the row divider, the label truncation and the colour
- * helpers are the legacy `_drawVolumeKnob` / `_drawTrackDragHandle` / `_roundRectCorners` bodies
- * with the same colours, radii and pixel arithmetic.
+ * helpers draw with fixed colours, radii and pixel arithmetic.
  */
 
 import { KEY_WINDOW } from '@/core/music/register';
@@ -30,8 +29,7 @@ export interface PanelButtonHit {
  * Fields the track panel needs that `Roll` does not declare yet.
  *
  * All optional: when absent the panel draws with "no hover / no press, empty caches, dropdown collapsed".
- * The names follow the legacy ones, so a gesture module taking over interaction later can write the same
- * fields without changing this module.
+ * A gesture module writes the same fields without changing this module.
  */
 export interface PanelStateFields {
 	_trackPanelHover?: PanelButtonHit | null;
@@ -50,7 +48,7 @@ export interface PanelStateFields {
 /** `Roll` plus the panel's private state. */
 export type PanelRoll = Roll & PanelStateFields;
 
-/** Playback highlight instance: the legacy code attached instrument colour / pitch / volume on trigger, while `Roll`'s type only declares the time window. */
+/** Playback highlight instance: carries the instrument colour / pitch / volume attached on trigger, while `Roll`'s type only declares the time window. */
 export interface TrackHighlightEntry extends PlayHighlight {
 	color?: string;
 	key?: number;
@@ -105,7 +103,7 @@ export interface PanelFrame {
 	layout: TrackButtonLayout;
 }
 
-/** NBS row button positions (legacy `_getTrackButtonLayout`, ported locally): name/volume/M/select-all/delete/drag on desktop, select-all/drag/more on mobile. */
+/** NBS row button positions: name/volume/M/select-all/delete/drag on desktop, select-all/drag/more on mobile. */
 export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout {
 	const pw = roll._currentPanelWidth;
 	// Touch buttons grow to >=16px so a finger can hit them reliably (desktop keeps the compact styling)
@@ -192,7 +190,7 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 	};
 }
 
-/** Lyric/audio lane row button positions (legacy `_getLyricLaneButtonLayout`, ported locally): delete + drag handle only, sized like an NBS track row. */
+/** Lyric/audio lane row button positions: delete + drag handle only, sized like an NBS track row. */
 export function getLyricLaneButtonLayout(roll: Roll, cellH: number): LyricLaneButtonLayout {
 	const pw = roll._currentPanelWidth;
 	const btnH = roll._isDesktop ? Math.min(20, cellH * 0.7) : Math.min(14, cellH * 0.55);
@@ -213,7 +211,7 @@ export function getLyricLaneButtonLayout(roll: Roll, cellH: number): LyricLaneBu
 }
 
 // ============ Button state / easing ============
-/** Button interaction state (legacy `_trackBtnState`, ported locally): 0 = normal, 1 = hover, 2 = pressed. */
+/** Button interaction state: 0 = normal, 1 = hover, 2 = pressed. */
 export function buttonState(roll: PanelRoll, layer: number, type: string): number {
 	const pressed = roll._trackPanelPressed;
 	if (pressed && pressed.layer === layer && pressed.type === type) return 2;
@@ -222,7 +220,7 @@ export function buttonState(roll: PanelRoll, layer: number, type: string): numbe
 	return 0;
 }
 
-/** Button highlight easing (legacy `_btnGlow`, ported locally), 0..1: about 0.62 on hover, 1 pressed, falling back on release; asks for another frame until settled. */
+/** Button highlight easing, 0..1: about 0.62 on hover, 1 pressed, falling back on release; asks for another frame until settled. */
 export function buttonGlow(roll: PanelRoll, layer: number, type: string): number {
 	const key = layer + ':' + type;
 	const glowMap = roll._btnGlowMap || (roll._btnGlowMap = {});
@@ -306,7 +304,7 @@ export function highlightVolumeOf(highlight: TrackHighlightEntry): number {
 	return typeof highlight.volume === 'number' && Number.isFinite(highlight.volume) ? highlight.volume : 100;
 }
 
-/** Finds an audio clip by id (legacy `_findAudioById`, ported locally; the panel only uses it to highlight the owning lane). */
+/** Finds an audio clip by id; the panel only uses it to highlight the owning lane. */
 export function findAudioById(roll: Roll, id: string | null): AudioClip | null {
 	if (id == null) return null;
 	for (const clip of roll.audioClips) {
@@ -316,7 +314,7 @@ export function findAudioById(roll: Roll, id: string | null): AudioClip | null {
 }
 
 // ============ Drawing helpers ============
-/** Volume knob (legacy `_drawVolumeKnob`, ported here because view.ts does not provide it; canvas version): a 270° arc + centre disc + pointer. */
+/** Volume knob (canvas version): a 270° arc + centre disc + pointer. */
 export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: number, d: number, val: number, muted: boolean, hover: boolean): void {
 	const r = Math.max(5, d / 2);
 	const cx = x + r;
@@ -357,7 +355,7 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 	ctx.lineCap = 'butt';
 }
 
-/** Track drag handle (legacy `_drawTrackDragHandle`, ported locally): faint six-dot grip on desktop; a light pad with a ≡ glyph on mobile. */
+/** Track drag handle: faint six-dot grip on desktop; a light pad with a ≡ glyph on mobile. */
 export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w: number, h: number, cy: number, isDesktop: boolean): void {
 	const cx = x + w / 2;
 	const gripInk = 'rgba(255, 255, 255, 0.26)';
@@ -421,7 +419,7 @@ export function paintRowDivider(ctx: CanvasRenderingContext2D, pw: number, botto
 	ctx.stroke();
 }
 
-/** Rect path with four independent corner radii (legacy `_roundRectCorners`, ported locally; when the dropdown opens, the side touching the menu becomes square). */
+/** Rect path with four independent corner radii; when the dropdown opens, the side touching the menu becomes square. */
 export function roundRectCorners(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, tl: number, tr: number, br: number, bl: number): void {
 	const m = Math.min(w, h) / 2;
 	const tlR = Math.max(0, Math.min(tl, m));
@@ -441,7 +439,7 @@ export function roundRectCorners(ctx: CanvasRenderingContext2D, x: number, y: nu
 	ctx.closePath();
 }
 
-/** Truncates a label to the available width (the legacy code always appends '..'): shared by lyric/audio lane rows and track names. */
+/** Truncates a label to the available width, appending '..'; shared by lyric/audio lane rows and track names. */
 export function truncateLabel(ctx: CanvasRenderingContext2D, label: string, maxWidth: number): string {
 	let drawn = label;
 	if (ctx.measureText(drawn).width > maxWidth) {
@@ -467,7 +465,7 @@ export function truncateTrackName(roll: PanelRoll, ctx: CanvasRenderingContext2D
 	return displayName;
 }
 
-/** Maps the Minecraft pitch range F#3(33) ~ F#5(57) to a panel x position (legacy `_pitchToPanelX`, ported locally); outside it, to the left/right edge. */
+/** Maps the Minecraft pitch range F#3(33) ~ F#5(57) to a panel x position; outside it, to the left/right edge. */
 export function pitchToPanelX(key: number | undefined, pw: number): number {
 	const pitch = Number(key);
 	if (!Number.isFinite(pitch)) return pw * 0.5;
@@ -478,7 +476,7 @@ export function pitchToPanelX(key: number | undefined, pw: number): number {
 	return pw * frac;
 }
 
-/** hex colour + alpha → rgba string (legacy `_colorWithAlpha`, ported locally; used for the fade-out gradient). */
+/** hex colour + alpha → rgba string; used for the fade-out gradient. */
 export function colorWithAlpha(color: string, alpha: number): string {
 	const src = String(color || '#5b86c9').trim();
 	if (src.charAt(0) === '#') {

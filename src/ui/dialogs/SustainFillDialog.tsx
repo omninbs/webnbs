@@ -1,8 +1,9 @@
 /**
- * The sustain-fill dialog: choose the fill interval, the gap before the next note and the volume policy.
+ * The sustain-fill dialog: choose the fill interval, the gap before the next note and the volume
+ * policy.
  *
- * The preview meter is the legacy one — three notes with the gaps the chosen interval and tail look
- * like — and the apply button commits the whole fill as a single history step.
+ * The preview meter draws three notes with the gaps the chosen interval and tail look like, and
+ * the apply button commits the whole fill as a single history step.
  */
 
 import { useState } from 'preact/hooks';
@@ -101,7 +102,6 @@ export function SustainFillDialog({ onClose }: AssistDialogProps) {
 						<span class="dlg-label">{t('assist.sustainFill.interval')}</span>
 						<div class="dlg-slider-row">
 							<Slider
-								class="dlg-slider"
 								min={0}
 								max={64}
 								step={1}
@@ -138,7 +138,6 @@ export function SustainFillDialog({ onClose }: AssistDialogProps) {
 						<span class="dlg-label">{t('assist.sustainFill.gap')}</span>
 						<div class="dlg-slider-row">
 							<Slider
-								class="dlg-slider"
 								min={0}
 								max={64}
 								step={1}
@@ -178,7 +177,6 @@ export function SustainFillDialog({ onClose }: AssistDialogProps) {
 								<div class="dlg-slider-row">
 									<span class="dlg-sublabel">{t('assist.minVelocity')}</span>
 									<Slider
-										class="dlg-slider"
 										min={0}
 										max={100}
 										step={1}

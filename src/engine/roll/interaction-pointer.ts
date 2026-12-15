@@ -229,9 +229,9 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 /**
  * Moves the selected notes to the target cells and reports the move intent.
  *
- * Visually the state is always applied locally first (as in the legacy code, so the picture does not jump
- * while the app layer writes back asynchronously); the authoritative edit still goes through `onMoveNotes`
- * and the app layer decides whether and how to persist it.
+ * Visually the state is always applied locally first, so the picture does not jump while the app layer
+ * writes back asynchronously; the authoritative edit still goes through `onMoveNotes` and the app layer
+ * decides whether and how to persist it.
  */
 export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: number, keyDelta = 0): void {
 	if (tickDelta === 0 && layerDelta === 0 && keyDelta === 0) return;
@@ -586,7 +586,7 @@ export function contextMenu(roll: Roll, e: MouseEvent): void {
 	if (menuReady) roll._intents?.onContextMenu?.(x, y, selectedIds(roll), false);
 }
 
-/** Long-press/touch close-out: shrink the animation first, then open the menu (legacy `_showContextMenu`). */
+/** Long-press/touch close-out: shrink the animation first, then open the menu. */
 export function showRollContextMenu(roll: Roll): void {
 	if (!document.getElementById(ROLL_OVERLAY_IDS.contextMenu)) return;
 	roll._intents?.onContextMenu?.(roll._lastMouseX, roll._lastMouseY, selectedIds(roll), true);

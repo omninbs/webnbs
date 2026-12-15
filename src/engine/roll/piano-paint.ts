@@ -309,7 +309,7 @@ export function createPianoPainter(
 		ctx.lineWidth = 1;
 	}
 
-	/** The red playhead, two pixels wide like the legacy window. */
+	/** The red playhead, two pixels wide. */
 	function paintPlayhead(): void {
 		const { camera, size, playhead } = scene;
 		const x = Math.round(tickToX(camera, playhead)) + 0.5;
@@ -699,7 +699,7 @@ export function createPianoPainter(
 		return 8;
 	}
 
-	/** Velocity lane: the legacy fine stem with a square handle per note. */
+	/** Velocity lane: a fine stem with a square handle per note. */
 	function paintVelocity(): void {
 		if (!velocityDirty) return;
 		velocityDirty = false;

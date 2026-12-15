@@ -2,8 +2,7 @@
  * Note, selection and clipboard surface of the roll.
  *
  * The roll's note array, the selection record and the clipboard are edited here — this is the one
- * lane that writes the note document on the instance. Everything is the legacy body with `this`
- * spelled out, so a caller sees the same fields and gets the same numbers: one note per
+ * lane that writes the note document on the instance. The contract is fixed: one note per
  * (tick, layer) cell, ids allocated from a counter that is rebuilt from the notes themselves, and
  * a repaint requested after every mutation.
  *
@@ -42,8 +41,8 @@ export interface NoteDraft {
  * One track highlight for a playback trigger.
  *
  * Duration and colour are fixed at the moment of the trigger and only fade afterwards; one track may stack
- * several instances at once, producing a colourful flicker. Besides the legacy `color` it also records
- * `instrument`, so the panel can resolve the colour of custom instruments (>= 20) itself.
+ * several instances at once, producing a colourful flicker. It records `color` and also `instrument`, so
+ * the panel can resolve the colour of custom instruments (>= 20) itself.
  */
 export interface TrackHighlight extends PlayHighlight {
 	/** Colour of the triggering note's instrument (the base colour of the fade). */
@@ -56,9 +55,9 @@ export interface TrackHighlight extends PlayHighlight {
 	instrument: number;
 }
 
-/** Note playback highlight duration (ms), the same as the legacy `_animDuration`. */
+/** Note playback highlight duration (ms). */
 const PLAY_HIGHLIGHT_MS = 1000;
-/** Track trigger highlight duration (ms); the legacy code used `_animDuration || 600`. */
+/** Track trigger highlight duration (ms). */
 const TRACK_HIGHLIGHT_MS = 600;
 /** Cap on concurrent highlights per track: with dense notes the oldest instance is dropped, avoiding over-bright stacking and unbounded growth. */
 const MAX_TRACK_HIGHLIGHTS = 6;
@@ -99,8 +98,8 @@ function callOptional(roll: Roll, name: string, args: readonly unknown[]): void 
 /**
  * Note, selection, clipboard and play-highlight methods of `Roll`.
  *
- * Each method declares `this: Roll` because it is mixed onto the prototype: the body is the legacy
- * body with `this._x` intact.
+ * Each method declares `this: Roll` because it is mixed onto the prototype: the body reads the roll
+ * state through `this`.
  */
 export const rollNotesMethods = {
 	// ============ Note lookup ============
@@ -146,9 +145,8 @@ export const rollNotesMethods = {
 	/**
 	 * Selects one note (clearing first when `additive` is false).
 	 *
-	 * The legacy code also stored the note in `_touchedNote` and called back `onSelectionChanged`; in the
-	 * new model the host writes the selection back (roll-mount's `setSelection`), so this only touches
-	 * the instance's selection record.
+	 * The host writes the selection back (roll-mount's `setSelection`), so this only touches the
+	 * instance's selection record.
 	 */
 	_selectNote(this: Roll, note: RollNote | null | undefined, additive: boolean): void {
 		if (!additive) this.selectedNotes = {};
@@ -204,7 +202,7 @@ export const rollNotesMethods = {
 	 * Filters the current selection by instrument: deselects the instruments listed in `ignoreInstruments`.
 	 *
 	 * With no selection it selects everything first and then filters (equivalent to "filter across all
-	 * notes"), as in the legacy editor.
+	 * notes").
 	 */
 	filterSelectionByInstrument(this: Roll, ignoreInstruments: readonly number[]): void {
 		const ignoreSet: Record<number, boolean> = {};
@@ -371,7 +369,7 @@ export const rollNotesMethods = {
 		return result;
 	},
 
-	/** Ids recorded in the selection (may include stale ids of deleted notes, as in the legacy editor). */
+	/** Ids recorded in the selection (may include stale ids of deleted notes). */
 	getSelectedNoteIds(this: Roll): string[] {
 		return Object.keys(this.selectedNotes);
 	},
@@ -467,7 +465,7 @@ export const rollNotesMethods = {
 		this.currentInstrument = instrument;
 	},
 
-	/** Sets the selected pitch (from the piano keyboard); undefined when unset, as in the legacy editor. */
+	/** Sets the selected pitch (from the piano keyboard); undefined when unset. */
 	setSelectedKey(this: Roll, key: number): void {
 		this._selectedKey = Number.isFinite(key) ? key : -1;
 	},
@@ -508,9 +506,8 @@ export const rollNotesMethods = {
 	/**
 	 * Drops finished playback highlights and chains the track highlight pruning.
 	 *
-	 * This version replaces the placeholder in `roll.ts`: that one only cleared note highlights, so track
-	 * highlights never expired (`_hasActiveHighlights` stayed true and the 30fps animation loop could not
-	 * stop), whereas the legacy code chained `_processTrackHighlights` in the same place.
+	 * Chaining `_processTrackHighlights` lets track highlights expire too, so `_hasActiveHighlights`
+	 * turns false and the 30fps animation loop can stop.
 	 */
 	_processPlayHighlights(this: Roll): void {
 		const now = performance.now();

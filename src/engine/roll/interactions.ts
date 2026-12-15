@@ -1,21 +1,20 @@
 /**
- * Mouse interaction for the roll: the public intent contract, the listener mount, the legacy method
- * face, and the press that starts a gesture.
+ * Mouse interaction for the roll: the public intent contract, the listener mount, the method face,
+ * and the press that starts a gesture.
  *
- * The legacy editor decided every pointer gesture in four methods on the roll and kept the outcome
- * in transient fields on the same object; this layer installs the listeners those methods were
- * bound to and runs the same state machine on the same fields. The press is decided here, the move
- * pass and the release continue it in `interaction-pointer.ts`, the note grid is
- * `interaction-notes.ts`, and the track panel is `interaction-panel.ts`.
+ * Pointer gestures are decided on the roll and keep their outcome in transient fields on the same
+ * object; this layer installs the listeners and runs that state machine on those fields. The press
+ * is decided here, the move pass and the release continue it in `interaction-pointer.ts`, the note
+ * grid is `interaction-notes.ts`, and the track panel is `interaction-panel.ts`.
  *
  * The roll owns the document, so an edit the canvas cannot make by itself — add, move, delete,
- * select, seek — is reported through `RollIntents` instead of being invented here. What this layer
- * still writes is the visual half the legacy also wrote: the note cells actually painted, the
- * selection overlay and the camera. Menus are drawn into the HTML overlays the shell owns —
- * `#context-menu` for every menu whose contents the application decides, `#track-more-menu` for the
- * touch-width track menu — and the legacy names stay attached to the roll (`_hitTestTrackPanel`,
- * `_commitTrackVolume`, `_eraseAt`, `_placeBrushNote`, `_snapDragPositions`, …) so the wheel, touch
- * and note lanes reach the same entry points instead of growing their own copies.
+ * select, seek — is reported through `RollIntents` instead of being invented here. The visual half
+ * stays in this layer: the note cells actually painted, the selection overlay and the camera. Menus
+ * are drawn into the HTML overlays the shell owns — `#context-menu` for every menu whose contents
+ * the application decides, `#track-more-menu` for the touch-width track menu — and the method names
+ * stay attached to the roll (`_hitTestTrackPanel`, `_commitTrackVolume`, `_eraseAt`,
+ * `_placeBrushNote`, `_snapDragPositions`, ...) so the wheel, touch and note lanes reach the same
+ * entry points instead of growing their own copies.
  */
 
 import type { Roll, RollNote, TrackInfo } from './roll';
@@ -117,7 +116,7 @@ export interface RollIntents {
 	// ---- Bulk placement / edit transactions ----
 	/** A batch of notes (sustain placement). When absent, `onAddNote` is called per note. */
 	onAddNotes?(notes: NewNote[]): void;
-	/** A gesture starts, so the app layer can record an undo point (the legacy onNoteDragStart). */
+	/** A gesture starts, so the app layer can record an undo point. */
 	onEditStart?(): void;
 	/** This layer already wrote the notes into its own state, so the app layer can sync. */
 	onNotesChanged?(notes: RollNote[]): void;
@@ -179,8 +178,8 @@ export function setRollIntents(roll: Roll, intents: RollIntents | null): void {
 /**
  * Transient fields the event layer writes.
  *
- * `roll.ts` declares only the few the gesture tests read; the rest are the same-named fields of the legacy
- * prototype. All of them are initialised in `bindRollEvents`, so they are still undefined before the events
+ * `roll.ts` declares only the few the gesture tests read; the rest are the transient fields of this
+ * layer. All of them are initialised in `bindRollEvents`, so they are still undefined before the events
  * are bound. The marquee rect lives in `_selectionRect` and is accessed only through `marquee.ts`.
  */
 declare module './roll' {
@@ -224,7 +223,7 @@ declare module './roll' {
 
 // ============ Mounting ============
 /**
- * Installs the mouse listeners the legacy `_bindEvents` installed on the canvas and the window.
+ * Installs the mouse listeners on the canvas and the window.
  *
  * The window pairs are not redundant: a drag that leaves the canvas (over the track panel, an HTML
  * overlay or outside the page) must still move and finish, otherwise a marquee freezes mid-drag and
@@ -301,7 +300,7 @@ export function unbindRollEvents(roll: Roll): void {
 	unlockKnobPointer(roll);
 }
 
-/** Initial values of the event-layer fields, matching the legacy constructor defaults. */
+/** Initial values of the event-layer fields. */
 function initInteractionState(roll: Roll): void {
 	roll._eventsDisposers = [];
 	roll._suppressNextClick = false;
@@ -340,9 +339,9 @@ function initInteractionState(roll: Roll): void {
 
 // ============ Instance methods ============
 /**
- * The mouse layer's legacy prototype methods, attached to one roll.
+ * The mouse layer's methods, attached to one roll.
  *
- * Siblings reach them by their legacy names — the wheel nudges a knob through `_commitTrackVolume`,
+ * Siblings reach them by their method names — the wheel nudges a knob through `_commitTrackVolume`,
  * the touch stroke paints through `_placeBrushNote`, the note lane snapshots a drag through
  * `_snapDragPositions` — so they are installed on the instance rather than mixed onto the
  * prototype: this file must not be evaluated before `roll.ts` defines the class.
@@ -351,7 +350,7 @@ export function installInteractionMethods(roll: Roll): void {
 	Object.assign(roll, rollInteractionMethods);
 }
 
-/** Public method face of this layer; the signatures map one-to-one onto the legacy prototype methods. */
+/** Public method face of this layer. */
 const rollInteractionMethods = {
 	_onMouseDown(this: Roll, e: MouseEvent): void { mouseDown(this, e); },
 	_onMouseMove(this: Roll, e: MouseEvent): void { mouseMove(this, e); },
@@ -425,7 +424,7 @@ export type RollInteractionMethods = typeof rollInteractionMethods;
 const PLAYHEAD_GRAB_PX = 6;
 
 /**
- * The press decision, in the legacy order: pan, progress bar, lanes, ruler, playhead, track panel,
+ * The press decision, in order: pan, progress bar, lanes, ruler, playhead, track panel,
  * then the tool. Each branch either consumes the press or falls through, so the first branch that
  * recognises the pointer wins and no two systems act on one press.
  */

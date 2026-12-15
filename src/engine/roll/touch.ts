@@ -2,16 +2,16 @@
  * Touch input of the roll canvas: the press decision, the move routing and the release.
  *
  * A touch is decided once, when it starts, and every later move is routed by `_touchMode`; the
- * machine keeps the legacy transitions verbatim — 600ms long press, the 10px tap/long-press
- * threshold, the 2px per-axis pinch threshold, the 80px edge window and its 1..24px/frame speed.
+ * machine uses fixed transitions — 600ms long press, the 10px tap/long-press threshold, the 2px
+ * per-axis pinch threshold, the 80px edge window and its 1..24px/frame speed.
  * This module decides what the finger means; `touch-support.ts` owns the state values, the
  * conversions, the pinch zoom, the feedback and the edge scroll, and everything this module
  * exported before the split is re-exported at the bottom, so a caller still needs one import.
  *
  * Edits and menus leave through `RollIntents` (the mouse layer's table); note selection, dragging,
  * painting and the track panel are the methods the interaction layer installs, so `bindTouchEvents`
- * must run after `bindRollEvents`. One legacy branch has no owner in the current tree and is routed
- * instead of reimplemented: lyric/audio blocks report the press through `onLanePress`.
+ * must run after `bindRollEvents`. Lyric/audio blocks report their press through `onLanePress`;
+ * this layer routes it instead of reimplementing it.
  */
 
 import { applyMarqueeSelection, beginMarqueeSelection, endMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
@@ -669,11 +669,11 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 }
 
 /**
- * Installs the touch listeners on the canvas and seeds the touch state machine (matching the legacy constructor).
+ * Installs the touch listeners on the canvas and seeds the touch state machine.
  *
- * touchstart/touchmove must be `passive: false` to stop the browser from zooming/scrolling; touchend and
- * touchcancel use the default mode, as in the legacy editor. Call `bindRollEvents` to install the
- * interaction methods first, then this function.
+ * touchstart/touchmove must be `passive: false` to stop the browser from zooming/scrolling; touchend
+ * and touchcancel use the default mode. Call `bindRollEvents` to install the interaction methods
+ * first, then this function.
  */
 export function bindTouchEvents(roll: Roll): void {
 	const host = roll as TouchRoll;

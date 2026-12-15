@@ -75,7 +75,6 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 						<span class="dlg-label">{t('assist.clearSustain.keepLength')}</span>
 						<div class="dlg-slider-row">
 							<Slider
-								class="dlg-slider"
 								min={1}
 								max={64}
 								step={1}

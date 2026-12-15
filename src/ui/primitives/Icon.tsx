@@ -6,7 +6,7 @@
  * nothing.
  *
  * A glyph is drawn at one em by default, which lets the font size of its container decide the size
- * exactly as the ported stylesheets already do, and it inherits the current colour so a control's
+ * at the sizes the shared sheets expect, and it inherits the current colour so a control's
  * state needs no second rule.
  */
 

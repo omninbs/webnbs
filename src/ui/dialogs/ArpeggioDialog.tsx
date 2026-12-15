@@ -1,5 +1,5 @@
 /**
- * The arpeggio-motion dialog: a step × layer matrix that sends each selected note to the layer its column names.
+ * The arpeggio-motion dialog: a step x layer matrix that sends each selected note to the layer its column names.
  *
  * The pattern repeats after the last column, column one is the topmost selected layer, and layers
  * the pattern needs beyond the song are created on apply. The whole assignment is one undo step.

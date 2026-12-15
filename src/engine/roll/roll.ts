@@ -2,14 +2,12 @@
  * The roll canvas: one canvas, its state, and the mixins that paint it.
  *
  * A roll owns exactly one 2D canvas and one overlay canvas. All document and view state lives on
- * the instance — the legacy editor read the same values from window globals and signals — so a
- * caller drives it by writing fields through methods and asking for a frame.
+ * the instance, so a caller drives it by writing fields through methods and asking for a frame.
  *
  * This module declares the state and the data entry points; the behaviour is mixed on afterwards:
  * `view.ts` (camera and layout), `notes.ts` (notes, selection, clipboard) and `render.ts` (the
  * canvas backing store, the adaptive render scale, the static layer cache, the animation loops and
- * `render()`), which paints through `paint-grid`, `paint-notes` and `paint-panel` in the order the
- * legacy `render()` used.
+ * `render()`), which paints through `paint-grid`, `paint-notes` and `paint-panel` in frame order.
  */
 
 import type { Timebase } from '@/core/music';
@@ -72,7 +70,7 @@ export interface TrackInfo {
 	continuation?: boolean;
 }
 
-/** Tool mode, with the same values as the legacy currentTool. */
+/** Tool mode. */
 export type RollTool = 'default' | 'select' | 'eraser' | 'brush' | 'performance';
 
 /**

@@ -102,12 +102,19 @@
 
 .p-btn--danger {
 	border-color: var(--line);
-	background: var(--danger);
-	color: var(--text-on-accent);
+	background: var(--bg-widget);
+	color: #ff6b6b;
 }
 
 .p-btn--danger:not(:disabled):not([aria-disabled='true']):hover {
-	background: var(--danger-hover);
+	background: var(--bg-widget-hover);
+	color: #ff8a8a;
+}
+
+.p-btn--danger:not(:disabled):not([aria-disabled='true']):active {
+	border-color: var(--accent-line);
+	background: var(--accent);
+	color: var(--text-on-accent);
 }
 
 .p-control--sm {
@@ -304,7 +311,7 @@
 
 /* Slider ---------------------------------------------------------------- */
 
-/* Blender's value slider: an inset dark trough with a solid blue fill and a pale grabber. */
+/* Blender numeric slider: the whole widget fills with the accent up to the value. */
 .p-slider {
 	position: relative;
 	display: flex;
@@ -322,37 +329,25 @@
 
 .p-slider-track {
 	width: 100%;
-	height: 8px;
+	height: 100%;
 	border: 1px solid var(--line);
 	border-radius: var(--r-sm);
-	background: var(--bg-field);
+	background: var(--bg-widget);
 	overflow: hidden;
 }
 
 .p-slider-fill {
 	height: 100%;
-	border-right: 1px solid var(--accent-line);
 	background: var(--accent);
 }
 
 .p-slider-thumb {
-	position: absolute;
-	top: 50%;
-	width: 6px;
-	height: 14px;
-	margin-left: -3px;
-	border: 1px solid var(--line-strong);
-	border-radius: 2px;
-	background: var(--text);
-	transform: translateY(-50%);
-	opacity: 0;
-	pointer-events: none;
+	display: none;
 }
 
-.p-slider:hover .p-slider-thumb,
-.p-slider:focus-visible .p-slider-thumb,
-.p-slider[data-dragging='true'] .p-slider-thumb {
-	opacity: 1;
+.p-slider:hover .p-slider-track {
+	border-color: var(--line);
+	background: var(--bg-widget-hover);
 }
 
 .p-slider:focus-visible {
@@ -361,7 +356,6 @@
 
 .p-slider:focus-visible .p-slider-track {
 	border-color: var(--accent-line);
-	box-shadow: 0 0 0 1px var(--accent-line);
 }
 
 .p-slider[aria-disabled='true'] {
@@ -369,7 +363,7 @@
 }
 
 .p-slider[aria-disabled='true'] .p-slider-fill {
-	background: var(--text-muted);
+	background: #3d3d3d;
 }
 
 /* Toggle, checkbox and radio -------------------------------------------- */
@@ -379,7 +373,7 @@
 .p-radio {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--pad-xs);
+	gap: 5px;
 	height: var(--u);
 	color: var(--text);
 	font: var(--font);
@@ -397,84 +391,64 @@
 	pointer-events: none;
 }
 
-.p-toggle-track {
+/* Blender boolean: a dark square that fills with selection blue and a white tick. */
+.p-toggle-track,
+.p-check-box {
 	position: relative;
 	flex: 0 0 auto;
-	width: 30px;
-	height: 16px;
+	width: 14px;
+	height: 14px;
 	border: 1px solid var(--line);
-	border-radius: 8px;
-	background: var(--bg-widget);
+	border-radius: 3px;
+	background: var(--bg-inset);
 }
 
 .p-toggle-knob {
-	position: absolute;
-	top: 2px;
-	left: 2px;
-	width: 10px;
-	height: 10px;
-	border-radius: 50%;
-	background: var(--text);
-	transition: transform 100ms ease;
+	display: none;
 }
 
-.p-check-box,
 .p-radio-dot {
 	position: relative;
 	flex: 0 0 auto;
-	width: 13px;
-	height: 13px;
+	width: 14px;
+	height: 14px;
 	border: 1px solid var(--line);
-	border-radius: var(--r-xs);
-	background: var(--bg-widget);
-}
-
-.p-radio-dot {
 	border-radius: 50%;
+	background: var(--bg-inset);
 }
 
-.p-toggle:hover .p-toggle-track {
-	background: var(--bg-widget-hover);
-}
-
+.p-toggle:hover .p-toggle-track,
 .p-check:hover .p-check-box,
 .p-radio:hover .p-radio-dot {
-	background: var(--bg-widget-hover);
+	background: #262626;
 }
 
-.p-toggle-input:checked + .p-toggle-track {
-	border-color: var(--accent-line);
+.p-toggle-input:checked + .p-toggle-track,
+.p-check-input:checked + .p-check-box {
+	border-color: var(--line);
 	background: var(--accent);
 }
 
-.p-toggle-input:checked:hover + .p-toggle-track {
+.p-toggle-input:checked:hover + .p-toggle-track,
+.p-check-input:checked:hover + .p-check-box {
 	background: var(--accent-hover);
 }
 
-.p-toggle-input:checked + .p-toggle-track .p-toggle-knob {
-	transform: translateX(14px);
-	background: var(--text-on-accent);
-}
-
-.p-check-input:checked + .p-check-box {
-	border-color: var(--accent-line);
-	background: var(--accent);
-}
-
+.p-toggle-input:checked + .p-toggle-track::after,
 .p-check-input:checked + .p-check-box::after {
 	content: '';
 	position: absolute;
 	left: 3px;
 	top: 0;
-	width: 4px;
-	height: 7px;
+	width: 5px;
+	height: 8px;
 	border: solid var(--text-on-accent);
 	border-width: 0 2px 2px 0;
 	transform: rotate(45deg);
 }
 
 .p-radio-input:checked + .p-radio-dot {
-	border-color: var(--accent-line);
+	border-color: var(--line);
 	background: var(--accent);
 }
 
@@ -624,7 +598,7 @@
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
-	border: 1px solid var(--line-strong);
+	border: 1px solid rgba(255, 255, 255, 0.07);
 	border-radius: var(--r-md);
 	background: var(--bg-editor);
 }
@@ -636,7 +610,7 @@
 	flex: 0 0 auto;
 	height: 20px;
 	padding: 0 var(--pad-sm) 0 4px;
-	border-bottom: 1px solid var(--line-strong);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 	border-radius: var(--r-md) var(--r-md) 0 0;
 	background: var(--bg-panel-header);
 	user-select: none;
@@ -852,9 +826,9 @@ span.p-panel-toggle {
 .p-tabs {
 	display: flex;
 	align-items: flex-end;
-	gap: 1px;
+	gap: 2px;
 	height: 22px;
-	background: var(--bg-menu);
+	background: transparent;
 }
 
 .p-tab {
@@ -863,7 +837,7 @@ span.p-panel-toggle {
 	align-items: center;
 	height: 100%;
 	padding: 0 10px;
-	border: 1px solid var(--line-strong);
+	border: 1px solid #1d1d1d;
 	border-bottom: 0;
 	border-radius: var(--r-sm) var(--r-sm) 0 0;
 	background: var(--bg-field);

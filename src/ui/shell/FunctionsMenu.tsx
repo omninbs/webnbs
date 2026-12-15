@@ -1,5 +1,5 @@
 /**
- * The functions popup: the tool actions the previous editor grouped under one toolbar button.
+ * The functions popup: the global tool actions grouped behind one toolbar button.
  *
  * Entries are data — icon, label, command id — so the list can grow without touching the popup, and
  * a row with no command yet still renders and is reported instead of vanishing. The popup is the

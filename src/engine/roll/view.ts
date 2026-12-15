@@ -8,10 +8,9 @@
  * numbers, and the conversions live beside it so a painter, a hit test and a gesture can never
  * disagree about which cell a pixel is over.
  *
- * The methods are the legacy prototype methods, mixed onto `Roll` in `roll.ts`; the arithmetic and
- * the constants are unchanged, including the one extra screen of horizontal scroll margin. The
- * timeline bar, the panel frames and the zoom are composed from `view-chrome` and re-exported
- * below, so the rest of the app still imports `./view`.
+ * The methods are mixed onto `Roll` in `roll.ts`; the geometry keeps one extra screen of horizontal
+ * scroll margin. The timeline bar, the panel frames and the zoom are composed from `view-chrome`
+ * and re-exported below, so the rest of the app still imports `./view`.
  */
 
 import type { Roll } from './roll';
@@ -103,8 +102,8 @@ export interface TrackAnimState {
 /**
  * Camera, layout and zoom methods of `Roll`.
  *
- * Each method declares `this: Roll` because it is mixed onto the prototype: the body is the legacy
- * body with `this._x` intact, so the caller sees the same fields and the same numbers.
+ * Each method declares `this: Roll` because it is mixed onto the prototype: the body reads the roll
+ * state through `this`, so the caller sees the same fields and the same numbers.
  */
 export const rollViewMethods = {
 	// ============ Horizontal scrolling ============

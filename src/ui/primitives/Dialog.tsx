@@ -35,7 +35,7 @@ export interface DialogProps {
 	footer?: ComponentChildren;
 	/** Extra class on the popup card, for a surface with its own deltas. */
 	class?: string;
-	/** Extra class on `.settings-body`, e.g. the legacy `about-body` padding. */
+	/** Extra class applied to the dialog's `.settings-body` wrapper. */
 	bodyClass?: string;
 	/** Glyph shown before the title, e.g. `Music`. */
 	icon?: IconName;

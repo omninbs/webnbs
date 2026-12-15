@@ -1,13 +1,12 @@
 /**
  * The piano view: a full-area keyboard roll of the whole song.
  *
- * The view is the previous editor's piano window, embedded in the editor area instead of floating:
- * a header bar with the track and instrument pickers, a toolbar, a measure ruler, a real piano
- * keyboard gutter and a velocity lane under the grid. The rows are sounding pitches, not raw NBS
- * keys: every note sits at `key + instrumentOffset`, so instruments whose registers differ (double
- * bass, bell, flute) occupy different rows instead of stacking on one another. The stylesheet that
- * drew that chrome is still the one imported by the app, so this module only wires the legacy
- * chrome, the painter and the gestures together.
+ * The view is a full-area piano roll in the editor area: a header bar with the track and
+ * instrument pickers, a toolbar, a measure ruler, a real piano keyboard gutter and a velocity lane
+ * under the grid. The rows are sounding pitches, not raw NBS keys: every note sits at
+ * `key + instrumentOffset`, so instruments whose registers differ (double bass, bell, flute) occupy
+ * different rows instead of stacking on one another. The stylesheet imported by the app styles that
+ * chrome, so this module only wires the chrome, the painter and the gestures together.
  *
  * The module is browser-side and store-free. It reads the snapshot its caller pushes through the
  * handle and reports every edit or view request through the intents it was constructed with, so the

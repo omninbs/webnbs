@@ -1,9 +1,9 @@
 /**
- * Chrome of the piano view: the legacy `.prv` header, the toolbar and the `.cdd-*` pickers.
+ * Chrome of the piano view: the `.prv` header, the toolbar and the `.cdd-*` pickers.
  *
- * The stylesheet that drew the previous editor's window is still the one the app imports, so this
- * module only builds the class names it styles and writes the labels the shell resolved; no string
- * is translated here. A glyph is named by `data-icon` and left empty: the shell owns the icon set,
+ * The stylesheet the app imports for this window styles these class names; this module only builds
+ * them and writes the labels the shell resolved, so no string is translated here. A glyph is named
+ * by `data-icon` and left empty: the shell owns the icon set,
  * so it is the only side that can draw one. Everything below is a write into the DOM, and none of it
  * decides what the view shows, so the window stays the only place that knows its state.
  */
@@ -25,7 +25,7 @@ export interface PianoChromeElements {
 	toolButtons: readonly HTMLButtonElement[];
 }
 
-/** A custom header dropdown, matching the legacy `.cdd-*` chrome. */
+/** A custom header dropdown using the `.cdd-*` chrome. */
 export interface ChoicePicker {
 	setOptions(options: readonly PianoWindowChoice[]): void;
 	setValue(value: number): void;
@@ -36,7 +36,7 @@ export interface ChoicePicker {
 /** Open pickers close each other; a set so a disposed view cannot leave a stray list behind. */
 const pickerClosers = new Set<() => void>();
 
-/** Builds the legacy view chrome and appends it under the host. */
+/** Builds the piano view chrome and appends it under the host. */
 export function createChromeElements(parent: HTMLElement, labels: PianoWindowLabels): PianoChromeElements {
 	const rootElement = document.createElement('div');
 	rootElement.className = 'prv';
@@ -140,7 +140,7 @@ export function syncGridLabel(elements: PianoChromeElements, index: number, grid
 	elements.gridLabel.textContent = grid[index] ?? grid[0];
 }
 
-/** A `.cdd-*` dropdown: the legacy visual language without importing its DOM helper. */
+/** A `.cdd-*` dropdown built directly from DOM nodes. */
 export function createChoicePicker(
 	parent: HTMLElement,
 	title: string,

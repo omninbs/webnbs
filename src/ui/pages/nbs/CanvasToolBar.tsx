@@ -1,9 +1,9 @@
 /**
  * The floating tool bar over the canvas.
  *
- * Five tools, in the previous editor's order and with its icons, because the pointer behaviour each
- * one selects is that editor's pointer behaviour. The active tool is a store value, so the bar is a
- * projection and a keyboard shortcut lights the same button a click does.
+ * Five tools in a fixed order, each with its own icon and pointer behaviour. The active tool is a
+ * store value, so the bar is a projection and a keyboard shortcut lights the same button a click
+ * does.
  */
 
 import { runCommand } from '@/app/commands';

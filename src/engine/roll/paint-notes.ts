@@ -1,9 +1,9 @@
 /**
  * Note, highlight and playhead painter for the roll.
  *
- * Paints the dynamic layer over the static backdrop in the legacy order: the notes of every visible
- * tick (grouped by instrument colour, selection ring, volume alpha, play highlight), the placement
- * and deletion animations, the sustain preview and the find highlight. The playhead line and its
+ * Paints the dynamic layer over the static backdrop: the notes of every visible tick (grouped by
+ * instrument colour, selection ring, volume alpha, play highlight), the placement and deletion
+ * animations, the sustain preview and the find highlight. The playhead line and its
  * triangle are exposed beside it, because the caller decides whether they land in the main canvas
  * (playing) or in the overlay canvas (paused).
  *
@@ -12,8 +12,8 @@
  * Display preferences (icon, pitch, block name, click count) are read as optional fields on the roll
  * — the engine may not import the app store — and fall back to the factory values in `config.ts`.
  *
- * The sprites are the legacy ones, loaded once per window with `new Image()` and repainted as they
- * arrive; block maths, colours and text metrics are the legacy figures unchanged.
+ * The sprites load once per window with `new Image()` and repaint as they arrive; block maths,
+ * colours and text metrics are fixed figures.
  */
 
 import { keyOf, registerFrom } from '@/core/music/register';
@@ -76,7 +76,7 @@ export interface RollPaintState {
 	_shrinkFromScale?: number;
 }
 
-/** Drag preview snapshot (legacy `_dragPreview`): the float preview position and the snapped target cell. */
+/** Drag preview snapshot: the float preview position and the snapped target cell. */
 interface DragPreview {
 	baseTick: number;
 	baseLayer: number;
@@ -88,14 +88,14 @@ interface DragPreview {
 	axis?: 'tick' | 'key' | null;
 }
 
-/** Drag origin snapshot (legacy `_dragNoteStart[id]`). */
+/** Drag origin snapshot. */
 interface DragOrigin {
 	tick: number;
 	layer: number;
 	key?: number;
 }
 
-/** Animation queue item: in the legacy code `NoteAnim` also carried the note snapshot, used to hide the original note and paint its instrument/pitch. */
+/** Animation queue item: carries the note snapshot used to hide the original note and paint its instrument/pitch. */
 type AnimQueueItem = NoteAnim & { id?: string; instrument?: number; key?: number };
 
 /** Per-note data one grouped draw needs. */
@@ -114,7 +114,7 @@ interface NoteBlockDraw {
 /** 2D note-block texture, a 12px tile supplied by the operator. */
 const NOTE_BLOCK_SPRITE_URL = new URL('../../assets/sprites/spr_block/note_block_12.png', import.meta.url).href;
 
-/** Instrument icons (legacy `static/sprites/spr_instrumenticons/inst_<index>.png`), indexed by instrument number. */
+/** Instrument icons, indexed by instrument number. */
 const INSTRUMENT_SPRITE_MODULES = import.meta.glob<string>('../../assets/sprites/spr_instrumenticons/inst_*.png', {
 	eager: true,
 	query: '?url',
@@ -134,7 +134,7 @@ interface NoteSprites {
 }
 
 let sprites: NoteSprites | null = null;
-/** The roll painted last, so a frame can be added once a sprite finishes loading (legacy `img.onload = () => render()`). */
+/** The roll painted last, so a frame can be added once a sprite finishes loading. */
 let repaintTarget: Roll | null = null;
 
 /** Gets the note sprites (created and started loading on first call, then shared window-wide). */
@@ -157,7 +157,7 @@ function noteSprites(roll: Roll): NoteSprites {
 	return sprites;
 }
 
-/** Whether the image can be drawn directly (the legacy `complete && naturalWidth > 0` test). */
+/** Whether the image can be drawn directly (`complete && naturalWidth > 0`). */
 function spriteReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
 	return !!image && image.complete && image.naturalWidth > 0;
 }
@@ -173,7 +173,7 @@ function noteDisplayOf(state: RollPaintState): Readonly<NoteDisplayConfig> {
 	return state.noteDisplay ?? DEFAULT_NOTE_DISPLAY_CFG;
 }
 
-/** Volume opacity: 0 → 0.2, 100 → 1.0; always 1 when the switch is off (legacy `_velocityToOpacity`). */
+/** Volume opacity: 0 → 0.2, 100 → 1.0; always 1 when the switch is off. */
 function velocityToOpacity(roll: Roll, velocity: number): number {
 	if (!roll.volumeOpacityEnabled) return 1;
 	const value = Math.max(0, Math.min(100, velocity || 0));
@@ -188,8 +188,8 @@ const indexedNotes = new WeakMap<Roll, RollNote[]>();
  * Rebuilds when the index is dirty or the whole song was swapped (the array reference changed), so the notes of
  * the previous song cannot be painted.
  *
- * The legacy code rebuilt only on `_noteIndexDirty`; this also compares the array reference, because the data
- * entry points on `Roll` currently do not mark the index dirty and a second load would reuse the old index.
+ * Comparing the array reference catches a second load even though not every data entry point on `Roll` marks
+ * the index dirty, which would otherwise reuse the old index.
  */
 function ensureNoteIndex(roll: Roll): void {
 	if (!roll._noteIndexDirty && indexedNotes.get(roll) === roll.notes) return;
@@ -231,9 +231,8 @@ export function paintPlayhead(roll: Roll): void {
 /**
  * Playhead on the overlay (while not playing).
  *
- * Show/hide is handled by the caller first (the first half of the legacy `redrawPlaybackOverlay`); this
- * clears the overlay and paints the playhead, while the playhead mark on the progress bar belongs to the
- * timeline painter.
+ * Show/hide is handled by the caller first; this clears the overlay and paints the playhead, while the
+ * playhead mark on the progress bar belongs to the timeline painter.
  */
 export function paintPlaybackOverlay(roll: Roll): void {
 	const ctx = roll._overlayCtx;
@@ -250,7 +249,7 @@ export function paintPlaybackOverlay(roll: Roll): void {
 }
 
 // ============ Notes ============
-/** Paints the visible notes (legacy `_drawNotes`): the spatial index walks only visible ticks and strokes are grouped by instrument colour. */
+/** Paints the visible notes: the spatial index walks only visible ticks and strokes are grouped by instrument colour. */
 function paintNoteBodies(
 	roll: Roll,
 	state: RollPaintState,
@@ -384,7 +383,7 @@ function paintNoteBodies(
 	}
 }
 
-/** Playback highlight opacity: fades quickly from 0.72 to 0 (the legacy `_playHighlights` progress). */
+/** Playback highlight opacity: fades quickly from 0.72 to 0 over the highlight duration. */
 function highlightAlphaOf(roll: Roll, note: RollNote, now: number): number {
 	const highlight = note.id !== undefined ? roll._playHighlights[note.id] : undefined;
 	if (!highlight) return 0;
@@ -392,7 +391,7 @@ function highlightAlphaOf(roll: Roll, note: RollNote, now: number): number {
 	return (1 - progress) * 0.72;
 }
 
-/** Scale of the long-press "select all" pulse: 1 → 1.22 while growing, back to 1 while shrinking (legacy `_getAnimationScale`). */
+/** Scale of the long-press "select all" pulse: 1 → 1.22 while growing, back to 1 while shrinking. */
 function animationScale(state: RollPaintState, now: number): number {
 	if (state._animShrinking) {
 		const t = Math.min(1, (now - (state._shrinkStartTime || 0)) / 160);
@@ -410,7 +409,7 @@ function animationScale(state: RollPaintState, now: number): number {
 	return 1 + 0.22 * eased;
 }
 
-/** Set of note ids scaled by the pulse animation (legacy `_animNoteSet`); null when idle. */
+/** Set of note ids scaled by the pulse animation; null when idle. */
 function animationNoteSet(state: RollPaintState): Record<string, boolean> | null {
 	const ids = state._animNoteIds;
 	if (!(state._isAnimating || state._animHoldAtEnd) || !ids) return null;
@@ -421,7 +420,7 @@ function animationNoteSet(state: RollPaintState): Record<string, boolean> | null
 
 // ============ Single note block ============
 /**
- * Paints one note block (legacy `_drawNoteBlock`): fill + texture + icon + pitch + block name + index.
+ * Paints one note block: fill + texture + icon + pitch + block name + index.
  *
  * Size, position and colour of each element come from the note display settings; pitches outside the
  * Minecraft range (33-57) are marked in red when that setting is on.
@@ -544,7 +543,7 @@ function drawNoteBlock(
 		}
 	}
 
-	// Note index (formerly "click count") — its own switch, size/colour/position configurable
+	// Note index (the right-click count) - its own switch, size/colour/position configurable
 	if (state.noteClicks && bw > 16) {
 		const clickText = '' + noteBlockClicks(pitchKeyNum);
 		const clickSize = noteTextSize(display.indexSize, bw);
@@ -583,7 +582,7 @@ function drawNoteBlock(
 }
 
 // ============ Place/delete animations ============
-/** Paints the animating notes (legacy `_drawAnimatedNotes`): place bounce, delete grow-and-fade, delete flash. */
+/** Paints the animating notes: place bounce, delete grow-and-fade, delete flash. */
 function paintAnimatedNotes(
 	roll: Roll,
 	state: RollPaintState,
@@ -652,7 +651,7 @@ function easeOutBack(t: number): number {
 	return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-/** Paints an animating note block (legacy `_drawNoteBlockAnim`): a fixed small pitch label, unaffected by the note display settings. */
+/** Paints an animating note block: a fixed small pitch label, unaffected by the note display settings. */
 function drawAnimatedNoteBlock(
 	ctx: CanvasRenderingContext2D,
 	art: NoteSprites,
@@ -728,7 +727,7 @@ function drawAnimatedNoteBlock(
 }
 
 // ============ Sustain preview / find highlight ============
-/** Paints the sustain placement preview (legacy `_drawSustainPreview`): translucent blocks, multiplied by the volume opacity. */
+/** Paints the sustain placement preview: translucent blocks, multiplied by the volume opacity. */
 function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRenderingContext2D): void {
 	const cells = roll._hoverSustainCells;
 	if (!cells || cells.length === 0) return;
@@ -750,7 +749,7 @@ function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRende
 	}
 }
 
-/** Paints the find overlay: a highlight on the currently matched note (legacy `_drawFindHighlight`). */
+/** Paints the find overlay: a highlight on the currently matched note. */
 function paintFindHighlight(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const id = roll._findHighlightId;
 	if (id === null || id === undefined) return;
@@ -775,7 +774,7 @@ function paintFindHighlight(roll: Roll, ctx: CanvasRenderingContext2D): void {
 }
 
 // ============ Playhead ============
-/** Screen x of the playhead: pinned at the left third while centred follow is locked, the real position otherwise (legacy `_playheadDrawX`). */
+/** Screen x of the playhead: pinned at the left third while centred follow is locked, the real position otherwise. */
 function playheadDrawX(roll: Roll, tick: number): number {
 	const w = roll.displayWidth;
 	const pw = roll._editOriginX();

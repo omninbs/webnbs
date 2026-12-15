@@ -5,9 +5,10 @@
  * projection of that one pending import: the file name and length, a lane name defaulted from the
  * file's stem, one gain slider and one mute switch.
  *
- * The card is the legacy popup and the controls sit in the same `.settings-row` ladder as the
- * settings dialog, so they fall under the ported control metrics. Confirming creates the lane and
- * places its first clip at the playhead in one document revision; closing keeps neither.
+ * The surface mounts the shared `Dialog` primitive and lays its controls on the same
+ * `.settings-row` ladder as the settings dialog, so every field follows one control geometry.
+ * Confirming creates the lane and places its first clip at the playhead in one document revision;
+ * closing keeps neither.
  */
 
 import { useState } from 'preact/hooks';
@@ -44,7 +45,7 @@ function UnreadableImport({ onClose }: { onClose: () => void }) {
 				</Button>
 			}
 		>
-			<p style="margin:0;font-size:13px;">{t('cmd.audioImportFailed')}</p>
+			<p class="dlg-text">{t('cmd.audioImportFailed')}</p>
 		</Dialog>
 	);
 }

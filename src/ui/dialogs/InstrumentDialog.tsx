@@ -5,10 +5,10 @@
  * audio engine and listed here, so a note of the open song on that slot sounds without carrying any
  * file of its own. A slot without audio is silent, which the list and the mixer both show.
  *
- * The card and its rows are the legacy popup's: labelled `.settings-row`s over the ported native
- * control metrics and a registered-instrument group below them. The form holds only what is typed
- * before a registration, and a file that will not decode leaves the slot's previous sample in
- * place.
+ * The surface mounts the shared `Dialog` primitive and lays its rows on the settings ladder:
+ * labelled `.settings-row`s over the shared control metrics and a registered-instrument group
+ * below them. The form holds only what is typed before a registration, and a file that will not
+ * decode leaves the slot's previous sample in place.
  */
 
 import { useState } from 'preact/hooks';

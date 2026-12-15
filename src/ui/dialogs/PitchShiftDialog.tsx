@@ -1,9 +1,9 @@
 /**
  * The pitch-shift dialog: a draggable semitone rail, an octave mode and presets.
  *
- * The rail is the legacy one — every cell is a semitone, black keys are darker, zero is centred —
- * and the readout spells an example pitch so the number has a sound before it is applied. Apply
- * commits the shift as one undo step.
+ * The rail is a semitone track: every cell is a semitone, black keys are darker and zero is
+ * centred, and the readout spells an example pitch so the number has a sound before it is applied.
+ * Apply commits the shift as one undo step.
  */
 
 import { useRef, useState } from 'preact/hooks';
@@ -125,10 +125,10 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 					</div>
 					<div class="dlg-field">
 						<span class="dlg-label">{t('assist.pitchShift.mode')}</span>
-						<div class="assist-seg" id="pitch-mode-seg" role="tablist">
+						<div class="find-seg" id="pitch-mode-seg" role="tablist">
 							<button
 								type="button"
-								class={`assist-seg-btn${mode === 'semitones' ? ' active' : ''}`}
+								class={`find-seg-btn${mode === 'semitones' ? ' active' : ''}`}
 								data-mode="semitones"
 								onClick={() => changeMode('semitones')}
 							>
@@ -136,7 +136,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 							</button>
 							<button
 								type="button"
-								class={`assist-seg-btn${mode === 'octaves' ? ' active' : ''}`}
+								class={`find-seg-btn${mode === 'octaves' ? ' active' : ''}`}
 								data-mode="octaves"
 								onClick={() => changeMode('octaves')}
 							>

@@ -35,7 +35,7 @@
 	--b-field: #1d1d1d;
 	--b-menu: #181818;
 	--b-border: #242424;
-	--b-border-soft: #4a4a4a;
+	--b-border-soft: #3d3d3d;
 	--b-text: #e6e6e6;
 	--b-text-strong: #ffffff;
 	--b-text-dim: #b3b3b3;
@@ -74,7 +74,7 @@
 	--line: var(--b-border-soft);
 	--line-strong: var(--b-border);
 	--line-soft: #3d3d3d;
-	--line-hover: #6a6a6a;
+	--line-hover: #545454;
 
 	--accent: var(--b-accent);
 	--accent-hover: var(--b-accent-hover);

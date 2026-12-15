@@ -5,9 +5,9 @@
  * is looked up in the keymap's command table and left blank when no key reaches it. Groups with
  * no commands are omitted rather than shown empty.
  *
- * The surface is the legacy settings card: one group title per area and one `.settings-row` per
- * command, with the combo in the control column. It only reads the registry and the keymap; it
- * never binds, unbinds or remaps a key.
+ * The surface mounts the shared `Dialog` primitive over the settings card vocabulary: one group
+ * title per area and one `.settings-row` per command, with the combo in the control column. It
+ * only reads the registry and the keymap; it never binds, unbinds or remaps a key.
  */
 
 import { allCommands } from '@/app/commands';
