@@ -59,6 +59,8 @@ export interface TrackInfo {
 	muted: boolean;
 	solo: boolean;
 	volume: number;
+	/** A separator or non-editable row: painted blank and never hit-tested. */
+	readOnly?: boolean;
 }
 
 /** Tool mode, with the same values as the legacy currentTool. */
@@ -533,7 +535,7 @@ export class Roll {
 	/** Gets track info, falling back to default row info when unset. */
 	getTrackInfo(layer: number): TrackInfo {
 		return this.trackInfo[layer]
-			|| { name: 'Layer ' + (layer + 1), muted: false, solo: false, volume: 100 };
+			|| { name: 'Track ' + (layer + 1), muted: false, solo: false, volume: 100 };
 	}
 
 	/** Switches the tool mode; leaving performance mode clears the performance track selection. */

@@ -10,13 +10,13 @@
  */
 
 import type { EditOp } from '@/core/edit/ops';
-import type { Note, Song } from '@/core/song/types';
 import { TICKS_PER_BEAT } from '@/core/music';
 import { copySelection, cutSelection, hasClipboard, pasteSelection } from '../editing/clipboard';
+import { auditionSelectionAnchor, selectedNotesInScope } from '../editing/notes';
 import { survivingIds } from '../editing/selection';
 import { dropDuplicates, nudge, quantise, scaleVelocity, transpose } from '../editing/transform';
 import { commit, song } from '../store/document';
-import { activeLayer, clearSelection, selectedNotes, setSelection } from '../store/selection';
+import { activeTrack, clearSelection, selectedNotes, setSelection } from '../store/selection';
 import { position } from '../store/transport';
 import { t } from '../i18n';
 import { defineCommands, type Command } from './index';
@@ -28,22 +28,17 @@ const QUANTISE_STEP = TICKS_PER_BEAT / 2;
 const SEMITONE = 1;
 const VELOCITY_FACTOR = 1.25;
 
-function selectedIn(source: Song): Note[] {
-	const ids = selectedNotes.value;
-	return source.notes.filter((note) => ids.has(note.id));
-}
-
 function commitOps(ops: readonly EditOp[]): void {
-	for (const op of ops) commit(op);
+	if (ops.length > 0) commit(ops);
 }
 
 export function registerEditingCommands(): void {
-	const hasSelection = (): boolean => selectedNotes.value.size > 0;
+	const hasSelection = (): boolean => selectedNotesInScope(song.value).length > 0;
 	const commands: Command[] = [
 		{
 			id: 'edit.copy',
 			labelKey: 'menu.edit.copy',
-			run: () => copySelection(song.value, selectedNotes.value),
+			run: () => copySelection(song.value, new Set(selectedNotesInScope(song.value).map((note) => note.id))),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: { icon: 'Copy' },
@@ -53,7 +48,8 @@ export function registerEditingCommands(): void {
 			id: 'edit.cut',
 			labelKey: 'menu.edit.cut',
 			run() {
-				commitOps(cutSelection(song.value, selectedNotes.value));
+				const ids = new Set(selectedNotesInScope(song.value).map((note) => note.id));
+				commitOps(cutSelection(song.value, ids));
 				clearSelection();
 			},
 			enabled: hasSelection,
@@ -65,7 +61,7 @@ export function registerEditingCommands(): void {
 			id: 'edit.paste',
 			labelKey: 'menu.edit.paste',
 			run() {
-				const pasted = pasteSelection(song.value, { tick: position.value, layer: activeLayer.value });
+				const pasted = pasteSelection(song.value, { tick: position.value, track: activeTrack.value });
 				// A paste that replaces occupied slots is one gesture, so it is one undo step.
 				commit(pasted.ops);
 				setSelection(new Set(pasted.notes.map((note) => note.id)));
@@ -78,7 +74,12 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.transposeUp',
 			labelKey: 'menu.edit.transposeUp',
-			run: () => commitOps(transpose(selectedIn(song.value), SEMITONE)),
+			run() {
+				const ops = transpose(selectedNotesInScope(song.value), SEMITONE);
+				if (ops.length === 0) return;
+				commitOps(ops);
+				auditionSelectionAnchor();
+			},
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -90,7 +91,12 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.transposeDown',
 			labelKey: 'menu.edit.transposeDown',
-			run: () => commitOps(transpose(selectedIn(song.value), -SEMITONE)),
+			run() {
+				const ops = transpose(selectedNotesInScope(song.value), -SEMITONE);
+				if (ops.length === 0) return;
+				commitOps(ops);
+				auditionSelectionAnchor();
+			},
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -102,7 +108,7 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.nudgeLeft',
 			labelKey: 'menu.edit.nudgeLeft',
-			run: () => commitOps(nudge(selectedIn(song.value), -1, 0)),
+			run: () => commitOps(nudge(selectedNotesInScope(song.value), -1, 0)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -114,7 +120,7 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.nudgeRight',
 			labelKey: 'menu.edit.nudgeRight',
-			run: () => commitOps(nudge(selectedIn(song.value), 1, 0)),
+			run: () => commitOps(nudge(selectedNotesInScope(song.value), 1, 0)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -126,7 +132,7 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.quantise',
 			labelKey: 'menu.edit.quantise',
-			run: () => commitOps(quantise(selectedIn(song.value), QUANTISE_STEP)),
+			run: () => commitOps(quantise(selectedNotesInScope(song.value), QUANTISE_STEP)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -138,7 +144,7 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.velocityUp',
 			labelKey: 'menu.edit.velocityUp',
-			run: () => commitOps(scaleVelocity(selectedIn(song.value), VELOCITY_FACTOR)),
+			run: () => commitOps(scaleVelocity(selectedNotesInScope(song.value), VELOCITY_FACTOR)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
@@ -150,7 +156,7 @@ export function registerEditingCommands(): void {
 		{
 			id: 'edit.velocityDown',
 			labelKey: 'menu.edit.velocityDown',
-			run: () => commitOps(scaleVelocity(selectedIn(song.value), 1 / VELOCITY_FACTOR)),
+			run: () => commitOps(scaleVelocity(selectedNotesInScope(song.value), 1 / VELOCITY_FACTOR)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {

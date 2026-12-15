@@ -1,5 +1,5 @@
 /**
- * The performance session: which layers are armed, the count-in and the notes one pass captures.
+ * The performance session: which tracks are armed, the count-in and the notes one pass captures.
  *
  * A pass never writes the document while it runs. `capturePress` appends to `recordedNotes` at the
  * tick the playhead reports, and `stopPerformance` commits that list as one undo step, replacing
@@ -12,7 +12,7 @@
 
 import { computed, signal } from '@preact/signals';
 import type { EditOp } from '@/core/edit/ops';
-import { createNote, noteAt, slotKey } from '@/core/song/song';
+import { createNote } from '@/core/song/song';
 import { TICKS_PER_BEAT, beatsPerBar } from '@/core/music';
 import {
 	DEFAULT_TEMPO,
@@ -26,7 +26,7 @@ import {
 import { t } from './i18n';
 import { audition, pausePlayback, seekTo } from './playback';
 import { commit, song } from './store/document';
-import { activeLayer, currentInstrument } from './store/selection';
+import { activeTrack, currentInstrument } from './store/selection';
 import { position } from './store/transport';
 import { toast } from './store/ui';
 
@@ -44,8 +44,8 @@ export type PerformancePhase = 'idle' | 'countdown' | 'recording';
 
 /** The options one pass is started with. */
 export interface PerformanceSettings {
-	/** Layer indices the pass records into, in the order simultaneous notes take them. */
-	layers: readonly number[];
+	/** Track ids the pass records into. */
+	tracks: readonly number[];
 	/** Beats of count-in; `0` starts the pass at once. */
 	countdownBeats: number;
 	/** Whether the count-in and the pass click. */
@@ -73,7 +73,7 @@ export const SNAP_DIVISIONS = [2, 4, 8, 16, 32] as const;
 export const TIME_SIGNATURES = [4, 2, 3] as const;
 
 const DEFAULT_SETTINGS: PerformanceSettings = {
-	layers: [],
+	tracks: [],
 	countdownBeats: DEFAULT_COUNTDOWN,
 	metronome: true,
 	timeSignature: 0,
@@ -87,8 +87,8 @@ const DEFAULT_SETTINGS: PerformanceSettings = {
 
 export const performancePhase = signal<PerformancePhase>('idle');
 export const performanceSettings = signal<PerformanceSettings>(DEFAULT_SETTINGS);
-/** Layer indices the next pass records into, a projection of the settings. */
-export const armedLayers = computed<readonly number[]>(() => performanceSettings.value.layers);
+/** Track ids the next pass records into, a projection of the settings. */
+export const armedTracks = computed<readonly number[]>(() => performanceSettings.value.tracks);
 /** Beats left on the count-in, the number the overlay draws. */
 export const countdown = signal(0);
 /** Count-in left in ticks at the pass tempo, for a progress strip or a click track. */
@@ -96,7 +96,12 @@ export const countdownTicks = computed(() => countdown.value * TICKS_PER_BEAT);
 /** Whether the count-in beat just shown is the first of a bar. */
 export const countdownDownbeat = signal(false);
 /** Notes captured by the running pass, or by the last finished pass once it commits. */
-export const recordedNotes = signal<readonly Note[]>([]);
+export interface RecordedNote {
+	track: number;
+	note: Note;
+}
+
+export const recordedNotes = signal<readonly RecordedNote[]>([]);
 /** Whether the session is capturing keys now. */
 export const isRecording = computed(() => performancePhase.value === 'recording');
 
@@ -109,22 +114,21 @@ const heldNotes = new Map<number, HeldPress>();
 
 /** One key held during a pass: the note it captured, where it starts and the grid it snaps to. */
 interface HeldPress {
+	track: number;
 	note: Note;
 	startTick: number;
 	gridStep: number;
 }
 
-/** Keeps the armed layer list, a session surface can arm or disarm one row at a time. */
-export function setArmedLayers(layers: readonly number[]): void {
-	const count = song.value.layers.length;
-	const next = [...new Set(layers.map((layer) => Math.round(layer)))]
-		.filter((layer) => layer >= 0 && layer < count)
-		.sort((left, right) => left - right);
-	performanceSettings.value = { ...performanceSettings.value, layers: next };
+/** Keeps the armed track id list, a session surface can arm or disarm one track at a time. */
+export function setArmedTracks(tracks: readonly number[]): void {
+	const ids = new Set(song.value.tracks.map((track) => track.id));
+	const next = [...new Set(tracks.map((track) => Math.round(track)))].filter((id) => ids.has(id));
+	performanceSettings.value = { ...performanceSettings.value, tracks: next };
 }
 
-/** Stores the options a dialog edits; layers keep their own setter so an empty list stays empty. */
-export function updatePerformanceSettings(patch: Partial<Omit<PerformanceSettings, 'layers'>>): void {
+/** Stores the options a dialog edits; tracks keep their own setter so an empty list stays empty. */
+export function updatePerformanceSettings(patch: Partial<Omit<PerformanceSettings, 'tracks'>>): void {
 	const current = performanceSettings.value;
 	const countdownBeats = patch.countdownBeats ?? current.countdownBeats;
 	performanceSettings.value = {
@@ -148,7 +152,7 @@ export function startPerformance(next: Partial<PerformanceSettings> = {}): void 
 	performanceSettings.value = settings;
 	recordedNotes.value = [];
 	heldNotes.clear();
-	if (settings.layers.length === 0) {
+	if (settings.tracks.length === 0) {
 		toast(t('toast.noTracks'), 'error');
 		return;
 	}
@@ -176,7 +180,7 @@ export function stopPerformance(): void {
 }
 
 /**
- * Captures one pressed key at the playhead, on the first armed layer whose slot is free.
+ * Captures one pressed key at the playhead on the first armed track.
  *
  * The caller has already auditioned the note; this path only book-keeps the pass, so a key held
  * down is one note and a second press on the same key does not stack copies. A pass started at a
@@ -190,18 +194,18 @@ export function capturePress(key: number, velocity = 100): void {
 	const rawTick = Math.round(position.value);
 	const gridStep = settings.snapEnabled ? snapStep(settings.snapDivision) : 1;
 	const tick = settings.snapEnabled ? snapTick(rawTick, gridStep) : rawTick;
+	const track = freeTrack();
+	if (track === null) return;
 	const note = createNote({
 		tick,
-		layer: freeLayer(tick),
 		instrument: currentInstrument.value,
 		key: pianoKey,
 		velocity: clampVelocity(velocity),
 	});
-	heldNotes.set(pianoKey, { note, startTick: tick, gridStep });
-	const slot = slotKey(note.tick, note.layer);
+	heldNotes.set(pianoKey, { track, note, startTick: tick, gridStep });
 	recordedNotes.value = [
-		...recordedNotes.value.filter((existing) => slotKey(existing.tick, existing.layer) !== slot),
-		note,
+		...recordedNotes.value.filter((entry) => !(entry.track === track && entry.note.tick === tick && entry.note.key === pianoKey)),
+		{ track, note },
 	];
 }
 
@@ -213,22 +217,22 @@ export function captureRelease(key: number): void {
 	if (!held || performancePhase.value !== 'recording') return;
 	if (!performanceSettings.value.sustainRecord) return;
 	const end = snapTick(Math.round(position.value), held.gridStep);
-	const filled: Note[] = [];
+	const filled: RecordedNote[] = [];
 	for (let tick = held.startTick + held.gridStep; tick <= end; tick += held.gridStep) {
-		filled.push(
-			createNote({
+		filled.push({
+			track: held.track,
+			note: createNote({
 				tick,
-				layer: held.note.layer,
 				instrument: held.note.instrument,
 				key: held.note.key,
 				velocity: held.note.velocity,
 			}),
-		);
+		});
 	}
 	if (filled.length === 0) return;
-	const filledSlots = new Set(filled.map((note) => slotKey(note.tick, note.layer)));
+	const filledSlots = new Set(filled.map((entry) => `${entry.track}:${entry.note.tick}:${entry.note.key}`));
 	recordedNotes.value = [
-		...recordedNotes.value.filter((existing) => !filledSlots.has(slotKey(existing.tick, existing.layer))),
+		...recordedNotes.value.filter((entry) => !filledSlots.has(`${entry.track}:${entry.note.tick}:${entry.note.key}`)),
 		...filled,
 	];
 }
@@ -274,34 +278,44 @@ function stepRecording(): void {
 	recordTimer = setTimeout(stepRecording, tickMs());
 }
 
-/** Commits every unique captured slot as one batch, replacing the note standing there. */
+/** Commits every captured track note as one batch. */
 function commitRecorded(): void {
 	const captured = uniqueSlots(recordedNotes.value);
 	if (captured.length === 0) {
 		recordedNotes.value = [];
 		return;
 	}
-	const removed: number[] = [];
-	for (const note of captured) {
-		const occupant = noteAt(song.value, note.tick, note.layer);
-		if (occupant) removed.push(occupant.id);
+	const byTrack = new Map<number, Note[]>();
+	const slots = new Map<number, Set<string>>();
+	for (const entry of captured) {
+		const list = byTrack.get(entry.track) ?? [];
+		list.push(entry.note);
+		byTrack.set(entry.track, list);
+		const slotSet = slots.get(entry.track) ?? new Set<string>();
+		slotSet.add(`${entry.note.tick}:${entry.note.key}`);
+		slots.set(entry.track, slotSet);
+	}
+	const doomed = new Set<number>();
+	for (const track of song.value.tracks) {
+		const slotSet = slots.get(track.id);
+		if (!slotSet) continue;
+		for (const note of track.notes) if (slotSet.has(`${note.tick}:${note.key}`)) doomed.add(note.id);
 	}
 	const ops: EditOp[] = [];
-	if (removed.length > 0) ops.push({ kind: 'remove-notes', ids: removed });
-	ops.push({ kind: 'add-notes', notes: captured });
+	if (doomed.size > 0) ops.push({ kind: 'remove-notes', ids: [...doomed] });
+	for (const [track, notes] of byTrack) ops.push({ kind: 'add-notes', track, notes });
 	commit(ops);
 	recordedNotes.value = captured;
 	toast(t('toast.performanceRecorded', { count: captured.length }), 'success');
 }
 
-/** First armed layer with no captured note on this tick, so a chord spreads across layers. */
-function freeLayer(tick: number): number {
-	const layers = performanceSettings.value.layers;
-	const taken = new Set(
-		recordedNotes.value.filter((note) => note.tick === tick).map((note) => note.layer),
-	);
-	const free = layers.find((layer) => !taken.has(layer));
-	return free ?? layers[0] ?? Math.min(activeLayer.value, Math.max(0, song.value.layers.length - 1));
+/** The first armed track id, falling back to the active track. */
+function freeTrack(): number | null {
+	const tracks = performanceSettings.value.tracks;
+	const ids = new Set(song.value.tracks.map((track) => track.id));
+	const armed = tracks.find((id) => ids.has(id));
+	if (armed !== undefined) return armed;
+	return ids.has(activeTrack.value) ? activeTrack.value : song.value.tracks[0]?.id ?? null;
 }
 
 /** Beats the count-in accents: the setup's choice, or the song's own time signature when unset. */
@@ -373,14 +387,12 @@ function clampDivision(value: number): number {
 		: 4;
 }
 
-/** Resolves an input set to the open song, falling back to the active layer when none survives. */
+/** Resolves an input set to the open song, falling back to the active track when none survives. */
 function normalizeSettings(input: PerformanceSettings): PerformanceSettings {
-	const count = song.value.layers.length;
-	const layers = [...new Set(input.layers.map((layer) => Math.round(layer)))]
-		.filter((layer) => layer >= 0 && layer < count)
-		.sort((left, right) => left - right);
+	const ids = new Set(song.value.tracks.map((track) => track.id));
+	const tracks = [...new Set(input.tracks.map((track) => Math.round(track)))].filter((id) => ids.has(id));
 	return {
-		layers: layers.length > 0 ? layers : defaultLayers(count),
+		tracks: tracks.length > 0 ? tracks : defaultTracks(),
 		countdownBeats: clampCountdown(input.countdownBeats),
 		metronome: input.metronome,
 		timeSignature: clampSignature(input.timeSignature),
@@ -393,16 +405,17 @@ function normalizeSettings(input: PerformanceSettings): PerformanceSettings {
 	};
 }
 
-/** The layer a pass starts on when the setup was never opened: the one the cursor points at. */
-function defaultLayers(count: number): number[] {
-	if (count === 0) return [];
-	return [Math.min(Math.max(0, activeLayer.value), count - 1)];
+/** The track a pass starts on when the setup was never opened: the active track. */
+function defaultTracks(): number[] {
+	const ids = new Set(song.value.tracks.map((track) => track.id));
+	if (ids.has(activeTrack.value)) return [activeTrack.value];
+	return song.value.tracks[0] ? [song.value.tracks[0].id] : [];
 }
 
-/** One note per slot, the last captured press winning, so a commit cannot add a duplicate. */
-function uniqueSlots(notes: readonly Note[]): Note[] {
-	const bySlot = new Map<string, Note>();
-	for (const note of notes) bySlot.set(slotKey(note.tick, note.layer), note);
+/** One note per track, tick and key, the last captured press winning. */
+function uniqueSlots(entries: readonly RecordedNote[]): RecordedNote[] {
+	const bySlot = new Map<string, RecordedNote>();
+	for (const entry of entries) bySlot.set(`${entry.track}:${entry.note.tick}:${entry.note.key}`, entry);
 	return [...bySlot.values()];
 }
 

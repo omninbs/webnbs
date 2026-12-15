@@ -4,8 +4,8 @@
  * Every command serializes or renders the open document and hands the bytes to the download helper,
  * so a format has one implementation no matter which surface names it. The previous editor asked for
  * a layer, a title or an audio style in a dialog before most of these; those dialogs are not part of
- * this build, so each command writes the dialog's own defaults — its first non-empty layer, its first
- * format and bitrate, the open song's name — rather than inventing a surface here. The lyrics file
+ * this build, so each command writes the dialog's own defaults — its first non-empty track, its first
+ * format and bitrate, the open song's name. The lyrics file
  * reuses the lyric panel's writer, because both doors export the same JSON.
  *
  * The pack and the chart carry what the document owns: lyrics leave through
@@ -15,6 +15,8 @@
 
 import { settledText } from '@/core/lyrics';
 import { serializeNbs } from '@/core/nbs';
+import { flatNotes } from '@/core/song/song';
+import { resolveTrack } from '@/core/tracks/resolve';
 import { buildLyricsJson } from '@/core/project/json-io';
 import type { LyricsJson } from '@/core/project/json-io';
 import type { Song } from '@/core/song/types';
@@ -120,7 +122,7 @@ function batchSongs(): BatchSong[] {
 
 /** Writes the open song as a plain `.nbs`; lyrics need the project pack or the lyrics file. */
 async function exportNbs(): Promise<void> {
-	if (song.value.notes.length === 0) {
+	if (flatNotes(song.value).length === 0) {
 		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
@@ -139,7 +141,7 @@ async function exportNbs(): Promise<void> {
 
 /** Writes the open document as a `.mnb` project pack: the song and its lyrics. */
 async function exportMnb(): Promise<void> {
-	if (song.value.notes.length === 0) {
+	if (flatNotes(song.value).length === 0) {
 		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}
@@ -158,22 +160,23 @@ async function exportMnb(): Promise<void> {
 	}
 }
 
-/** The lowest layer that holds notes, which is the layer the chart dialog opened on. */
-function chartLayer(current: Song): number {
-	return current.notes.reduce((lowest, note) => Math.min(lowest, note.layer), Number.POSITIVE_INFINITY);
+/** The first exposed track that holds notes, which is the track the chart exports. */
+function chartTrack(current: Song): number | null {
+	const track = current.tracks.find((item) => item.exposed && (item.notes.length > 0 || item.clips.length > 0));
+	return track ? track.id : null;
 }
 
-/** Writes one layer as a MusicGroove chart; the dialog's layer and grid defaults are used. */
+/** Writes one track as a MusicGroove chart; the dialog's track and grid defaults are used. */
 async function exportMgsongFile(): Promise<void> {
 	const current = song.value;
-	const layer = chartLayer(current);
-	if (!Number.isFinite(layer)) {
+	const track = chartTrack(current);
+	if (track === null) {
 		toast(t('toast.nothingToExport'), 'error');
 		return;
 	}
 	const tps = Math.min(MGSONG_TPS_MAX, Math.max(1, current.tempo));
 	const chart = buildMgsongChart({
-		notes: current.notes.filter((note) => note.layer === layer),
+		notes: resolveTrack(current, track),
 		tempo: current.tempo,
 		tps,
 		chordFix: 'none',
@@ -194,7 +197,7 @@ async function exportMgsongFile(): Promise<void> {
 
 /** Renders the open song and saves it as MP3, the format and bitrate the audio dialog opened on. */
 async function exportAudio(): Promise<void> {
-	if (song.value.notes.length === 0) {
+	if (flatNotes(song.value).length === 0) {
 		toast(t('toast.noSongToExport'), 'error');
 		return;
 	}

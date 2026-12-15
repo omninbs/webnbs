@@ -15,6 +15,7 @@ import { settledText, type LyricLine } from '@/core/lyrics';
 import { parseProject, serializeProject } from '@/core/project/codec';
 import { createProjectDocument, type ProjectExtras } from '@/core/project/format';
 import type { Song } from '@/core/song/types';
+import { flatNotes } from '@/core/song/song';
 import { loadDraft } from '@/engine/io/storage';
 import {
 	dirty,
@@ -75,7 +76,7 @@ const indexRevision = signal(0);
 
 /** Whether the session holds anything to edit: notes, a file name or pending edits. */
 export function hasOpenContent(): boolean {
-	return song.value.notes.length > 0 || fileName.value !== null || dirty.value;
+	return flatNotes(song.value).length > 0 || fileName.value !== null || dirty.value;
 }
 
 /** Whether the session has something to restore: open content or a draft from the last visit. */
@@ -101,7 +102,7 @@ export function restorableProject(): RestorableProject | null {
 			id: null,
 			name: titleOfSong(draft),
 			savedAt: 0,
-			noteCount: draft.notes.length,
+			noteCount: flatNotes(draft).length,
 		};
 	}
 	const newest = recentDocuments().find((entry) => !entry.missing);
@@ -147,7 +148,7 @@ export function saveDocumentToHistory(): boolean {
 	};
 	const openId = storedId.value;
 	// An untouched blank document has nothing worth a row, but a stored empty one keeps its row.
-	if (revision.song.notes.length === 0) return openId !== null;
+	if (flatNotes(revision.song).length === 0) return openId !== null;
 	if (openId !== null && isSameRevision(revision)) return true;
 	const fileId = openId ?? createFileId();
 	if (!writeBody(fileId, revision)) return openId !== null;
@@ -156,7 +157,7 @@ export function saveDocumentToHistory(): boolean {
 		name: titleOfSong(revision.song),
 		date: new Date().toLocaleString(),
 		ts: Date.now(),
-		size: revision.song.notes.length,
+		size: flatNotes(revision.song).length,
 		tempo: revision.song.tempo,
 	});
 	lastWritten = revision;
@@ -222,7 +223,7 @@ function titleOfSong(value: Song): string {
 /** The draft the last visit left behind, when it holds notes worth recovering. */
 function recoverableDraft(): Song | null {
 	const draft = loadDraft();
-	return draft !== null && draft.notes.length > 0 ? draft : null;
+	return draft !== null && flatNotes(draft).length > 0 ? draft : null;
 }
 
 /** The file shape of a revision's extras: lyrics without session ids. */

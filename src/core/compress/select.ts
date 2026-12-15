@@ -17,7 +17,7 @@
  * that sorts late is still taken.
  */
 
-import type { Note } from '../song/types';
+import type { ViewNote as Note } from '../tracks/view';
 import type { CompressModel, CompressRule } from './types';
 import {
 	COST_CEILING_BASE,

@@ -7,10 +7,10 @@
  * Failures (quota, private mode, unparsable payload) degrade to "no draft" instead of blocking boot.
  */
 
-import type { Note, Song } from '@/core/song/types';
+import type { Clip, Note, Song, Track } from '@/core/song/types';
 
 const DRAFT_KEY = 'webnbs.draft';
-const DRAFT_VERSION = 1;
+const DRAFT_VERSION = 2;
 
 interface Draft {
 	version: number;
@@ -32,7 +32,7 @@ export function loadDraft(): Song | null {
 		const raw = localStorage.getItem(DRAFT_KEY);
 		if (!raw) return null;
 		const draft = JSON.parse(raw) as Draft;
-		if (draft.version !== DRAFT_VERSION || !Array.isArray(draft.song.notes)) return null;
+		if (draft.version !== DRAFT_VERSION || !Array.isArray(draft.song.tracks)) return null;
 		return reviveSong(draft.song);
 	} catch {
 		return null;
@@ -47,10 +47,16 @@ export function clearDraft(): void {
 	}
 }
 
-/** Restores the note ids as a set the allocator can continue from. */
+/** Restores the track, note and clip lists so the allocator can continue from every id. */
 function reviveSong(song: Song): Song {
-	const notes = song.notes.filter((note): note is Note => typeof note.id === 'number');
-	return { ...song, notes, layers: song.layers ?? [], instruments: song.instruments ?? [] };
+	const tracks: Track[] = song.tracks
+		.filter((track): track is Track => typeof track?.id === 'number')
+		.map((track) => ({
+			...track,
+			notes: track.notes.filter((note): note is Note => typeof note.id === 'number'),
+			clips: (track.clips ?? []).filter((clip): clip is Clip => typeof clip.id === 'number'),
+		}));
+	return { ...song, tracks, instruments: song.instruments ?? [] };
 }
 
 /** Writes the draft at most once per window; the latest document always wins. */

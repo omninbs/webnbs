@@ -1,7 +1,7 @@
 /**
  * Find and replace surface over the open song.
  *
- * The dialog is the legacy panel's row ladder: instrument, pitch, layer, time and velocity filters,
+ * The dialog is the legacy panel's row ladder: instrument, pitch, track, time and velocity filters,
  * a result bar that steps the transport, and an optional replacement half. Every condition reads
  * and writes the shared query in `app/commands/find.ts`, so the panel and `find.next` never keep
  * two different cursors.
@@ -30,6 +30,7 @@ import {
 import { t } from '@/app/i18n';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { song } from '@/app/store/document';
+import { flatNotes } from '@/core/song/song';
 import { instrumentColor } from '@/core/song/palette';
 import { KEY_MAX, KEY_MIN, VANILLA_INSTRUMENTS, type Song } from '@/core/song/types';
 import { Button, Dialog, Icon } from '@/ui/primitives';
@@ -57,7 +58,7 @@ function keyLabel(key: number): string {
 function instrumentChoices(source: Song): InstrumentChoice[] {
 	const ids = new Set<number>();
 	for (let id = 0; id < VANILLA_INSTRUMENTS.length; id += 1) ids.add(id);
-	for (const note of source.notes) ids.add(note.instrument);
+	for (const note of flatNotes(source)) ids.add(note.instrument);
 	for (const instrument of source.instruments) ids.add(instrument.id);
 	return [...ids]
 		.sort((left, right) => left - right)
@@ -421,19 +422,19 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 				<span class="find-row-label">{t('dialog.find.track')}</span>
 				<select
 					class="find-num"
-					id="find-layer"
+					id="find-track"
 					style="flex:1 1 auto;width:auto"
 					aria-label={t('dialog.find.track')}
-					value={query.layer === null ? '' : String(query.layer)}
+					value={query.track === null ? '' : String(query.track)}
 					onChange={(event) => {
 						const value = event.currentTarget.value;
-						setFindQuery({ layer: value === '' ? null : Number(value) });
+						setFindQuery({ track: value === '' ? null : Number(value) });
 					}}
 				>
 					<option value="">{t('dialog.all')}</option>
-					{song.value.layers.map((layer, layerIndex) => (
-						<option key={layer.id} value={String(layerIndex)}>
-							{layer.name || `${t('dialog.find.track')} ${layerIndex + 1}`}
+					{song.value.tracks.map((track, trackIndex) => (
+						<option key={track.id} value={String(track.id)}>
+							{track.name || `${t('dialog.find.track')} ${trackIndex + 1}`}
 						</option>
 					))}
 				</select>

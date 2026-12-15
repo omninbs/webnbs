@@ -25,3 +25,115 @@
 		padding: 4px var(--space-2);
 	}
 }
+
+/* Track view: settings panel beside the embedded pitch-roll surface. */
+.nbs-track-view {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	overflow: hidden;
+}
+
+.nbs-track-view .track-settings-panel {
+	flex: 0 0 240px;
+	min-width: 0;
+	overflow-y: auto;
+	border-right: 1px solid var(--ctrl-stroke-default);
+	background: rgba(0, 0, 0, 0.18);
+}
+
+.nbs-track-view .track-settings-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 8px;
+}
+
+.nbs-track-view .track-settings-row {
+	display: flex;
+	align-items: flex-end;
+	gap: 8px;
+}
+
+.nbs-track-view .track-settings-row > * {
+	flex: 1 1 0;
+	min-width: 0;
+}
+
+.nbs-track-view .track-settings-checks {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nbs-track-view .track-settings-empty {
+	font-size: 11px;
+	color: var(--text-tertiary);
+}
+
+.nbs-track-view .track-clip-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.nbs-track-view .track-clip-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+}
+
+.nbs-track-view .track-clip-source {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
+	background: none;
+	border: none;
+	color: var(--text-primary);
+	cursor: pointer;
+	padding: 2px 0;
+}
+
+.nbs-track-view .track-clip-meta {
+	flex: none;
+	color: var(--text-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.nbs-track-view .track-view-link {
+	display: block;
+	width: 100%;
+	text-align: left;
+	font-size: 11px;
+	padding: 3px 6px;
+	color: var(--text-secondary);
+	background: none;
+	border: none;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+.nbs-track-view .track-view-link:hover,
+.nbs-track-view .track-view-link.active {
+	background: rgba(111, 169, 230, 0.16);
+	color: var(--text-primary);
+}
+
+.toolbar-view-select {
+	max-width: 150px;
+	min-width: 76px;
+	height: 22px;
+	padding: 0 4px;
+	font-size: 11px;
+	background: var(--ctrl-fill-default);
+	color: var(--text-primary);
+	border: 1px solid var(--ctrl-stroke-default);
+	border-radius: 4px;
+}

@@ -22,7 +22,6 @@ import {
 	placeNoteAt,
 	pointOf,
 	pointerIdOf,
-	removeNotesByIds,
 	ROLL_OVERLAY_IDS,
 	selectNote,
 	selectedIds,
@@ -181,38 +180,15 @@ export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: num
 	if (moves.length > 0) roll._intents?.onMoveNotes?.(moves);
 }
 
-/** Release: commits the preview target cells to the notes and clears any other note on those cells. */
+/** Release: commits the preview target cells; tracks are multisets, so moving never deletes a covered note. */
 export function finalizeDragMove(roll: Roll): void {
 	const preview = previewOf(roll);
 	if (preview?.moved) {
 		moveSelectedNotes(roll, preview.targetTick - preview.baseTick, preview.targetLayer - preview.baseLayer);
 	}
-	removeOverlappedNotes(roll);
 	roll._dragNoteStart = {};
 	roll._dragPreview = null;
 	roll._intents?.onNotesChanged?.(selectedNotesOf(roll));
-}
-
-/** One note per cell: after a move, delete the unselected notes it covered and the selected notes that overlapped. */
-export function removeOverlappedNotes(roll: Roll): void {
-	const positions: Record<string, boolean> = {};
-	const duplicates: string[] = [];
-	for (const id of Object.keys(roll.selectedNotes)) {
-		const index = indexOfNote(roll, id);
-		if (index < 0) continue;
-		const note = roll.notes[index];
-		const key = note.tick + '_' + note.layer;
-		if (positions[key]) duplicates.push(id);
-		else positions[key] = true;
-	}
-	const covered: string[] = [];
-	for (const note of roll.notes) {
-		if (!note.id || roll.selectedNotes[note.id]) continue;
-		if (positions[note.tick + '_' + note.layer]) covered.push(note.id);
-	}
-	const remove = duplicates.concat(covered);
-	if (remove.length === 0) return;
-	removeNotesByIds(roll, remove);
 }
 
 /** Drag preview state (the field is typed `Record<string, unknown>`; this is its shape). */

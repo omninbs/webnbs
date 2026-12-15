@@ -11,6 +11,7 @@
 import { runCommand } from '@/app/commands';
 import { t } from '@/app/i18n';
 import { song } from '@/app/store/document';
+import { contentLength, flatNotes } from '@/core/song/song';
 import { playing, position } from '@/app/store/transport';
 import { currentInstrument } from '@/app/store/selection';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
@@ -57,10 +58,10 @@ export function StatusBar() {
 					<Icon name="Square" solid />
 				</button>
 				<span id="progress-time" style="font-family:var(--font-family-mono);font-size:11px;white-space:nowrap">
-					{`${formatTick(position.value)} / ${document.length} tick`}
+					{`${formatTick(position.value)} / ${contentLength(document)} tick`}
 				</span>
 				<span id="note-count" style="font-size:11px;color:var(--text-tertiary)">
-					{`${t('unit.note')}: ${document.notes.length}`}
+					{`${t('unit.note')}: ${flatNotes(document).length}`}
 				</span>
 			</div>
 

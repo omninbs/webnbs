@@ -13,7 +13,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import { song } from '@/app/store/document';
-import { activeLayer, selectedNotes } from '@/app/store/selection';
+import { activeTrack, selectedNotes } from '@/app/store/selection';
 import { playing, position } from '@/app/store/transport';
 import { tool } from '@/app/store/tool';
 import { Icon } from '@/ui/primitives';
@@ -40,8 +40,8 @@ export function PianoRollView() {
 	}, [selectedNotes.value]);
 
 	useEffect(() => {
-		handle.current?.setActiveLayer(activeLayer.value);
-	}, [activeLayer.value]);
+		handle.current?.setActiveTrack(activeTrack.value);
+	}, [activeTrack.value]);
 
 	useEffect(() => {
 		handle.current?.setTool(tool.value);

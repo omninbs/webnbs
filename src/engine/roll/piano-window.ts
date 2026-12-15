@@ -16,7 +16,7 @@
  * here, and the painter and the gestures only read what this module published.
  */
 
-import type { Song } from '@/core/song/types';
+import type { ViewSong as Song } from '@/core/tracks/view';
 import { KEY_MAX } from '@/core/song/types';
 import type { HintSource, HintSpot, RollHint } from './hints';
 import { KEY_WINDOW, keyOf, registerOf, rowOf } from '@/core/music/register';
@@ -89,6 +89,15 @@ export interface PianoWindowLabels {
 	grid: readonly [string, string, string];
 }
 
+/** One note sound the view asks the shell to audition. */
+export interface PianoAudition {
+	instrument: number;
+	key: number;
+	velocity: number;
+	pan: number;
+	detune: number;
+}
+
 /** Everything a gesture or chrome press asks the caller to do. */
 export interface PianoWindowIntents {
 	onPlaceNotes(notes: readonly PianoPlacement[]): void;
@@ -98,7 +107,7 @@ export interface PianoWindowIntents {
 	onSeek(tick: number): void;
 	/** Structured feedback for the shell's hint bubble; the surface never names a word. */
 	onHint?(hint: RollHint, source: HintSource, spot?: HintSpot | null): void;
-	onPreview(instrument: number, key: number): void;
+	onPreview(sound: PianoAudition): void;
 	onSetVelocity(ids: readonly number[], velocity: number): void;
 	onToolChange(tool: PianoWindowTool): void;
 	onLayerChange(layer: number): void;
@@ -117,6 +126,7 @@ export interface PianoWindowOptions extends PianoWindowIntents {
 	playing: boolean;
 	tool: PianoWindowTool;
 	onlyCurrent: boolean;
+	readOnly?: boolean;
 	tracks: readonly PianoWindowChoice[];
 	instruments: readonly PianoWindowChoice[];
 	labels: PianoWindowLabels;
@@ -134,6 +144,7 @@ export interface PianoWindowHandle {
 	flashNote(instrument: number, key: number, soundingMs: number): void;
 	setTool(tool: PianoWindowTool): void;
 	setOnlyCurrent(onlyCurrent: boolean): void;
+	setReadOnly(readOnly: boolean): void;
 	setChoices(
 		tracks: readonly PianoWindowChoice[],
 		instruments: readonly PianoWindowChoice[],
@@ -171,6 +182,7 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 		playhead: options.playhead,
 		tool: options.tool,
 		onlyCurrent: options.onlyCurrent,
+		readOnly: options.readOnly === true,
 		camera: { leftTick: 0, topKey: KEY_MAX, pxPerTick: 14, pxPerKey: DEFAULT_ROW_HEIGHT },
 		size: { width: 0, height: 0 },
 		velocitySize: { width: 0, height: 0 },
@@ -309,6 +321,11 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 			if (onlyCurrent === scene.onlyCurrent) return;
 			scene.onlyCurrent = onlyCurrent;
 			syncFilter();
+			invalidate();
+		},
+		setReadOnly(readOnly) {
+			if (readOnly === scene.readOnly) return;
+			scene.readOnly = readOnly;
 			invalidate();
 		},
 		setChoices(nextTracks, nextInstruments) {

@@ -240,7 +240,7 @@ export function renameAudioLane(lane: number, name: string): boolean {
 	return true;
 }
 
-/** Places one lane under another NBS layer, reordering the row list and remapping its clips. */
+/** Places one lane under another track row, reordering the row list and remapping its clips. */
 export function moveAudioLane(lane: number, after: number | null): boolean {
 	const index = clampLane(lane);
 	const lanes = [...audioLanes.value];
@@ -441,9 +441,9 @@ function laneInsertIndex(lanes: readonly AudioLane[], after: number): number {
 	return lanes.length;
 }
 
-/** An insertion position clamped to the song's NBS layers; `null` means under the last one. */
+/** An insertion position clamped to the song's tracks; `null` means under the last one. */
 function clampAfter(after: number | null): number {
-	const last = Math.max(0, song.value.layers.length) - 1;
+	const last = Math.max(0, song.value.tracks.length) - 1;
 	if (after === null || !Number.isFinite(after)) return last;
 	return Math.max(-1, Math.min(last, Math.round(after)));
 }

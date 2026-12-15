@@ -2,21 +2,33 @@
  * What the user is pointing at, shared by every panel and the roll surface.
  *
  * Selection is a set of note ids rather than positions, so an edit that moves or transposes notes
- * never silently selects different ones; the cursor and active layer are separate because they
+ * never silently selects different ones; the cursor and active track are separate because they
  * outlive a selection.
  *
  * Reads are reactive signals; the mutators below are the only writers, so the invariant "the cursor
  * is part of the selection" holds on every path instead of only the ones that remembered it.
  */
 
-import { computed, signal } from '@preact/signals';
+import { computed, effect, signal } from '@preact/signals';
 import { survivingIds } from '@/app/editing/selection';
 import { song } from './document';
 
 export const selectedNotes = signal<ReadonlySet<number>>(new Set());
 export const activeNote = signal<number | null>(null);
-export const activeLayer = signal(0);
+/** The current track id; 0 means no track is selected. */
+export const activeTrack = signal(song.value.tracks[0]?.id ?? 0);
 export const currentInstrument = signal(0);
+
+// A loaded document may not contain the previous ids; pull the cursor back into the document.
+effect(() => {
+	const current = song.value;
+	const surviving = survivingIds(current, selectedNotes.value);
+	if (surviving.size !== selectedNotes.value.size) selectedNotes.value = surviving;
+	if (activeNote.value !== null && !surviving.has(activeNote.value)) activeNote.value = null;
+	if (!current.tracks.some((track) => track.id === activeTrack.value)) {
+		activeTrack.value = current.tracks[0]?.id ?? 0;
+	}
+});
 
 export const selectionCount = computed(() => selectedNotes.value.size);
 
@@ -74,9 +86,9 @@ export function clearSelection(): void {
 	activeNote.value = null;
 }
 
-/** Moves the cursor to a layer, so a new note lands there; no layer index is negative. */
-export function setActiveLayer(layer: number): void {
-	activeLayer.value = Math.max(0, Math.round(layer));
+/** Points editing at one track id; the store accepts any id and reconcile keeps it valid. */
+export function setActiveTrack(id: number): void {
+	activeTrack.value = Number.isFinite(id) ? Math.round(id) : 0;
 }
 
 /** Arms an instrument for the next note; the wire id is a whole number and never negative. */
@@ -95,7 +107,7 @@ export function reconcileSelection(): void {
 	const surviving = survivingIds(current, selectedNotes.value);
 	if (surviving.size !== selectedNotes.value.size) selectedNotes.value = surviving;
 	if (activeNote.value !== null && !surviving.has(activeNote.value)) activeNote.value = null;
-	if (activeLayer.value >= current.layers.length) {
-		setActiveLayer(current.layers.length - 1);
+	if (!current.tracks.some((track) => track.id === activeTrack.value)) {
+		setActiveTrack(current.tracks[0]?.id ?? 0);
 	}
 }

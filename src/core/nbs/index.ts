@@ -11,17 +11,18 @@
  * else degrades to a warning.
  */
 
-import { contentLength, createLayer, reseedIds, takeId } from '@/core/song/song';
+import { contentLength, createNote, createTrack, reseedIds } from '@/core/song/song';
 import {
 	KEY_MAX,
 	KEY_MIN,
 	PAN_CENTER,
 	VELOCITY_MAX,
 	type Instrument,
-	type Layer,
-	type Note,
 	type Song,
+	type Track,
 } from '@/core/song/types';
+import { formatTrack } from '@/core/tracks/format';
+import { resolveTrack } from '@/core/tracks/resolve';
 import * as rsnbs from './rsnbs';
 
 export { CUSTOM_INSTRUMENT_BASE } from './rsnbs';
@@ -104,23 +105,37 @@ function toBytes(song: Song, options: SerializeNbsOptions): Uint8Array {
 // ++++++++++++============++++++++++++============++++++++++++============
 
 function toDocument(decoded: rsnbs.Song, report: (message: string) => void): Song {
-	const layers = toDocumentLayers(decoded.layers);
-	const notes: Note[] = [];
+	const wireLayers = decoded.layers.length > 0 ? decoded.layers : [];
+	const groups = groupWireLayers(wireLayers);
+	const tracks: Track[] = [];
+	const layerTrack: Track[] = [];
+	for (const group of groups) {
+		const first = wireLayers[group[0]];
+		const track = createTrack(first?.name ?? '');
+		track.volume = clamp(first?.volume ?? 100, 0, VELOCITY_MAX);
+		track.pan = PAN_CENTER + clamp(first?.panning ?? 0, -PAN_CENTER, PAN_CENTER);
+		track.muted = first?.disabled ?? false;
+		tracks.push(track);
+		for (const layerIndex of group) layerTrack[layerIndex] = track;
+	}
+	if (tracks.length === 0) tracks.push(createTrack('Track 1'));
+	const fallback = tracks[0];
 	let lastTick = 0;
 	for (const [position, note] of decoded.notes.entries()) {
-		if (position.layer >= layers.length) {
-			report(`a note sits on layer ${position.layer} but the file has ${layers.length}; moved to the last layer`);
+		if (position.layer >= layerTrack.length) {
+			report(`a note sits on layer ${position.layer} but the file has ${layerTrack.length}; moved to the last track`);
 		}
-		notes.push({
-			id: takeId(),
-			tick: position.tick,
-			layer: Math.min(position.layer, layers.length - 1),
-			instrument: note.instrument,
-			key: clampWarn(note.key, KEY_MIN, KEY_MAX, report, 'note key'),
-			velocity: note.velocity,
-			pan: note.panning + PAN_CENTER,
-			detune: clampWarn(note.pitch, -DETUNE_LIMIT, DETUNE_LIMIT, report, 'note detune'),
-		});
+		const track = layerTrack[Math.min(position.layer, layerTrack.length - 1)] ?? fallback;
+		track.notes.push(
+			createNote({
+				tick: position.tick,
+				instrument: note.instrument,
+				key: clampWarn(note.key, KEY_MIN, KEY_MAX, report, 'note key'),
+				velocity: note.velocity,
+				pan: note.panning + PAN_CENTER,
+				detune: clampWarn(note.pitch, -DETUNE_LIMIT, DETUNE_LIMIT, report, 'note detune'),
+			}),
+		);
 		lastTick = Math.max(lastTick, position.tick);
 	}
 	return {
@@ -137,21 +152,25 @@ function toDocument(decoded: rsnbs.Song, report: (message: string) => void): Son
 			count: decoded.header.maxLoopCount,
 			start: decoded.header.loopStart,
 		},
-		layers,
-		notes,
+		tracks,
 		instruments: toDocumentInstruments(decoded.customInstruments, report),
 	};
 }
 
-function toDocumentLayers(layers: rsnbs.Layer[]): Layer[] {
-	if (layers.length === 0) return [createLayer('')];
-	return layers.map((layer) => ({
-		id: takeId(),
-		name: layer.name,
-		volume: layer.volume,
-		pan: layer.panning + PAN_CENTER,
-		locked: layer.disabled,
-	}));
+/** Groups wire layers that share a named voice, preserving layer order. */
+function groupWireLayers(layers: readonly rsnbs.Layer[]): number[][] {
+	const groups: number[][] = [];
+	let previous: { name: string; volume: number; panning: number; disabled: boolean } | null = null;
+	for (let index = 0; index < layers.length; index++) {
+		const layer = layers[index];
+		const name = layer.name.trim();
+		const same = previous !== null && name !== '' && previous.name === name
+			&& previous.volume === layer.volume && previous.panning === layer.panning && previous.disabled === layer.disabled;
+		if (same) groups[groups.length - 1].push(index);
+		else groups.push([index]);
+		previous = name === '' ? null : { name, volume: layer.volume, panning: layer.panning, disabled: layer.disabled };
+	}
+	return groups;
 }
 
 function toDocumentInstruments(instruments: rsnbs.CustomInstrument[], report: (message: string) => void): Instrument[] {
@@ -165,8 +184,7 @@ function toDocumentInstruments(instruments: rsnbs.CustomInstrument[], report: (m
 }
 
 function fromDocument(song: Song, report: (message: string) => void): rsnbs.Song {
-	const layers = toWireLayers(song);
-	const notes = toWireNotes(song, layers.length, report);
+	const { layers, notes } = toWire(song, report);
 	return {
 		header: {
 			version: rsnbs.VERSION_LATEST,
@@ -197,58 +215,77 @@ function fromDocument(song: Song, report: (message: string) => void): rsnbs.Song
 	};
 }
 
-/** Layers covering every note, so no note is written onto a layer the file does not declare. */
-function toWireLayers(song: Song): rsnbs.Layer[] {
-	let count = Math.min(song.layers.length, MAX_SHORT);
-	for (const note of song.notes) {
-		if (!Number.isFinite(note.layer)) continue;
-		count = Math.min(Math.max(count, Math.floor(note.layer) + 1), MAX_SHORT);
-	}
+/** Builds wire layers and notes from exposed tracks, flattening clips and formatting layers. */
+function toWire(song: Song, report: (message: string) => void): { layers: rsnbs.Layer[]; notes: rsnbs.Notes } {
 	const layers: rsnbs.Layer[] = [];
-	for (let index = 0; index < count; index++) {
-		const layer = song.layers[index];
-		layers.push(
-			layer
-				? {
-						name: layer.name,
-						disabled: layer.locked,
-						volume: clamp(layer.volume, 0, VELOCITY_MAX),
-						panning: clamp(layer.pan - PAN_CENTER, -PAN_CENTER, PAN_CENTER),
-					}
-				: { name: '', disabled: false, volume: VELOCITY_MAX, panning: 0 },
-		);
-	}
-	return layers;
-}
-
-function toWireNotes(song: Song, layerCount: number, report: (message: string) => void): rsnbs.Notes {
 	const notes = new rsnbs.Notes();
-	for (const note of song.notes) {
-		const tick = Number.isFinite(note.tick) ? Math.floor(note.tick) : 0;
-		if (tick < 0) {
-			report(`the note at tick ${tick} sits before the origin; the wire format cannot store it, so it was dropped`);
-			continue;
-		}
-		const layer = clamp(note.layer, 0, Math.max(layerCount - 1, 0));
-		if (notes.get(tick, layer)) {
-			report(`a second note sits on tick ${tick}, layer ${layer}; the format holds one, so it was dropped`);
-			continue;
-		}
-		notes.insert(tick, layer, {
-			instrument: clamp(note.instrument, 0, MAX_BYTE),
-			key: clamp(note.key, KEY_MIN, KEY_MAX),
-			velocity: clamp(note.velocity, 0, VELOCITY_MAX),
-			panning: clamp(note.pan - PAN_CENTER, -PAN_CENTER, PAN_CENTER),
-			pitch: clamp(note.detune, -DETUNE_LIMIT, DETUNE_LIMIT),
+	for (const track of song.tracks) {
+		if (!track.exposed) continue;
+		const resolved = resolveTrack(song, track.id);
+		const indexed = resolved.map((entry, index) => {
+			const { topTrack: _top, sourceTrack: _source, gain: _gain, ...note } = entry;
+			return { ...note, id: index };
 		});
+		const tempSong: Song = {
+			...song,
+			tracks: [{ ...track, notes: indexed, clips: [] }],
+		};
+		let formatted = formatTrack(tempSong, track.id, new Map([[track.id, { start: 0, end: 1 }]]));
+		if (formatted.length === 0) formatted = [{ index: 0, items: [] }];
+		for (const formattedLayer of formatted) {
+			if (layers.length >= MAX_SHORT) {
+				report(`the song exceeds ${MAX_SHORT} layers; later layers were dropped`);
+				break;
+			}
+			const wireLayer = {
+				name: track.name,
+				disabled: track.muted,
+				volume: clamp(track.volume, 0, VELOCITY_MAX),
+				panning: clamp(track.pan - PAN_CENTER, -PAN_CENTER, PAN_CENTER),
+			};
+			const layerIndex = layers.length;
+			layers.push(wireLayer);
+			for (const item of formattedLayer.items) {
+				if (item.kind !== 'note') continue;
+				const resolvedNote = resolved[item.note.id];
+				if (!resolvedNote) continue;
+				const tick = Number.isFinite(resolvedNote.tick) ? Math.floor(resolvedNote.tick) : 0;
+				if (tick < 0) {
+					report(`the note at tick ${tick} sits before the origin; the wire format cannot store it, so it was dropped`);
+					continue;
+				}
+				if (!Number.isInteger(resolvedNote.tick)) {
+					report(`the note at tick ${resolvedNote.tick} was quantised to tick ${tick}`);
+				}
+				if (notes.get(tick, layerIndex)) {
+					report(`another note already occupies tick ${tick} on layer ${layerIndex}; the duplicate was dropped`);
+					continue;
+				}
+				const topGain = clamp(track.volume, 0, VELOCITY_MAX) / VELOCITY_MAX;
+				const innerGain = topGain > 0 ? resolvedNote.gain / topGain : 0;
+				const panning = clamp(resolvedNote.pan - (track.pan - PAN_CENTER) - PAN_CENTER, -PAN_CENTER, PAN_CENTER);
+				notes.insert(tick, layerIndex, {
+					instrument: clamp(resolvedNote.instrument, 0, MAX_BYTE),
+					key: clamp(resolvedNote.key, KEY_MIN, KEY_MAX),
+					velocity: clamp(resolvedNote.velocity * innerGain, 0, VELOCITY_MAX),
+					panning,
+					pitch: clamp(resolvedNote.detune, -DETUNE_LIMIT, DETUNE_LIMIT),
+				});
+			}
+		}
+		if (layers.length >= MAX_SHORT) break;
 	}
-	return notes;
+	if (layers.length === 0) layers.push({ name: '', disabled: false, volume: VELOCITY_MAX, panning: 0 });
+	return { layers, notes };
 }
 
 /** Dense slot list, so a note that references a slot keeps that slot's position on the wire. */
 function toWireInstruments(song: Song): rsnbs.CustomInstrument[] {
 	const slots: (rsnbs.CustomInstrument | undefined)[] = [];
-	for (const note of song.notes) reserveSlots(slots, slotOf(note.instrument));
+	for (const track of song.tracks) {
+		if (!track.exposed) continue;
+		for (const note of resolveTrack(song, track.id)) reserveSlots(slots, slotOf(note.instrument));
+	}
 	for (const instrument of song.instruments) {
 		const slot = slotOf(instrument.id);
 		if (slot < 0 || slot >= rsnbs.MAX_CUSTOM_INSTRUMENTS) continue;

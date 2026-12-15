@@ -1,12 +1,9 @@
 /**
- * The seam between the editor's state and the canvas surface.
+ * The seam between the track document and the derived-row canvas surface.
  *
- * The surface is engine-side and knows nothing about stores; the app knows nothing about canvases.
- * This adapter is the one place they meet: it pushes a song, a selection, a tool and a playhead into
- * the surface, and turns every edit a gesture asks for into one document operation.
- *
- * A gesture is one undo step: the surface reports the whole outcome of a drag, a paste or a delete
- * once, and the commit below batches what it reports.
+ * Tracks are formatted into temporary display rows before they reach the engine, and every intent the
+ * canvas reports maps its row back to the owning track. The surface never knows about tracks; the
+ * document never stores its rows.
  */
 
 import { effect } from '@preact/signals';
@@ -16,7 +13,7 @@ import type { RollPaintState } from '@/engine/roll/paint-notes';
 import type { NoteDisplayConfig as EngineNoteDisplay } from '@/engine/roll/config';
 import type { NoteDisplayConfig as AppNoteDisplay } from '@/app/store/display';
 import { setRollIntents } from '@/engine/roll/interactions';
-import type { NoteMove, RollIntents } from '@/engine/roll/interactions';
+import type { RollIntents } from '@/engine/roll/interactions';
 import { commit, song } from '@/app/store/document';
 import { currentInstrument, selectedNotes, setSelection } from '@/app/store/selection';
 import { seek, followPlayhead } from '@/app/store/transport';
@@ -47,12 +44,15 @@ import {
 } from '@/app/store/display';
 import { addLyricLane } from '@/app/store/lyrics';
 import { openMenu, type MenuItem } from '@/app/store/menu';
+import { toast } from '@/app/store/ui';
 import { runCommand } from '@/app/commands';
 import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
-import { deleteLayer, moveLayer, renameLayer } from '@/app/commands/layers';
-import { contentLength, contentStart, createLayer, createNote, noteAt } from '@/core/song/song';
-import type { EditOp } from '@/core/edit/ops';
-import type { Layer, Song } from '@/core/song/types';
+import { addTrack, deleteTrack, moveTrack, renameTrack, trackReferrers } from '@/app/commands/tracks';
+import { addNotesToTracks } from '@/app/editing/notes';
+import { setActiveTrack } from '@/app/store/selection';
+import { contentLength, contentStart } from '@/core/song/song';
+import { firstRowOf, trackAtRow, viewSong, type ViewSong } from '@/core/tracks/view';
+import type { Song } from '@/core/song/types';
 import type { Tool } from '@/app/store/tool';
 import { registersOf } from '@/core/music/register';
 import { timebaseOf } from '@/core/music';
@@ -61,29 +61,29 @@ import { timebaseOf } from '@/core/music';
 export interface RollHandle {
 	setSong(song: Song): void;
 	setSelection(ids: ReadonlySet<number>): void;
-	setActiveLayer(layer: number): void;
+	setActiveTrack(trackId: number): void;
 	setTool(tool: Tool): void;
 	setPlaying(playing: boolean): void;
 	setPosition(tick: number): void;
-	/** Collapses or expands the left track panel, the way the panel chevron does. */
 	toggleTrackPanel(): void;
-	/** The mounted surface, so the host can reach a surface call the handle does not wrap. */
 	readonly roll: Roll;
 	dispose(): void;
 }
 
-/** Maps the app's stored note-display preference onto the engine's versioned shape. */
 function displayConfig(source: AppNoteDisplay): EngineNoteDisplay {
 	return { ...source, v: source.version } as unknown as EngineNoteDisplay;
 }
 
-/** Mounts the roll on a canvas and returns the handle the view uses for the rest of its life. */
+function rowTrack(view: ViewSong, row: number, fromRow?: number): number | null {
+	return trackAtRow(view, row, fromRow);
+}
+
 export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	const roll: Roll = createRoll(canvas);
-	// The app drives this canvas from now on; no page keeps a camera of its own beside it.
+	let view = viewSong(song.value, false, true);
 	const releaseSurface = attachCanvasSurface(roll);
 	const releaseHintSpot = attachFocusSpot(() => roll.focusSpot());
-	setRollIntents(roll, intents(roll));
+	setRollIntents(roll, intents(roll, () => view));
 	const stopAudio = watchAudioToRoll(roll);
 	const stopDisplay = effect(() => {
 		const paint = roll as Roll & RollPaintState;
@@ -101,7 +101,6 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 		roll.setFollow(followPlayhead.value);
 		roll.trackHighlightColorEnabled = trackHighlightColor.value;
 		roll.trackHighlightPositionMode = trackHighlightPosition.value;
-		// The track panel is opaque: nothing behind it shows through the rows the user edits.
 		roll.setTrackHighlightEnabled(preferences.value.trackHighlight);
 		roll.requestFullRedraw();
 	});
@@ -110,13 +109,10 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 		roll.setTimelinePosition(timelinePosition.value);
 		roll.setTimelineMapMode(timelineMapMode.value);
 	});
-	// Solo is the mixer store's; the panel only draws the rows that store names.
 	const stopSolo = effect(() => roll.setSoloedLayers(soloedRows.value));
-	/** Whether the surface has framed the document since it was measured. */
 	let framed = false;
 	const observer = new ResizeObserver(() => {
 		roll._setupCanvas();
-		// The first real extent is the first moment a fit has something to measure against.
 		if (!framed && roll.size().width > 1) {
 			framed = true;
 			frameSong();
@@ -127,16 +123,16 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 
 	return {
 		setSong(next) {
-			pushSong(roll, next);
-			// A new layer list gets fresh info rows, so the session's solo set is re-applied over them.
+			view = viewSong(next, false, true);
+			pushSong(roll, next, view);
 			roll.setSoloedLayers(soloedRows.value);
 			roll.requestFullRedraw();
 		},
 		setSelection(ids) {
 			pushSelection(roll, ids);
 		},
-		setActiveLayer(layer) {
-			roll._highlightLayer = layer;
+		setActiveTrack(trackId) {
+			roll._highlightLayer = firstRowOf(view, trackId);
 			roll.requestRender();
 		},
 		setTool(next) {
@@ -147,7 +143,6 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 			if (playing) roll._startPlayLoop();
 			else {
 				roll._stopPlayLoop();
-				// Stopping the transport ends any scrub in flight, so a held pointer cannot keep time moving.
 				roll._isDraggingPlayhead = false;
 				roll._isTimelineDrag = false;
 			}
@@ -177,30 +172,30 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	};
 }
 
-/** Puts a song on the surface: note list, layer count and one info row per layer. */
-function pushSong(roll: Roll, source: Song): void {
-	roll.trackCount = source.layers.length;
+/** Puts the derived view rows on the surface. */
+function pushSong(roll: Roll, source: Song, view: ViewSong): void {
+	roll.trackCount = view.layers.length;
 	roll.totalTicks = contentLength(source);
-	// The floor may sit left of zero; the surface owns the camera that shows it.
 	roll.setContentStart(contentStart(source));
 	roll.setTimebase(timebaseOf(source.timeSignature));
-	roll.setNotesData(notesOf(source));
+	roll.setNotesData(notesOf(view));
 	roll.registers = registersOf(source);
-	source.layers.forEach((layer, index) => {
-		roll.setTrackInfo(index, {
-			name: layer.name,
-			// The document calls a silenced layer `locked`; the panel calls that row muted.
-			muted: layer.locked,
-			// Solo is not document state, so the row keeps the session's mirror until it is re-applied.
-			solo: roll.getTrackInfo(index).solo,
-			volume: layer.volume,
-		});
+	view.layers.forEach((layer, index) => {
+		const readOnly = layer.separator === true || layer.primary === false;
+		roll.setTrackInfo(index, readOnly
+			? { name: '', muted: layer.locked, solo: false, volume: 0, readOnly: true }
+			: {
+				name: layer.name,
+				muted: layer.locked,
+				solo: roll.getTrackInfo(index).solo,
+				volume: layer.volume,
+				readOnly: false,
+			});
 	});
 	pushSelection(roll, selectedNotes.value);
 	roll.updatePanelWidth();
 }
 
-/** Mirrors the store's selection onto the surface's id map. */
 function pushSelection(roll: Roll, ids: ReadonlySet<number>): void {
 	const record: Record<string, boolean> = {};
 	for (const id of ids) record[String(id)] = true;
@@ -208,39 +203,54 @@ function pushSelection(roll: Roll, ids: ReadonlySet<number>): void {
 	roll.requestRender();
 }
 
-/** The edit intents a gesture may report, expressed as document operations. */
-function intents(roll: Roll): RollIntents {
+/** The edit intents a gesture may report, expressed as track document operations. */
+function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
+	const trackForRow = (row: number): number | null => rowTrack(currentView(), row);
 	return {
 		onAddNote(tick, layer, key) {
-			const note = createNote({ tick, layer, instrument: currentInstrument.value, key });
-			const occupant = noteAt(song.value, tick, layer);
-			commit(occupant ? [{ kind: 'remove-notes', ids: [occupant.id] }, { kind: 'add-notes', notes: [note] }] : { kind: 'add-notes', notes: [note] });
+			const trackId = trackForRow(layer);
+			if (trackId === null) return;
+			const [note] = addNotesToTracks([{
+				trackId,
+				draft: { tick, instrument: currentInstrument.value, key },
+			}]);
+			if (!note) return;
 			setSelection([note.id]);
 			showRollHint({ kind: 'add', count: 1 }, 'pointer');
+			audition(note);
 		},
 		onAddNotes(notes) {
-			const ops: EditOp[] = [];
-			const ids: number[] = [];
-			for (const note of notes) {
-				const created = createNote({
-					tick: note.tick,
-					layer: note.layer,
-					instrument: note.instrument,
-					key: note.key,
-					velocity: note.velocity,
-					pan: note.pan,
-				});
-				const occupant = noteAt(song.value, note.tick, note.layer);
-				if (occupant) ops.push({ kind: 'remove-notes', ids: [occupant.id] });
-				ops.push({ kind: 'add-notes', notes: [created] });
-				ids.push(created.id);
-			}
-			commit(ops);
-			setSelection(ids);
-			showRollHint({ kind: 'add', count: ids.length }, 'pointer');
+			const entries = notes.flatMap((item) => {
+				const trackId = trackForRow(item.layer);
+				if (trackId === null) return [];
+				return [{
+					trackId,
+					draft: {
+						tick: item.tick,
+						instrument: item.instrument,
+						key: item.key,
+						velocity: item.velocity,
+						pan: item.pan,
+					},
+				}];
+			});
+			const created = addNotesToTracks(entries);
+			if (created.length === 0) return;
+			setSelection(created.map((note) => note.id));
+			showRollHint({ kind: 'add', count: created.length }, 'pointer');
+			audition(created[0]);
 		},
 		onMoveNotes(moves) {
-			commit(movesOf(moves));
+			const view = currentView();
+			const ops = moves.flatMap((move) => {
+				const id = Number(move.id);
+				const source = view.notes.find((note) => note.id === id);
+				const trackId = rowTrack(view, move.layer, source?.layer);
+				if (trackId === null) return [];
+				if (source && source.track === trackId && source.tick === move.tick) return [];
+				return [{ kind: 'move-notes' as const, moves: [{ id, track: trackId, tick: move.tick }] }];
+			});
+			if (ops.length > 0) commit(ops);
 		},
 		onDeleteNotes(ids) {
 			commit({ kind: 'remove-notes', ids: ids.map(Number) });
@@ -268,31 +278,58 @@ function intents(roll: Roll): RollIntents {
 			audition({ instrument, key, velocity: 100, pan: 100, detune: 0 });
 		},
 		onSetTrackVolume(layer, volume) {
-			commit({ kind: 'set-layers', layers: layersWith(song.value, layer, { volume }) });
+			const trackId = trackForRow(layer);
+			if (trackId !== null) commit({ kind: 'set-tracks', tracks: tracksWith(song.value, trackId, { volume }) });
 		},
 		onTrackRename(layer, name) {
-			commit({ kind: 'set-layers', layers: layersWith(song.value, layer, { name }) });
+			const trackId = trackForRow(layer);
+			if (trackId !== null) commit({ kind: 'set-tracks', tracks: tracksWith(song.value, trackId, { name }) });
 		},
 		onTrackChanged(layer, info) {
-			commit({
-				kind: 'set-layers',
-				layers: layersWith(song.value, layer, { name: info.name, volume: info.volume, locked: info.muted }),
-			});
+			const trackId = trackForRow(layer);
+			if (trackId !== null) {
+				commit({
+					kind: 'set-tracks',
+					tracks: tracksWith(song.value, trackId, { name: info.name, volume: info.volume, muted: info.muted }),
+				});
+			}
+		},
+		onSelectAllInLayer(layer) {
+			const trackId = trackForRow(layer);
+			if (trackId === null) return;
+			const track = song.value.tracks.find((item) => item.id === trackId);
+			if (!track) return;
+			setSelection(track.notes.map((note) => note.id));
+			showRollHint({ kind: 'select', count: track.notes.length }, 'pointer');
 		},
 		onToggleSolo(layer) {
-			const id = song.value.layers[layer]?.id;
-			if (id !== undefined) toggleSolo(id);
+			const trackId = trackForRow(layer);
+			if (trackId !== null) toggleSolo(trackId);
 		},
 		onDeleteTrack(layer) {
-			const layers = song.value.layers.filter((_, index) => index !== layer);
-			commit({ kind: 'set-layers', layers });
+			const trackId = trackForRow(layer);
+			if (trackId === null) return;
+			if (deleteTrack(trackId)) return;
+			const referrers = trackReferrers(trackId);
+			if (referrers.length > 0) {
+				const names = referrers.map((track) => track.name || `Track ${track.id}`).join(', ');
+				toast(t('toast.trackReferenced', { tracks: names }), 'error');
+			} else {
+				toast(t('toast.lastTrack'), 'error');
+			}
 		},
 		onReorderTrack(from, to) {
-			const layers = [...song.value.layers];
-			const moved = layers.splice(from, 1)[0];
-			if (!moved) return;
-			layers.splice(to, 0, moved);
-			commit({ kind: 'set-layers', layers });
+			const view = currentView();
+			const fromId = rowTrack(view, from);
+			const toId = rowTrack(view, to);
+			if (fromId === null || toId === null) return;
+			const fromIndex = song.value.tracks.findIndex((track) => track.id === fromId);
+			const toIndex = song.value.tracks.findIndex((track) => track.id === toId);
+			if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+			const tracks = [...song.value.tracks];
+			const [moved] = tracks.splice(fromIndex, 1);
+			tracks.splice(toIndex, 0, moved);
+			commit({ kind: 'set-tracks', tracks });
 		},
 		ticksPerSecond: () => song.value.tempo,
 		onContextMenu(x, y, ids) {
@@ -302,18 +339,15 @@ function intents(roll: Roll): RollIntents {
 			openMenu(at.x, at.y, noteMenu(ids.length > 0));
 		},
 		onTrackContextMenu(layer, clientX, clientY) {
-			openMenu(clientX, clientY, trackMenu(layer));
+			const trackId = trackForRow(layer);
+			if (trackId !== null) openMenu(clientX, clientY, trackMenu(trackId));
 		},
 		onTimelineContextMenu(clientX, clientY) {
 			openMenu(clientX, clientY, timelineMenu());
 		},
 		onAddTrackMenu(clientX, clientY) {
-			const addLayer = (): void => {
-				const layer = createLayer(`Layer ${song.value.layers.length + 1}`);
-				commit({ kind: 'set-layers', layers: [...song.value.layers, layer] });
-			};
 			openMenu(clientX, clientY, [
-				{ label: 'track.nbs', icon: 'Layers', run: addLayer },
+				{ label: 'track.nbs', icon: 'Layers', run: () => addTrack() },
 				{ label: 'dialog.lyricLane', icon: 'Captions', run: () => addLyricLane(null) },
 				{ label: 'dialog.audioLane', icon: 'FileAudio', run: () => runCommand('audio.import') },
 			]);
@@ -321,33 +355,20 @@ function intents(roll: Roll): RollIntents {
 	};
 }
 
-/** Builds the layer list with one row patched, so a mixer edit stays one undo step. */
-function layersWith(source: Song, layer: number, patch: Partial<Layer>): Layer[] {
-	return source.layers.map((row, index) => (index === layer ? { ...row, ...patch } : row));
+function tracksWith(source: Song, trackId: number, patch: Partial<Song['tracks'][number]>): Song['tracks'] {
+	return source.tracks.map((track) => (track.id === trackId ? { ...track, ...patch } : track));
 }
 
-/** One batched update per moved note, so a drag stays a single undo step. */
-function movesOf(moves: readonly NoteMove[]): EditOp[] {
-	return moves.map((move) => ({
-		kind: 'update-notes',
-		ids: [Number(move.id)],
-		patch: { tick: move.tick, layer: move.layer },
-	}));
-}
-
-/** Canvas-local coordinates to the client position a fixed overlay needs. */
 function canvasPoint(roll: Roll, x: number, y: number): { x: number; y: number } {
 	const rect = roll.canvas.getBoundingClientRect();
 	return { x: rect.left + x, y: rect.top + y };
 }
 
-/** The keymap's label for a command, used by the menus that show a shortcut hint. */
 function shortcutLabel(command: string): string {
 	const binding = COMMAND_BINDINGS[command]?.[0];
 	return binding ? formatBinding(binding) : '';
 }
 
-/** The note menu the legacy canvas offered: clipboard, selection, pitch, timing and dynamics. */
 function noteMenu(hasSelection: boolean): MenuItem[] {
 	return [
 		{ label: 'menu.edit.cut', icon: 'Scissors', shortcut: shortcutLabel('edit.cut'), disabled: !hasSelection, run: () => runCommand('edit.cut') },
@@ -368,24 +389,53 @@ function noteMenu(hasSelection: boolean): MenuItem[] {
 	];
 }
 
-/** The track menu: the row actions the panel's right-click offered. */
-function trackMenu(layer: number): MenuItem[] {
+function trackMenu(trackId: number): MenuItem[] {
 	return [
-		{ label: 'track.rename', icon: 'TextCursor', run: () => {
-			const name = window.prompt(t('track.namePrompt'), song.value.layers[layer]?.name ?? '');
-			if (name !== null) renameLayer(layer, name);
+		{
+			label: 'track.rename',
+			icon: 'TextCursor',
+			run: () => {
+				const name = window.prompt(t('track.namePrompt'), song.value.tracks.find((track) => track.id === trackId)?.name ?? '');
+				if (name !== null) renameTrack(trackId, name);
+			},
+		},
+		{
+			label: 'track.moveUp',
+			icon: 'ArrowUp',
+			run: () => moveTrack(song.value.tracks.findIndex((track) => track.id === trackId), -1),
+		},
+		{
+			label: 'track.moveDown',
+			icon: 'ArrowDown',
+			run: () => moveTrack(song.value.tracks.findIndex((track) => track.id === trackId), 1),
+		},
+		{ label: '', icon: null },
+		{ label: 'cmd.layerDuplicate', icon: 'Copy', run: () => {
+			setActiveTrack(trackId);
+			runCommand('layer.duplicate');
 		} },
-		{ label: 'track.moveUp', icon: 'ArrowUp', run: () => moveLayer(layer, -1) },
-		{ label: 'track.moveDown', icon: 'ArrowDown', run: () => moveLayer(layer, 1) },
+		{ label: 'cmd.mute', icon: 'VolumeX', run: () => {
+			setActiveTrack(trackId);
+			runCommand('layer.toggleMute');
+		} },
+		{ label: 'cmd.toggleExposed', icon: 'Layers', run: () => {
+			setActiveTrack(trackId);
+			runCommand('layer.toggleExposed');
+		} },
 		{ label: '', icon: null },
-		{ label: 'cmd.layerDuplicate', icon: 'Copy', run: () => runCommand('layer.duplicate') },
-		{ label: 'cmd.mute', icon: 'VolumeX', run: () => runCommand('layer.toggleMute') },
-		{ label: '', icon: null },
-		{ label: 'track.remove', icon: 'Trash2', run: () => deleteLayer(layer) },
+		{ label: 'track.remove', icon: 'Trash2', run: () => {
+			if (deleteTrack(trackId)) return;
+			const referrers = trackReferrers(trackId);
+			if (referrers.length > 0) {
+				const names = referrers.map((track) => track.name || `Track ${track.id}`).join(', ');
+				toast(t('toast.trackReferenced', { tracks: names }), 'error');
+			} else {
+				toast(t('toast.lastTrack'), 'error');
+			}
+		} },
 	];
 }
 
-/** The timeline menu: the loop and region switches the legacy ruler offered. */
 function timelineMenu(): MenuItem[] {
 	return [
 		{ label: 'transport.loop', icon: 'Repeat', run: () => runCommand('transport.toggleLoop') },
@@ -394,9 +444,8 @@ function timelineMenu(): MenuItem[] {
 	];
 }
 
-/** Maps the document's notes onto the surface's note shape, one entry per note. */
-function notesOf(source: Song): RollNote[] {
-	return source.notes.map((note) => ({
+function notesOf(view: ViewSong): RollNote[] {
+	return view.notes.map((note) => ({
 		id: String(note.id),
 		tick: note.tick,
 		layer: note.layer,

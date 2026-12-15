@@ -18,6 +18,7 @@ import { dialogs } from '@/app/store/ui';
 import { importMidiFile, PERCUSSION_CHANNEL, type MidiImportOptions } from '@/core/midi/import';
 import type { MidiFile, MidiTrack } from '@/core/midi/reader';
 import { VANILLA_INSTRUMENTS } from '@/core/song/types';
+import { flatNotes } from '@/core/song/song';
 import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 import './midi-dialog.css';
@@ -119,8 +120,8 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 
 	const tempoValue = Number.parseFloat(tempo);
 	const tempoValid = Number.isFinite(tempoValue) && tempoValue >= TEMPO_MIN && tempoValue <= TEMPO_MAX;
-	const noteCount = preview.song.notes.length;
-	const layerCount = noteCount === 0 ? 0 : preview.song.layers.length;
+	const noteCount = flatNotes(preview.song).length;
+	const layerCount = noteCount === 0 ? 0 : preview.song.tracks.length;
 	const canImport = tempoValid && noteCount > 0;
 
 	function toggleTrack(index: number, on: boolean): void {
@@ -478,7 +479,7 @@ function readPayload(payload: unknown): MidiImportPayload | null {
 function automaticInstruments(file: MidiFile, trackIndex: number, smart: boolean): number[] {
 	const { song } = importMidiFile(file, { tracks: [trackIndex], smartSubstitution: smart });
 	const instruments: number[] = [];
-	for (const note of song.notes) if (!instruments.includes(note.instrument)) instruments.push(note.instrument);
+	for (const note of flatNotes(song)) if (!instruments.includes(note.instrument)) instruments.push(note.instrument);
 	return instruments;
 }
 

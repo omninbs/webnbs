@@ -15,7 +15,8 @@ import { contentLength, contentStart } from '@/core/song/song';
 import { TICKS_PER_BEAT } from '@/core/music';
 import type { Timebase } from '@/core/music';
 import { registerOf, rowOf } from '@/core/music/register';
-import { KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
+import { KEY_MAX, KEY_MIN } from '@/core/song/types';
+import type { ViewNote as Note, ViewSong as Song } from '@/core/tracks/view';
 import { ORIGIN_SHADE, pitchClassLabel } from './config';
 import {
 	KEYBOARD_WIDTH,
@@ -131,6 +132,8 @@ export interface PianoScene {
 	playhead: number;
 	tool: PianoWindowTool;
 	onlyCurrent: boolean;
+	/** Global preview: gestures may inspect and seek but never edit the document. */
+	readOnly: boolean;
 	camera: PianoCamera;
 	size: SurfaceSize;
 	velocitySize: SurfaceSize;
@@ -327,12 +330,24 @@ export function createPianoPainter(
 		const first = Math.floor(camera.leftTick) - 1;
 		const last = Math.ceil(camera.leftTick + gridWidth(size) / camera.pxPerTick) + 1;
 		const batches = new Map<string, BlockBatch>();
+		const markers: { x: number; y: number; width: number; count: number; alpha: number }[] = [];
 		for (const tick of visibleTicks(index, first, last)) {
 			const bucket = index.byTick.get(tick);
 			if (!bucket) continue;
+			const cells = new Map<string, Note[]>();
 			for (const note of bucket) {
 				if (scene.preview.erased.has(note.id)) continue;
-				paintNote(note, batches);
+				const row = registerOf(scene.song, note.instrument).rowOf(note);
+				const key = `${note.tick}:${row}`;
+				const list = cells.get(key) ?? [];
+				list.push(note);
+				cells.set(key, list);
+			}
+			for (const group of cells.values()) {
+				for (const note of group) paintNote(note, batches);
+				if (group.length < 2) continue;
+				const marker = multiplicityMarker(group[0], group.length);
+				if (marker) markers.push(marker);
 			}
 		}
 		for (const batch of batches.values()) {
@@ -342,6 +357,47 @@ export function createPianoPainter(
 			ctx.fill(batch.path);
 			ctx.restore();
 		}
+		for (const marker of markers) paintMultiplicity(marker);
+	}
+
+	/** The pill position for several notes sharing one visible cell. */
+	function multiplicityMarker(
+		note: Note,
+		count: number,
+	): { x: number; y: number; width: number; count: number; alpha: number } | null {
+		const { camera, preview, selection, size } = scene;
+		const moving = preview.moveActive && selection.has(note.id);
+		const tick = note.tick + (moving ? preview.dragTick : 0);
+		const row = registerOf(scene.song, note.instrument).rowOf(note) + (moving ? preview.dragKey : 0);
+		const x = tickToX(camera, tick);
+		const y = keyToY(camera, row);
+		const width = Math.max(camera.pxPerTick, 4);
+		if (x + width < KEYBOARD_WIDTH || x > size.width) return null;
+		if (y + camera.pxPerKey < RULER_HEIGHT || y > size.height) return null;
+		return { x, y, width, count, alpha: inFocus(note) ? 1 : 0.35 };
+	}
+
+	/** Draws a count pill over a cell holding more than one note. */
+	function paintMultiplicity(marker: { x: number; y: number; width: number; count: number; alpha: number }): void {
+		const { size } = scene;
+		const text = `x${marker.count}`;
+		ctx.save();
+		ctx.globalAlpha = marker.alpha;
+		ctx.font = 'bold 9px "Segoe UI", system-ui, sans-serif';
+		const width = Math.max(14, ctx.measureText(text).width + 6);
+		const height = 12;
+		const x = clamp(marker.x + marker.width - width, KEYBOARD_WIDTH + 1, size.width - width - 1);
+		const y = clamp(marker.y + 1, RULER_HEIGHT + 1, size.height - height - 1);
+		ctx.fillStyle = 'rgba(12, 12, 12, 0.85)';
+		ctx.fillRect(x, y, width, height);
+		ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+		ctx.lineWidth = 1;
+		ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, width - 1), height - 1);
+		ctx.fillStyle = '#f2f2f2';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillText(text, x + width / 2, y + height / 2 + 0.5);
+		ctx.restore();
 	}
 
 	/** One textured note block, with the drag preview offset applied to selected notes. */

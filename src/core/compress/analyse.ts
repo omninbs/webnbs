@@ -10,7 +10,7 @@
  */
 
 import { TICKS_PER_BEAT, barTicks } from '../music';
-import type { Note, Song } from '../song/types';
+import type { ViewNote as Note, ViewSong as Song } from '../tracks/view';
 import {
 	ATONAL_ENTROPY,
 	BASS_DRUM,

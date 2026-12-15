@@ -1,9 +1,9 @@
 /**
  * MIDI to song conversion.
  *
- * A file carries more than the model can hold — sustained lengths, several voices at one tick, a
- * program per channel — so this pass decides what each of those becomes and reports the decisions:
- * one lane per simultaneous voice, one instrument per track, one tempo for the whole file.
+ * A file carries more than the model can hold - sustained lengths, several voices at one tick, a
+ * program per channel - so this pass decides what each of those becomes and reports the decisions:
+ * one track per voice group, one instrument per track, one tempo for the whole file.
  *
  * Ticks land on the song's own grid, one song tick per sixteenth note, and the song's tempo is read
  * off the elapsed time of the file's opening tempo, so a file this codec wrote comes back on the
@@ -14,16 +14,16 @@
  * clock, a store or a random source.
  */
 
-import { createLayer, createNote, emptySong } from '@/core/song/song';
+import { createNote, createTrack, emptySong } from '@/core/song/song';
 import {
 	KEY_MAX,
 	KEY_MIN,
 	PAN_CENTER,
 	VANILLA_INSTRUMENTS,
 	VELOCITY_MAX,
-	type Layer,
 	type Note,
 	type Song,
+	type Track,
 } from '@/core/song/types';
 import type { MidiFile, MidiNote, MidiTrack } from './reader';
 
@@ -106,7 +106,7 @@ interface ImportState {
 	scale: number;
 	/** Ticks per second the whole song plays at, from the file's opening tempo or the caller's. */
 	tempo: number;
-	layers: Layer[];
+	tracks: Track[];
 	notes: Note[];
 	report: Report;
 	clampedKeys: number;
@@ -121,7 +121,7 @@ interface ImportState {
 	voices: VoiceGroup[];
 }
 
-/** One track's notes that become layers together, and the instrument they sound as. */
+/** One track's notes that become one model track, and the instrument they sound as. */
 interface VoiceGroup {
 	name: string;
 	notes: MidiNote[];
@@ -142,7 +142,7 @@ export function importMidiFile(file: MidiFile, options: MidiImportOptions = {}):
 	const state: ImportState = {
 		scale: gridScale(file),
 		tempo: tempoOf(file, options.tempo, report),
-		layers: [],
+		tracks: [],
 		notes: [],
 		report,
 		clampedKeys: 0,
@@ -166,7 +166,7 @@ export function importMidiFile(file: MidiFile, options: MidiImportOptions = {}):
 
 function summary(state: ImportState): string {
 	const parts = [
-		`${state.tracksRead} MIDI tracks read as ${state.layers.length} layers and ${state.notes.length} notes`,
+		`${state.tracksRead} MIDI tracks read as ${state.tracks.length} tracks and ${state.notes.length} notes`,
 		`at ${state.tempo} ticks per second`,
 	];
 	if (state.clampedKeys > 0) parts.push(`${state.clampedKeys} notes folded into the 88-key range`);
@@ -236,9 +236,8 @@ function collectTrack(track: MidiTrack, index: number, state: ImportState): void
 /**
  * Folds voice groups that share an instrument into the first one that plays it.
  *
- * Two tracks of one timbre become lanes of the same sample instead of two layer sets, which is the
- * smallest layer list that still holds every note. A group with a per-note mapping — a drum channel
- * — has no single instrument to share, so it keeps its own voice and its own lanes.
+ * Two tracks of one timbre merge into one track of the same sample. A group with a per-note mapping,
+ * such as a drum channel, has no single instrument to share, so it keeps its own track.
  */
 function mergeVoices(voices: readonly VoiceGroup[]): VoiceGroup[] {
 	const byInstrument = new Map<number, VoiceGroup>();
@@ -261,8 +260,7 @@ function mergeVoices(voices: readonly VoiceGroup[]): VoiceGroup[] {
 }
 
 /**
- * Appends one group of notes as voice lanes: a note takes the first lane free at its tick, and a new
- * lane named after the track appears when every lane already sounds at that tick.
+ * Appends one voice group as one track: the track is a multiset, so simultaneous notes share it.
  */
 function appendVoices(
 	notes: MidiNote[],
@@ -274,18 +272,17 @@ function appendVoices(
 	const placed = notes
 		.map((source) => ({ source, tick: Math.max(0, Math.round(source.tick * state.scale)) }))
 		.sort((left, right) => left.tick - right.tick || right.source.note - left.source.note);
-	for (const [index, lane] of placeVoices(dedupe(placed, state)).entries()) {
-		state.layers.push(createLayer(laneName(baseName, index)));
-		const layer = state.layers.length - 1;
-		for (const note of lane) state.notes.push(noteIn(note, instrumentOf(note.source), layer, state));
+	const track = createTrack(baseName);
+	for (const note of dedupe(placed, state)) {
+		const created = noteIn(note, instrumentOf(note.source), state);
+		track.notes.push(created);
+		state.notes.push(created);
 	}
+	state.tracks.push(track);
 }
 
 /**
- * Drops notes that would land on one slot twice, keeping the loudest.
- *
- * Two attacks of the same key at the same tick are one hit in the model; a chord is not a
- * duplicate, because its keys differ and it needs a lane of its own.
+ * Drops notes that would sound the same key twice at one tick, keeping the loudest.
  */
 function dedupe(notes: PlacedNote[], state: ImportState): PlacedNote[] {
 	const kept = new Map<string, PlacedNote>();
@@ -302,37 +299,17 @@ function dedupe(notes: PlacedNote[], state: ImportState): PlacedNote[] {
 	return [...kept.values()];
 }
 
-/** Splits notes into lanes where no two notes share a tick, highest pitch first. */
-function placeVoices(notes: PlacedNote[]): PlacedNote[][] {
-	const lanes: { ticks: Set<number>; notes: PlacedNote[] }[] = [];
-	for (const note of notes) {
-		let lane = lanes.find((candidate) => !candidate.ticks.has(note.tick));
-		if (!lane) {
-			lane = { ticks: new Set(), notes: [] };
-			lanes.push(lane);
-		}
-		lane.ticks.add(note.tick);
-		lane.notes.push(note);
-	}
-	return lanes.map((lane) => lane.notes);
-}
-
 /** One MIDI note as the model holds it: a tick on the song's grid, a key on its axis, no length. */
-function noteIn(placed: PlacedNote, instrument: number, layer: number, state: ImportState): Note {
+function noteIn(placed: PlacedNote, instrument: number, state: ImportState): Note {
 	const key = placed.source.note - MIDI_KEY_OFFSET;
 	if (key < KEY_MIN || key > KEY_MAX) state.clampedKeys += 1;
 	return createNote({
 		tick: placed.tick,
-		layer,
 		instrument,
 		key: Math.min(KEY_MAX, Math.max(KEY_MIN, key)),
 		velocity: Math.min(VELOCITY_MAX, Math.max(1, Math.round((placed.source.velocity * VELOCITY_MAX) / MIDI_VALUE_MAX))),
 		pan: PAN_CENTER,
 	});
-}
-
-function laneName(baseName: string, index: number): string {
-	return index === 0 ? baseName : `${baseName} ${index + 1}`;
 }
 
 /** The instrument a track's notes are read as: the General MIDI patch its channels opened with. */
@@ -466,7 +443,7 @@ export function programForInstrument(instrument: number): number {
 	return INSTRUMENT_PROGRAMS[instrument] ?? 0;
 }
 
-/** Whether every note of a layer is a drum, which is what makes the layer a drum track. */
+/** Whether every note of a track is a drum, which is what makes it a drum track. */
 export function isPercussionLayer(notes: readonly Note[]): boolean {
 	return notes.length > 0 && notes.every((note) => PERCUSSION_INSTRUMENTS.includes(note.instrument));
 }
@@ -481,8 +458,7 @@ function assembleSong(file: MidiFile, state: ImportState, forcedSignature?: numb
 		tempo: state.tempo,
 		timeSignature: timeSignatureOf(file, state.report, forcedSignature),
 		length: Math.max(end + 1, 1),
-		layers: state.layers.length > 0 ? state.layers : base.layers,
-		notes: state.notes,
+		tracks: state.tracks.length > 0 ? state.tracks : base.tracks,
 	};
 }
 

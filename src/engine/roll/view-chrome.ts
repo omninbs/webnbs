@@ -306,7 +306,7 @@ export const rollChromeMethods = {
 		let longestW = 0;
 		for (let layer = 0; layer < this.trackCount; layer++) {
 			const info = this.getTrackInfo(layer);
-			const name = info.name || 'Layer ' + (layer + 1);
+			const name = info.name || 'Track ' + (layer + 1);
 			const w = ctx.measureText(name).width;
 			if (w > longestW) longestW = w;
 		}

@@ -11,12 +11,14 @@
 
 import { signal } from '@preact/signals';
 import type { EditOp, NotePatch } from '@/core/edit/ops';
+import { findNote, flatNotes, trackOfNote } from '@/core/song/song';
 import { KEY_MAX, KEY_MIN, VELOCITY_MAX, type Note, type Song } from '@/core/song/types';
 import { Roll } from '@/engine/roll/roll';
 import { revealPlayhead } from '../follow';
 import { seekTo } from '../playback';
 import { commit, song } from '../store/document';
 import { selectOnly, setSelection } from '../store/selection';
+import { nbsView, setTrackView, trackInScope } from '../store/nbsView';
 import { openDialog } from '../store/ui';
 import { defineCommands } from './index';
 
@@ -34,8 +36,8 @@ export interface FindQuery {
 	key: number | null;
 	keyFrom: number | null;
 	keyTo: number | null;
-	/** Layer index to accept, or `null` for every layer. */
-	layer: number | null;
+	/** Track id to accept, or `null` for every track. */
+	track: number | null;
 	/** First and last tick accepted, or `null` for no bound on that side. */
 	tickFrom: number | null;
 	tickTo: number | null;
@@ -59,7 +61,7 @@ export const DEFAULT_FIND_QUERY: FindQuery = {
 	key: null,
 	keyFrom: null,
 	keyTo: null,
-	layer: null,
+	track: null,
 	tickFrom: null,
 	tickTo: null,
 	velocityMode: 'single',
@@ -128,22 +130,24 @@ export function matchingNoteIds(source: Song, query: FindQuery): number[] {
 	const firstVelocity = Math.min(query.velocityFrom, query.velocityTo);
 	const lastVelocity = Math.max(query.velocityFrom, query.velocityTo);
 	const matched: number[] = [];
-	for (const note of source.notes) {
-		if (instruments.size > 0 && !instruments.has(note.instrument)) continue;
-		if (query.layer !== null && note.layer !== query.layer) continue;
-		if (query.keyMode === 'single') {
-			if (query.key !== null && note.key !== query.key) continue;
-		} else {
-			if (firstKey !== null && note.key < firstKey) continue;
-			if (lastKey !== null && note.key > lastKey) continue;
+	source.tracks.forEach((track) => {
+		if (query.track !== null && track.id !== query.track) return;
+		for (const note of track.notes) {
+			if (instruments.size > 0 && !instruments.has(note.instrument)) continue;
+			if (query.keyMode === 'single') {
+				if (query.key !== null && note.key !== query.key) continue;
+			} else {
+				if (firstKey !== null && note.key < firstKey) continue;
+				if (lastKey !== null && note.key > lastKey) continue;
+			}
+			if (firstTick !== null && note.tick < firstTick) continue;
+			if (lastTick !== null && note.tick > lastTick) continue;
+			if (query.velocityMode === 'single') {
+				if (query.velocity !== null && note.velocity !== query.velocity) continue;
+			} else if (note.velocity < firstVelocity || note.velocity > lastVelocity) continue;
+			matched.push(note.id);
 		}
-		if (firstTick !== null && note.tick < firstTick) continue;
-		if (lastTick !== null && note.tick > lastTick) continue;
-		if (query.velocityMode === 'single') {
-			if (query.velocity !== null && note.velocity !== query.velocity) continue;
-		} else if (note.velocity < firstVelocity || note.velocity > lastVelocity) continue;
-		matched.push(note.id);
-	}
+	});
 	return matched;
 }
 
@@ -154,7 +158,7 @@ function currentMatchId(): number | null {
 }
 
 function noteWithId(id: number): Note | undefined {
-	return song.value.notes.find((note) => note.id === id);
+	return findNote(song.value, id)?.note;
 }
 
 /** Parks the transport on the current match, selects it and rings it on the canvas. */
@@ -165,6 +169,11 @@ function revealCurrent(): void {
 	if (id === null) return;
 	const note = noteWithId(id);
 	if (!note) return;
+	const owner = trackOfNote(song.value, id);
+	if (owner) {
+		const state = nbsView.value;
+		if (!owner.exposed || (state.mode === 'track' && state.trackId !== owner.id)) setTrackView(owner.id);
+	}
 	seekTo(note.tick);
 	revealPlayhead();
 	selectOnly(id);
@@ -206,9 +215,13 @@ export function stepFind(delta: -1 | 1): void {
 	revealCurrent();
 }
 
-/** Makes every match the selection, as the legacy "select all" button did. */
+/** Makes every match in the current view scope the selection. */
 export function selectAllMatches(): void {
-	setSelection(matchingNoteIds(song.value, findQuery.value));
+	const ids = matchingNoteIds(song.value, findQuery.value).filter((id) => {
+		const owner = trackOfNote(song.value, id);
+		return owner !== undefined && trackInScope(owner.id);
+	});
+	setSelection(ids);
 }
 
 /** Restores the whole query to its defaults and searches again. */
@@ -226,7 +239,7 @@ export function clearFindCriteria(): void {
 		key: null,
 		keyFrom: null,
 		keyTo: null,
-		layer: null,
+		track: null,
 		tickFrom: null,
 		tickTo: null,
 		velocity: null,
@@ -289,14 +302,14 @@ export function registerFindCommands(): void {
 			id: 'find.next',
 			labelKey: 'find.next',
 			run: () => stepFind(1),
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 			subject: 'focus',
 		},
 		{
 			id: 'find.previous',
 			labelKey: 'find.previous',
 			run: () => stepFind(-1),
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 			subject: 'focus',
 		},
 	]);

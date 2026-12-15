@@ -14,7 +14,8 @@
 
 import { TICKS_PER_BEAT } from '@/core/music';
 import { registerOf, rowOf } from '@/core/music/register';
-import { KEY_MAX, KEY_MIN, type Note } from '@/core/song/types';
+import { KEY_MAX, KEY_MIN, PAN_CENTER } from '@/core/song/types';
+import type { ViewNote as Note } from '@/core/tracks/view';
 import {
 	KEYBOARD_WIDTH,
 	RULER_HEIGHT,
@@ -36,7 +37,7 @@ import {
 import type { PianoCamera, SurfaceRect } from './piano-layout';
 import type { PianoScene } from './piano-paint';
 import { focuses, scopeOf } from './piano-scope';
-import type { PianoPlacement, PianoWindowIntents } from './piano-window';
+import type { PianoAudition, PianoPlacement, PianoWindowIntents } from './piano-window';
 import { clipSpot, reportReject, spotBounds, type HintSpot } from './hints';
 
 const WHEEL_ZOOM_RATE = 0.0015;
@@ -106,6 +107,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	let erased: number[] = [];
 	let strokeCell: PianoPlacement | null = null;
 	let strokeRow = 0;
+	let moveAxis: 'tick' | 'key' | null = null;
+	let moveAnchor: Note | null = null;
 	let velPointer: number | null = null;
 	let velValue = 100;
 	let velTargets: number[] = [];
@@ -113,6 +116,17 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	let marqueeBase: ReadonlySet<number> = new Set();
 
 	const inFocus = (note: Note): boolean => focuses(scopeOf(scene), note);
+
+	/** The full note sound a preview carries, so an audition speaks with the grabbed note's voice. */
+	function auditionOf(note: Note): PianoAudition {
+		return {
+			instrument: note.instrument,
+			key: note.key,
+			velocity: note.velocity,
+			pan: note.pan,
+			detune: note.detune,
+		};
+	}
 
 	return {
 		pointerDown,
@@ -179,7 +193,9 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			const key = registerOf(scene.song, scene.activeInstrument).key(rowOf(axis));
 			preview.pressKey = axis;
 			host.refresh();
-			if (key >= KEY_MIN && key <= KEY_MAX) intents.onPreview(scene.activeInstrument, key);
+			if (key >= KEY_MIN && key <= KEY_MAX) {
+				intents.onPreview({ instrument: scene.activeInstrument, key, velocity: 100, pan: PAN_CENTER, detune: 0 });
+			}
 			else reportReject(intents, 'outOfRange', 'pointer');
 			return;
 		}
@@ -190,6 +206,31 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			return;
 		}
 		const hit = hitNoteAtCell(cell.tick, cell.key);
+		if (scene.readOnly) {
+			if (scene.tool === 'erase') {
+				mode = 'idle';
+				reportReject(intents, 'readOnly', 'pointer');
+				return;
+			}
+			if (hit) {
+				intents.onPreview(auditionOf(hit));
+				if (!scene.selection.has(hit.id)) {
+					intents.onSelect([hit.id], additive);
+					intents.onHint?.({ kind: 'select', count: additive ? scene.selection.size + 1 : 1 }, 'pointer');
+				}
+				mode = 'idle';
+				return;
+			}
+			if (scene.tool === 'select') {
+				mode = 'select';
+				marqueeKey = null;
+				marqueeBase = new Set(scene.selection);
+				return;
+			}
+			mode = 'idle';
+			reportReject(intents, 'readOnly', 'pointer');
+			return;
+		}
 		if (scene.tool === 'erase') {
 			mode = 'erase';
 			strokeCell = cell;
@@ -198,8 +239,13 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			return;
 		}
 		if (hit) {
-			intents.onPreview(hit.instrument, hit.key);
-			movingIds = scene.selection.has(hit.id) ? [...scene.selection] : [hit.id];
+			intents.onPreview(auditionOf(hit));
+			moveAnchor = hit;
+			const visibleSelection = [...scene.selection].filter((id) => {
+				const entry = scene.song.notes.find((note) => note.id === id);
+				return entry !== undefined && inFocus(entry);
+			});
+			movingIds = scene.selection.has(hit.id) ? visibleSelection : [hit.id];
 			if (!scene.selection.has(hit.id)) {
 				intents.onSelect([hit.id], additive);
 				intents.onHint?.({ kind: 'select', count: additive ? scene.selection.size + 1 : 1 }, 'pointer');
@@ -288,11 +334,24 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		}
 		if (mode === 'move') {
 			preview.moveActive = true;
-			const dragTick = Math.round((point.x - startX) / scene.camera.pxPerTick);
-			const dragKey = -Math.round((point.y - startY) / scene.camera.pxPerKey);
+			const rawTick = Math.round((point.x - startX) / scene.camera.pxPerTick);
+			const rawKey = -Math.round((point.y - startY) / scene.camera.pxPerKey);
+			// Track view has no track axis: horizontal moves tick, vertical transposes. One gesture
+			// cannot do both; horizontal wins, and once chosen it never turns into a transpose.
+			if (rawTick !== 0) moveAxis = 'tick';
+			else if (moveAxis === null && rawKey !== 0) moveAxis = 'key';
+			const dragTick = moveAxis === 'key' ? 0 : rawTick;
+			const dragKey = moveAxis === 'tick' ? 0 : rawKey;
 			if (dragTick !== preview.dragTick || dragKey !== preview.dragKey) {
+				const transposed = dragKey !== preview.dragKey;
 				preview.dragTick = dragTick;
 				preview.dragKey = dragKey;
+				if (transposed && dragKey !== 0 && moveAnchor) {
+					intents.onPreview({
+						...auditionOf(moveAnchor),
+						key: clamp(moveAnchor.key + dragKey, KEY_MIN, KEY_MAX),
+					});
+				}
 				intents.onHint?.({ kind: 'move', deltaTick: dragTick, deltaRow: dragKey, rowKind: 'key' }, 'pointer');
 			}
 			host.refresh();
@@ -318,6 +377,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 
 	/** Turns the finished gesture into intents; one gesture is one caller-side undo step. */
 	function commitGesture(): void {
+		if (scene.readOnly && (mode === 'move' || mode === 'draw' || mode === 'erase')) return;
 		if (mode === 'draw' && preview.pending.length > 0) {
 			// The pending cells sit on the sounding axis; the document stores instrument-local keys.
 			intents.onPlaceNotes(preview.pending.map((cell) => ({
@@ -341,7 +401,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	}
 
 	/** Drops every transient field a gesture may have written. */
-	function resetGesture(): void {		mode = 'idle';
+	function resetGesture(): void {
+		mode = 'idle';
 		preview.pressKey = null;
 		dragged = false;
 		preview.moveActive = false;
@@ -354,6 +415,8 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		erased = [];
 		strokeCell = null;
 		strokeRow = 0;
+		moveAxis = null;
+		moveAnchor = null;
 		preview.erased = new Set<number>();
 		marqueeKey = null;
 		marqueeBase = new Set();
@@ -372,7 +435,11 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 
 	/** Adds one empty cell to the draw preview, reporting the running count or the occupied conflict. */
 	function rememberPlacement(cell: PianoPlacement): void {
-		if (noteAtSlot(cell.tick, cell.key, scene.activeLayer)) {
+		if (scene.readOnly) {
+			reportReject(intents, 'readOnly', 'pointer');
+			return;
+		}
+		if (noteAtSlot(cell.tick, cell.key)) {
 			reportReject(intents, 'occupied', 'pointer');
 			return;
 		}
@@ -407,6 +474,10 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	/** Velocity press: pick the nearest in-scope note and preview its velocity while dragging. */
 	function velocityPointerDown(event: PointerEvent): void {
 		if (velPointer !== null || event.button !== 0) return;
+		if (scene.readOnly) {
+			reportReject(intents, 'readOnly', 'pointer');
+			return;
+		}
 		const point = pointOfElement(event, host.velocityCanvas);
 		const targets = velocityTargetsAt(point.x);
 		if (targets.length === 0) return;
@@ -430,7 +501,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		const canvas = host.velocityCanvas;
 		if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
 		velPointer = null;
-		if (commit && velTargets.length > 0) {
+		if (commit && velTargets.length > 0 && !scene.readOnly) {
 			for (const id of velTargets) velocityOverride.set(id, velValue);
 			intents.onSetVelocity([...velTargets], velValue);
 		}
@@ -547,7 +618,16 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			event.stopPropagation();
 			return;
 		}
-		const ids = [...scene.selection];
+		if (scene.readOnly && ['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+			reportReject(intents, 'readOnly', 'keyboard');
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		const ids = [...scene.selection].filter((id) => {
+			const entry = scene.song.notes.find((note) => note.id === id);
+			return entry !== undefined && inFocus(entry);
+		});
 		if (event.key === 'Delete' || event.key === 'Backspace') {
 			if (ids.length === 0) {
 				reportReject(intents, 'noSelection', 'keyboard');
@@ -572,7 +652,10 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 
 	/** Reports one keyboard nudge as a move, consumed only when there is a selection. */
 	function moveSelection(deltaTick: number, deltaKey: number, event: KeyboardEvent): void {
-		const ids = [...scene.selection];
+		const ids = [...scene.selection].filter((id) => {
+			const entry = scene.song.notes.find((note) => note.id === id);
+			return entry !== undefined && inFocus(entry);
+		});
 		if (ids.length === 0) {
 			reportReject(intents, 'noSelection', 'keyboard');
 			event.preventDefault();
@@ -580,6 +663,15 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			return;
 		}
 		const spot = focusSpot();
+		if (deltaKey !== 0) {
+			const anchor = scene.song.notes.find((note) => note.id === ids[0]);
+			if (anchor) {
+				intents.onPreview({
+					...auditionOf(anchor),
+					key: clamp(anchor.key + deltaKey, KEY_MIN, KEY_MAX),
+				});
+			}
+		}
 		intents.onMoveNotes(ids, deltaTick, deltaKey);
 		intents.onHint?.({ kind: 'move', deltaTick, deltaRow: deltaKey, rowKind: 'key' }, 'keyboard', spot);
 		event.preventDefault();
@@ -652,12 +744,13 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		return guess;
 	}
 
-	/** The note on a slot of the active layer, for placement collision checks. */
-	function noteAtSlot(tick: number, key: number, layer: number): Note | null {
+	/** The in-scope note already showing in a cell, for placement collision checks. */
+	function noteAtSlot(tick: number, key: number): Note | null {
 		const bucket = scene.index.byTick.get(tick);
 		if (!bucket) return null;
 		for (const note of bucket) {
-			if (registerOf(scene.song, note.instrument).rowOf(note) === key && note.layer === layer) return note;
+			if (!inFocus(note)) continue;
+			if (registerOf(scene.song, note.instrument).rowOf(note) === key) return note;
 		}
 		return null;
 	}

@@ -32,6 +32,8 @@ export const canUndo = signal(false);
 export const canRedo = signal(false);
 export const dirty = signal(false);
 export const fileName = signal<string | null>(null);
+/** Bumped on every document load; session views subscribe to reset themselves. */
+export const documentEpoch = signal(0);
 /**
  * The stored file the open document belongs to, `null` until it was read from or written to one.
  *
@@ -78,6 +80,7 @@ export function loadDocument(next: Song, extras: EditExtras, name: string | null
 	// The document on screen is no longer the stored revision the last file held.
 	storedId.value = null;
 	sync();
+	documentEpoch.value += 1;
 	setPage('nbs');
 }
 

@@ -4,28 +4,21 @@
  * Each helper takes a song and returns the operations for one gesture, so a command is only the
  * reading of the open document, one commit and one message; the testable work stays pure. The five
  * commands use the legacy defaults and each one is a single undo step.
- *
- * The whole-track range pass shifts one octave offset per layer, keeping every interval inside a
- * track; folding individual notes is the separate fold-into-octave command.
  */
 
 import type { EditOp } from '@/core/edit/ops';
 import { KEY_WINDOW } from '@/core/music/register';
 import { TICKS_PER_BEAT } from '@/core/music';
-import { KEY_MAX, KEY_MIN, type Layer, type Note, type Song } from '@/core/song/types';
+import { flatNotes } from '@/core/song/song';
+import { KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
 import { t } from '../i18n';
 import { commit, song } from '../store/document';
 import { reconcileSelection } from '../store/selection';
 import { toast } from '../store/ui';
 import { defineCommands } from './index';
 
-/** Legacy scale-precision default: every time position doubles. */
 const SCALE_FACTOR = 2;
-
-/** Legacy note-snap default: the quarter-note grid. */
 const SNAP_STEP = TICKS_PER_BEAT;
-
-/** One octave in semitones, and the widest offset the range pass tries. */
 const OCTAVE = 12;
 const OFFSET_RANGE = 60;
 
@@ -33,43 +26,26 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
-/**
- * Retimes notes through a pure tick mapping and keeps one note per slot.
- *
- * The first note in document order wins a contested slot and the later one is removed, matching the
- * engine's own duplicate rule, so an edit can never leave the document holding two notes on a cell.
- */
 function retimed(source: Song, tickOf: (note: Note) => number): EditOp[] {
-	const taken = new Set<string>();
-	const moved: Note[] = [];
-	const dropped: number[] = [];
-	for (const note of source.notes) {
+	const ops: EditOp[] = [];
+	for (const note of flatNotes(source)) {
 		const tick = Math.round(tickOf(note));
-		const slot = `${tick}:${note.layer}`;
-		if (taken.has(slot)) {
-			dropped.push(note.id);
-			continue;
-		}
-		taken.add(slot);
-		if (tick !== note.tick) moved.push({ ...note, tick });
+		if (tick !== note.tick) ops.push({ kind: 'update-notes', ids: [note.id], patch: { tick } });
 	}
-	const operations: EditOp[] = [];
-	if (moved.length > 0) operations.push({ kind: 'replace-notes', notes: moved });
-	if (dropped.length > 0) operations.push({ kind: 'remove-notes', ids: dropped });
-	return operations;
+	return ops;
 }
 
 /** Scales every note's tick by `factor`, also scaling the stored song length. */
 export function scalePrecision(source: Song, factor = SCALE_FACTOR): EditOp[] {
-	if (source.notes.length === 0 || !Number.isFinite(factor) || factor <= 0 || factor === 1) return [];
+	const notes = flatNotes(source);
+	if (notes.length === 0 || !Number.isFinite(factor) || factor <= 0 || factor === 1) return [];
 	const operations = retimed(source, (note) => note.tick * factor);
-	const lastTick = source.notes.reduce((end, note) => Math.max(end, Math.round(note.tick * factor)), 0);
+	const lastTick = notes.reduce((end, note) => Math.max(end, Math.round(note.tick * factor)), 0);
 	const length = Math.max(1, Math.round(source.length * factor), lastTick + 1);
 	if (length !== source.length) operations.push({ kind: 'set-metadata', patch: { length } });
 	return operations;
 }
 
-/** Folds one key into the Minecraft window by whole octaves. */
 function foldKey(key: number): number {
 	let next = key;
 	while (next < KEY_WINDOW.low) next += OCTAVE;
@@ -77,17 +53,16 @@ function foldKey(key: number): number {
 	return clamp(next, KEY_MIN, KEY_MAX);
 }
 
-/** Folds every out-of-range note into F#3–F#5 by octaves, keeping its pitch class. */
+/** Folds every out-of-range note into F#3-F#5 by octaves, keeping its pitch class. */
 export function foldToOctaveRange(source: Song): EditOp[] {
-	const changed: Note[] = [];
-	for (const note of source.notes) {
+	const ops: EditOp[] = [];
+	for (const note of flatNotes(source)) {
 		const key = foldKey(note.key);
-		if (key !== note.key) changed.push({ ...note, key });
+		if (key !== note.key) ops.push({ kind: 'update-notes', ids: [note.id], patch: { key } });
 	}
-	return changed.length > 0 ? [{ kind: 'replace-notes', notes: changed }] : [];
+	return ops;
 }
 
-/** The octave offset that leaves the fewest notes outside the window, nearest zero on a tie. */
 function bestOctaveOffset(notes: readonly Note[]): number {
 	let best = 0;
 	let bestOutside = Number.POSITIVE_INFINITY;
@@ -108,60 +83,36 @@ function bestOctaveOffset(notes: readonly Note[]): number {
 	return best;
 }
 
-/** Shifts each layer by the octave offset that best fits it inside the Minecraft window. */
+/** Shifts each track by the octave offset that best fits it inside the Minecraft window. */
 export function processRange(source: Song): EditOp[] {
-	const groups = new Map<number, Note[]>();
-	for (const note of source.notes) {
-		const group = groups.get(note.layer);
-		if (group) group.push(note);
-		else groups.set(note.layer, [note]);
-	}
-	const changed: Note[] = [];
-	for (const group of groups.values()) {
-		const offset = bestOctaveOffset(group);
+	const ops: EditOp[] = [];
+	for (const track of source.tracks) {
+		if (track.notes.length === 0) continue;
+		const offset = bestOctaveOffset(track.notes);
 		if (offset === 0) continue;
-		for (const note of group) {
+		for (const note of track.notes) {
 			const key = clamp(note.key + offset, KEY_MIN, KEY_MAX);
-			if (key !== note.key) changed.push({ ...note, key });
+			if (key !== note.key) ops.push({ kind: 'update-notes', ids: [note.id], patch: { key } });
 		}
 	}
-	return changed.length > 0 ? [{ kind: 'replace-notes', notes: changed }] : [];
+	return ops;
 }
 
-/** Snaps every note to the nearest multiple of `step` ticks, one note per slot. */
+/** Snaps every note to the nearest multiple of `step` ticks. */
 export function snapNotes(source: Song, step = SNAP_STEP): EditOp[] {
-	if (source.notes.length === 0 || step <= 0) return [];
+	if (flatNotes(source).length === 0 || step <= 0) return [];
 	return retimed(source, (note) => Math.round(note.tick / step) * step);
 }
 
-/**
- * Removes layers that hold no notes and shifts the remaining notes down to the compacted rows.
- *
- * A document with no notes keeps its first layer, so an empty song still has somewhere to edit.
- */
+/** Removes tracks that hold no notes or clips, keeping the first track when all are empty. */
 export function removeEmptyTracks(source: Song): EditOp[] {
-	if (source.layers.length === 0) return [];
-	const used = new Set(source.notes.map((note) => note.layer));
-	const keep = source.layers.map((_, index) => used.has(index) || (source.notes.length === 0 && index === 0));
-	if (keep.every(Boolean)) return [];
-	const layerMap = new Map<number, number>();
-	const layers: Layer[] = [];
-	source.layers.forEach((layer, index) => {
-		if (!keep[index]) return;
-		layerMap.set(index, layers.length);
-		layers.push(layer);
-	});
-	const moved: Note[] = [];
-	for (const note of source.notes) {
-		const layer = layerMap.get(note.layer);
-		if (layer !== undefined && layer !== note.layer) moved.push({ ...note, layer });
-	}
-	const operations: EditOp[] = [{ kind: 'set-layers', layers }];
-	if (moved.length > 0) operations.push({ kind: 'replace-notes', notes: moved });
-	return operations;
+	if (source.tracks.length === 0) return [];
+	const used = source.tracks.filter((track) => track.notes.length > 0 || track.clips.length > 0);
+	const kept = used.length > 0 ? used : [source.tracks[0]];
+	if (kept.length === source.tracks.length) return [];
+	return [{ kind: 'set-tracks', tracks: kept }];
 }
 
-/** Commits a planned edit as one step and reports it; an empty plan leaves history alone. */
 function apply(operations: readonly EditOp[]): boolean {
 	if (operations.length === 0) return false;
 	commit(operations);
@@ -170,7 +121,7 @@ function apply(operations: readonly EditOp[]): boolean {
 }
 
 function hasNotes(): boolean {
-	return song.value.notes.length > 0;
+	return flatNotes(song.value).length > 0;
 }
 
 function scaleAll(): void {

@@ -20,10 +20,11 @@ import {
 	type FillVolumeMode,
 	type PitchMode,
 } from '@/core/edits/assist';
-import { createLayer, createNote } from '@/core/song/song';
+import { createNote, createTrack, flatNotes } from '@/core/song/song';
 import type { Note } from '@/core/song/types';
 import { commit, song } from '../store/document';
-import { reconcileSelection, selectedNotes } from '../store/selection';
+import { auditionSelectionAnchor, selectedNotesInScope } from '../editing/notes';
+import { reconcileSelection } from '../store/selection';
 import { assistOpen, setAssistOpen } from '../store/assist';
 import { toast } from '../store/ui';
 import { t } from '../i18n';
@@ -54,12 +55,12 @@ export function closeAssistPanel(): void {
 }
 
 function selectedIds(): Set<number> {
-	return new Set(selectedNotes.value);
+	return new Set(selectedNotesInScope(song.value).map((note) => note.id));
 }
 
 /** Refuses an operation that has no usable selection, with the legacy wording. */
 function requireSelection(minimum: number, message: string): boolean {
-	if (selectedNotes.value.size >= minimum) return true;
+	if (selectedNotesInScope(song.value).length >= minimum) return true;
 	toast(message, 'error');
 	return false;
 }
@@ -108,6 +109,7 @@ export function applyPitchShift(mode: PitchMode, value: number): number {
 	const result = pitchShiftOps(song.value, ids, mode, value);
 	if (result.shifted === 0) return 0;
 	commit(result.ops);
+	auditionSelectionAnchor();
 	return result.shifted;
 }
 
@@ -123,7 +125,7 @@ export function applyArpeggioTracks(pattern: readonly number[] | string): number
 		toast(t('toast.assistPatternInvalid'), 'error');
 		return 0;
 	}
-	const result = arpeggioOps(song.value, ids, positive, createLayer);
+	const result = arpeggioOps(song.value, ids, positive, createTrack);
 	if (result.ops.length === 0) return 0;
 	commit(result.ops);
 	return result.moved;
@@ -132,7 +134,7 @@ export function applyArpeggioTracks(pattern: readonly number[] | string): number
 /** The selected notes in document order, for a dialog that describes what it will process. */
 export function selectedNoteList(): Note[] {
 	const ids = selectedIds();
-	return song.value.notes.filter((note) => ids.has(note.id));
+	return flatNotes(song.value).filter((note) => ids.has(note.id));
 }
 
 export function registerAssistCommands(): void {
@@ -155,7 +157,7 @@ export function registerAssistCommands(): void {
 					openAssistDialog('sustain-fill');
 				}
 			},
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 		{
 			id: 'assist.clearSustain',
@@ -165,7 +167,7 @@ export function registerAssistCommands(): void {
 					openAssistDialog('clear-sustain');
 				}
 			},
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 		{
 			id: 'assist.pitchShift',
@@ -175,7 +177,7 @@ export function registerAssistCommands(): void {
 					openAssistDialog('pitch-shift');
 				}
 			},
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 		{
 			id: 'assist.arpeggio',
@@ -185,7 +187,7 @@ export function registerAssistCommands(): void {
 					openAssistDialog('arpeggio');
 				}
 			},
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 	]);
 }

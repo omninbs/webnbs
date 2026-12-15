@@ -7,15 +7,14 @@
  * MIDI switch. The values live in `app/performance.ts`, so reopening the dialog shows what the last
  * visit chose and only Start Performance begins a pass.
  *
- * The armed layers are the canvas selection projected through `armedLayers`; the dialog never keeps
- * a second copy. Starting hands the pass its snap and sustain policy too, so the count-in and the
+ * The armed tracks are projected through `armedTracks`; the dialog never keeps a second copy. Starting hands the pass its snap and sustain policy too, so the count-in and the
  * captured notes follow exactly what the rows show.
  */
 
 import { useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import {
-	armedLayers,
+	armedTracks,
 	performanceSettings,
 	startPerformance,
 	TIME_SIGNATURES,
@@ -31,14 +30,14 @@ const TPS_MAX = 655.35;
 
 export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 	const settings = performanceSettings.value;
-	const armed = armedLayers.value;
-	const layers = song.value.layers;
+	const armed = armedTracks.value;
+	const tracks = song.value.tracks;
 	const [tempoText, setTempoText] = useState(() => String(settings.tempo > 0 ? settings.tempo : song.value.tempo));
 	const [missingTrack, setMissingTrack] = useState(false);
 
 	const tempoValue = Number.parseFloat(tempoText);
 	const tempoValid = Number.isFinite(tempoValue) && tempoValue >= TPS_MIN && tempoValue <= TPS_MAX;
-	const trackNames = armed.map((index) => layers[index]?.name || `${t('dialog.midi.track')} ${index + 1}`);
+	const trackNames = armed.map((id) => tracks.find((track) => track.id === id)?.name || `${t('dialog.midi.track')} ${id}`);
 	const snapStep = Math.max(1, Math.round((TICKS_PER_BEAT * 4) / settings.snapDivision));
 	// The stored `0` means "follow the song", which the legacy select showed as its 4/4 default.
 	const beatChoice = (TIME_SIGNATURES as readonly number[]).includes(settings.timeSignature)
@@ -57,7 +56,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 			return;
 		}
 		startPerformance({
-			layers: armed,
+			tracks: armed,
 			metronome: settings.metronome,
 			timeSignature: settings.timeSignature,
 			tempo: tempoValid ? tempoValue : 0,

@@ -11,7 +11,8 @@
  * a playhead left of zero schedules the negative notes it walks through.
  */
 
-import { DEFAULT_TEMPO, type Note } from '@/core/song/types';
+import { DEFAULT_TEMPO } from '@/core/song/types';
+import type { ResolvedNote } from '@/core/tracks/resolve';
 
 import type { AudioEngine } from './engine';
 import { onsetJitter } from './jitter';
@@ -24,8 +25,8 @@ export interface LoopRange {
 }
 
 export interface TransportOptions {
-	/** Notes to play; read again whenever the returned array changes identity. */
-	getNotes: () => readonly Note[];
+	/** Resolved arrangement notes; read again whenever the returned array changes identity. */
+	getNotes: () => readonly ResolvedNote[];
 	/** Initial speed in ticks per second. Defaults to the NBS tempo. */
 	tempo?: number;
 	/** Loop region to start with, or `null` to play through. */
@@ -39,8 +40,6 @@ export interface TransportOptions {
 	getEndTick?: () => number;
 	/** Called once when the last pass ends, whether it ran once or as many times as the loop allows. */
 	onEnd?: () => void;
-	/** Gain of a layer, `0`–`1`, applied to every onset in it. */
-	getLayerVolume?: (layer: number) => number;
 	/** Called with the derived position whenever it crosses a tick boundary. */
 	onPositionChange?: (tick: number) => void;
 }
@@ -88,8 +87,8 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 	let playing = false;
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let pendingWraps: PendingWrap[] = [];
-	let indexedNotes: readonly Note[] | null = null;
-	let notesByTick = new Map<number, Note[]>();
+	let indexedNotes: readonly ResolvedNote[] | null = null;
+	let notesByTick = new Map<number, ResolvedNote[]>();
 	let lastEmitted = -1;
 	/** Passes over the loop window completed since the last start or seek. */
 	let passes = 0;
@@ -201,8 +200,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 					velocity: note.velocity,
 					pan: note.pan,
 					detune: note.detune,
-					layer: note.layer,
-					volume: options.getLayerVolume?.(note.layer) ?? 1,
+					volume: note.gain,
 				},
 				// The game's redstone clock never lands exactly on the tick; the drift is reproduced on
 				// purpose and scales with the clock, so a faster tempo jitters less.
@@ -211,7 +209,7 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 		}
 	}
 
-	function notesAt(tick: number): readonly Note[] {
+	function notesAt(tick: number): readonly ResolvedNote[] {
 		const notes = options.getNotes();
 		if (notes !== indexedNotes) {
 			indexedNotes = notes;

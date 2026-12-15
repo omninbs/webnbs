@@ -11,11 +11,12 @@
 
 import { computed } from '@preact/signals';
 import { dirty, fileName, song } from '../store/document';
+import { flatNotes } from '@/core/song/song';
 
 /** The document holds something worth acting on: notes, a name or pending edits. */
 export const hasDocument = computed(
-	() => song.value.notes.length > 0 || fileName.value !== null || dirty.value,
+	() => flatNotes(song.value).length > 0 || fileName.value !== null || dirty.value,
 );
 
 /** The song has notes, which is what makes an export or a save meaningful. */
-export const hasNotes = computed(() => song.value.notes.length > 0);
+export const hasNotes = computed(() => flatNotes(song.value).length > 0);

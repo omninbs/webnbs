@@ -8,7 +8,7 @@
  * Neither function touches the DOM, storage or a store.
  */
 
-import type { Instrument, Layer, Loop, Note, Song } from '@/core/song/types';
+import type { Clip, Instrument, Loop, Note, Song, Track } from '@/core/song/types';
 import {
 	PROJECT_FORMAT,
 	PROJECT_VERSION,
@@ -59,8 +59,7 @@ function writeSong(song: Song): unknown {
 		timeSignature: song.timeSignature,
 		length: song.length,
 		loop: writeLoop(song.loop),
-		layers: song.layers.map((layer) => writeLayer(layer)),
-		notes: song.notes.map((note) => writeNote(note)),
+		tracks: song.tracks.map((track) => writeTrack(track)),
 		instruments: song.instruments.map((instrument) => writeInstrument(instrument)),
 	};
 }
@@ -78,13 +77,16 @@ function writeLoop(loop: Loop): unknown {
 	return { enabled: loop.enabled, count: loop.count, start: loop.start };
 }
 
-function writeLayer(layer: Layer): unknown {
+function writeTrack(track: Track): unknown {
 	return {
-		id: layer.id,
-		name: layer.name,
-		volume: layer.volume,
-		pan: layer.pan,
-		locked: layer.locked,
+		id: track.id,
+		name: track.name,
+		volume: track.volume,
+		pan: track.pan,
+		muted: track.muted,
+		exposed: track.exposed,
+		notes: track.notes.map((note) => writeNote(note)),
+		clips: track.clips.map((clip) => writeClip(clip)),
 	};
 }
 
@@ -92,13 +94,16 @@ function writeNote(note: Note): unknown {
 	return {
 		id: note.id,
 		tick: note.tick,
-		layer: note.layer,
 		instrument: note.instrument,
 		key: note.key,
 		velocity: note.velocity,
 		pan: note.pan,
 		detune: note.detune,
 	};
+}
+
+function writeClip(clip: Clip): unknown {
+	return { id: clip.id, tick: clip.tick, source: clip.source };
 }
 
 function writeInstrument(instrument: Instrument): unknown {

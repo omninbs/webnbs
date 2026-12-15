@@ -30,6 +30,7 @@ import {
 } from '@/app/store/documents';
 import { commit, dirty, fileName, song } from '@/app/store/document';
 import { instrumentColor } from '@/core/song/palette';
+import { flatNotes } from '@/core/song/song';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { toast } from '@/app/store/ui';
 import { Icon } from '@/ui/primitives';
@@ -343,10 +344,10 @@ function SongMeta(props: { document: ReturnType<typeof song.peek> }) {
 
 			<div class="lb-stats">
 				<span>
-					<b>{doc.notes.length}</b> {t('unit.note')}
+					<b>{flatNotes(doc).length}</b> {t('unit.note')}
 				</span>
 				<span>
-					<b>{doc.layers.length}</b> {t('library.tracks')}
+					<b>{doc.tracks.length}</b> {t('library.tracks')}
 				</span>
 				<span>
 					<b>{Math.round(doc.length / Math.max(1, doc.tempo))}</b> {t('unit.seconds')}
@@ -361,7 +362,7 @@ function SongMeta(props: { document: ReturnType<typeof song.peek> }) {
 /** What the song actually uses: one row per instrument, heaviest first. */
 function Instruments(props: { song: ReturnType<typeof song.peek> }) {
 	const counts = new Map<number, number>();
-	for (const note of props.song.notes) {
+	for (const note of flatNotes(props.song)) {
 		counts.set(note.instrument, (counts.get(note.instrument) ?? 0) + 1);
 	}
 	const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]);

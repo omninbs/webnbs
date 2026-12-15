@@ -6,7 +6,7 @@
  * arithmetic alone and two surfaces can never disagree about where a row sits.
  */
 
-import type { Note, Song } from '@/core/song/types';
+import type { ViewNote as Note, ViewSong as Song } from '@/core/tracks/view';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import { contentLength, contentStart } from '@/core/song/song';
 import { registerOf } from '@/core/music/register';

@@ -16,7 +16,7 @@ import { exportSongToWav, wavBlob } from '@/engine/export';
 import { downloadFile, pickFile, readFile } from '@/engine/io/files';
 import { PROJECT_EXTENSION } from '@/engine/io/project';
 import { clearDraft } from '@/engine/io/storage';
-import { addNoteAt, deleteNotes } from '../editing/notes';
+import { addNoteAt, deleteNotes, notesInScope, selectedNotesInScope } from '../editing/notes';
 import { pausePlayback, seekTo, startPlayback, stopPlayback } from '../playback';
 import { frameSong, revealPlayhead } from '../follow';
 import { zoomCanvasStep, fitCanvas } from '../surface';
@@ -34,7 +34,7 @@ import {
 } from '../store/document';
 import { toggleFps, showFps } from '../store/fps';
 import { saveDocumentToHistory } from '../store/documents';
-import { selectedNotes, setSelection } from '../store/selection';
+import { setSelection } from '../store/selection';
 import { playing, position } from '../store/transport';
 import { toast } from '../store/ui';
 import { defineCommands, switchHint, type Command } from './index';
@@ -258,8 +258,8 @@ export function registerActions(): void {
 		{
 			id: 'edit.delete',
 			labelKey: 'menu.edit.delete',
-			run: () => deleteNotes([...selectedNotes.value]),
-			enabled: () => selectedNotes.value.size > 0,
+			run: () => deleteNotes(selectedNotesInScope(song.value).map((note) => note.id)),
+			enabled: () => selectedNotesInScope(song.value).length > 0,
 			blockedKey: 'hint.noSelection',
 			hint: { icon: 'Trash2' },
 			subject: 'focus',
@@ -267,10 +267,10 @@ export function registerActions(): void {
 		{
 			id: 'edit.selectAll',
 			labelKey: 'menu.edit.selectAll',
-			run: () => setSelection(song.value.notes.map((note) => note.id)),
+			run: () => setSelection(notesInScope(song.value).map((note) => note.id)),
 			hint: {
 				icon: 'SquareDashed',
-				value: () => ({ text: String(selectedNotes.value.size), tone: 'info' }),
+				value: () => ({ text: String(selectedNotesInScope(song.value).length), tone: 'info' }),
 			},
 			subject: 'focus',
 		},

@@ -6,14 +6,14 @@
  * and application run the same planning pass, which is why the number a slider shows is the number
  * the apply commits.
  *
- * The transform only ever removes notes and moves a note to another layer. A surviving note keeps
- * its pitch, instrument, pan, detune and velocity exactly, and no move lands on a slot a survivor
- * still occupies: what a level changes is note count and layer packing, nothing else. See
- * `rules.ts` for the rule table and `tables.ts` for every threshold it decides by.
+ * The transform only removes notes; layers are derived, so the layer-packing reorder is retired. A
+ * surviving note keeps its pitch, instrument, pan, detune and velocity exactly. See `rules.ts` for
+ * the rule table and `tables.ts` for every threshold it decides by.
  */
 
 import type { EditOp } from '../edit/ops';
-import { VELOCITY_MAX, type Note, type Song } from '../song/types';
+import { VELOCITY_MAX, type Song } from '../song/types';
+import { viewSong, type ViewNote, type ViewSong } from '../tracks/view';
 import {
 	anchorIds,
 	analyseStructure,
@@ -25,7 +25,6 @@ import {
 	type Grid,
 	type MaskEntry,
 } from './analyse';
-import { fillHoles } from './reorder';
 import { deriveCandidates, type RuleContext } from './rules';
 import { selectRemovals } from './select';
 import { DEFAULT_COMPRESS_MODEL, INAUDIBLE_VELOCITY } from './tables';
@@ -64,20 +63,18 @@ export function compress(song: Song, options: CompressOptions): CompressResult {
 function plan(song: Song, options: CompressOptions): CompressResult {
 	const quality = clamp(options.quality, 0, 1);
 	const model = options.model ?? DEFAULT_COMPRESS_MODEL;
-	const context = buildContext(song, gridFor(song, options.ticksPerBeat), model, options);
+	const view = viewSong(song);
+	const context = buildContext(view, gridFor(view, options.ticksPerBeat), model, options);
 	const selection = selectRemovals(deriveCandidates(context, quality), context, quality, model);
 	const removedIds = new Set(selection.removed.map((note) => note.id));
-	const moved =
-		options.reorder === false ? [] : fillHoles(song, removedIds, (layer) => context.compressible.has(layer));
 	const ops: EditOp[] = [];
 	if (removedIds.size > 0) ops.push({ kind: 'remove-notes', ids: [...removedIds] });
-	if (moved.length > 0) ops.push({ kind: 'replace-notes', notes: moved });
 	const report: CompressReport = {
-		total: song.notes.length,
-		kept: song.notes.length - removedIds.size,
+		total: view.notes.length,
+		kept: view.notes.length - removedIds.size,
 		removed: removedIds.size,
-		moved: moved.length,
-		audibleLossRatio: audibleLoss(song.notes, removedIds),
+		moved: 0,
+		audibleLossRatio: audibleLoss(view.notes, removedIds),
 		quality,
 		model,
 		budget: selection.budget,
@@ -87,34 +84,34 @@ function plan(song: Song, options: CompressOptions): CompressResult {
 	return { ops, report };
 }
 
-function buildContext(song: Song, grid: Grid, model: CompressModel, options: CompressOptions): RuleContext {
+function buildContext(view: ViewSong, grid: Grid, model: CompressModel, options: CompressOptions): RuleContext {
 	const excluded = new Set(options.excludedLayers ?? []);
 	const compressible = new Set<number>();
-	for (let layer = 0; layer < song.layers.length; layer++) if (!excluded.has(layer)) compressible.add(layer);
+	for (let layer = 0; layer < view.layers.length; layer++) if (!excluded.has(layer)) compressible.add(layer);
 	return {
-		notes: song.notes,
+		notes: view.notes,
 		grid,
-		structure: analyseStructure(song.notes, grid),
-		anchors: anchorIds(song, grid),
-		shortIds: shortNoteIds(song.notes),
-		chords: chordGroups(song.notes),
-		masking: maskingIndex(song.notes),
+		structure: analyseStructure(view.notes, grid),
+		anchors: anchorIds(view, grid),
+		shortIds: shortNoteIds(view.notes),
+		chords: chordGroups(view.notes),
+		masking: maskingIndex(view.notes),
 		compressible,
 		lightened: new Set(options.lightenLayers ?? []),
 		model,
-		tempo: song.tempo,
+		tempo: view.tempo,
 		pseudoSustain: options.pseudoSustain === true,
 	};
 }
 
 /**
- * Share of the song's audible weight the pass takes away, `0`–`1`.
+ * Share of the song's audible weight the pass takes away, `0`-`1`.
  *
  * A note weighs its share of full velocity, discounted to nothing when it sits under the hearing
  * floor or a louder neighbour masks it, so removing a shadowed duplicate or a silent note barely
  * moves the number while removing a lone downbeat costs its full weight.
  */
-function audibleLoss(notes: readonly Note[], removedIds: ReadonlySet<number>): number {
+function audibleLoss(notes: readonly ViewNote[], removedIds: ReadonlySet<number>): number {
 	const masking = maskingIndex(notes);
 	let total = 0;
 	let lost = 0;
@@ -126,7 +123,7 @@ function audibleLoss(notes: readonly Note[], removedIds: ReadonlySet<number>): n
 	return total > 0 ? lost / total : 0;
 }
 
-function audibleWeight(masking: ReadonlyMap<string, MaskEntry>, note: Note): number {
+function audibleWeight(masking: ReadonlyMap<string, MaskEntry>, note: ViewNote): number {
 	if (note.velocity < INAUDIBLE_VELOCITY || isMasked(masking, note)) return 0;
 	return note.velocity / VELOCITY_MAX;
 }

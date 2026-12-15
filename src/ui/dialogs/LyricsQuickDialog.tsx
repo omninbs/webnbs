@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { activeLayer, selectedNotes } from '@/app/store/selection';
+import { activeTrack, selectedNotes } from '@/app/store/selection';
+import { flatNotes } from '@/core/song/song';
 import { contentLength } from '@/core/song/song';
 import { barTicks } from '@/core/music';
 import { song } from '@/app/store/document';
@@ -47,7 +48,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 
 	const targets = useMemo(
 		() => quickTargets(granularity),
-		[granularity, song.value, selectedNotes.value, activeLayer.value, position.value],
+		[granularity, song.value, selectedNotes.value, activeTrack.value, position.value],
 	);
 	const targetKey = `${granularity}|${lane}|${targets.map((target) => target.tick).join(',')}`;
 	const [texts, setTexts] = useState<string[]>(() => draftTexts(targets, lane));
@@ -250,12 +251,12 @@ function quickTargets(granularity: Granularity): QuickTarget[] {
 	return noteTargets();
 }
 
-/** One row per selected note, or per note of the active layer when nothing is selected. */
+/** One row per selected note, or per note of the active track when nothing is selected. */
 function noteTargets(): QuickTarget[] {
-	const picked = song.value.notes.filter((note) => selectedNotes.value.has(note.id));
+	const picked = flatNotes(song.value).filter((note) => selectedNotes.value.has(note.id));
 	const source = picked.length > 0
 		? picked
-		: song.value.notes.filter((note) => note.layer === activeLayer.value);
+		: song.value.tracks.find((track) => track.id === activeTrack.value)?.notes ?? [];
 	const byTick = new Map<number, { tick: number; key: number }>();
 	for (const note of source) {
 		if (!byTick.has(note.tick)) byTick.set(note.tick, { tick: note.tick, key: note.key });
@@ -297,7 +298,7 @@ function barTargets(): QuickTarget[] {
 function selectionRange(): { start: number; end: number } | null {
 	let start = Number.POSITIVE_INFINITY;
 	let end = Number.NEGATIVE_INFINITY;
-	for (const note of song.value.notes) {
+	for (const note of flatNotes(song.value)) {
 		if (!selectedNotes.value.has(note.id)) continue;
 		start = Math.min(start, note.tick);
 		end = Math.max(end, note.tick + 1);

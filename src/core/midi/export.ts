@@ -2,19 +2,20 @@
  * Song to Standard MIDI File, format 1.
  *
  * The model stores onsets where the file stores durations, so this pass writes the conductor track
- * a workstation expects and then one track per layer: its name, its pan, the program its instrument
- * maps to, and a short stub after each note so the note is audible. A layer made only of drums
- * travels on the drum channel, which is what makes an exported drum track land in a drum instrument.
+ * a workstation expects and then one MIDI track per exposed top-level track: its name, its pan, the
+ * program its dominant instrument maps to, and a short stub after each note so the note is audible.
+ * Resolved clips are folded into the top-level track; a drum-only track travels on the drum channel.
  *
  * One song tick is written as a sixteenth note and the tempo meta is derived from `song.tempo`, so
- * the file lasts as long as the song does in the editor. Note pan, detune and layer volume have no
+ * the file lasts as long as the song does in the editor. Note pan, detune and resolved gain have no
  * place in this mapping; a re-import recovers ticks, keys, velocities and instruments.
  *
  * A song a file cannot describe — an event farther from the previous one than a variable-length
  * quantity reaches — raises `MidiExportError` rather than writing a file that plays wrong.
  */
 
-import { VELOCITY_MAX, type Layer, type Note, type Song } from '@/core/song/types';
+import { VELOCITY_MAX, type Note, type Song, type Track } from '@/core/song/types';
+import { resolveSong } from '@/core/tracks/resolve';
 import { PERCUSSION_CHANNEL, isPercussionLayer, programForInstrument } from './import';
 
 /** Raised for a song whose timing or text no variable-length quantity can describe. */
@@ -52,33 +53,28 @@ const MIDI_KEY_MAX = 127;
 const MIDI_VALUE_MAX = 127;
 const PAN_MODEL_MAX = 200;
 const INITIAL_CAPACITY = 512;
-/** Channels a melodic layer may take; the drum channel is never handed out here. */
+/** Channels a melodic track may take; the drum channel is never handed out here. */
 const MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 
 export function writeMidiFile(song: Song): Uint8Array {
 	const chunks = [conductorChunk(song)];
-	const byLayer = notesByLayer(song);
+	const resolved = resolveSong(song);
+	const byTrack = new Map<number, Note[]>();
+	for (const note of resolved) {
+		const bucket = byTrack.get(note.topTrack);
+		if (bucket) bucket.push(note);
+		else byTrack.set(note.topTrack, [note]);
+	}
 	let melodic = 0;
-	for (const [index, layer] of song.layers.entries()) {
-		const notes = byLayer.get(index) ?? [];
+	for (const [index, track] of song.tracks.filter((item) => item.exposed).entries()) {
+		const notes = byTrack.get(track.id) ?? [];
 		const channel = isPercussionLayer(notes) ? PERCUSSION_CHANNEL : MELODIC_CHANNELS[melodic++ % MELODIC_CHANNELS.length];
-		chunks.push(layerChunk(layer, notes, index, channel));
+		chunks.push(trackChunk(track, notes, index, channel));
 	}
 	return assemble(chunks);
 }
 
-/** The notes of every layer in one pass, so a wide layer table costs one scan instead of one each. */
-function notesByLayer(song: Song): Map<number, Note[]> {
-	const byLayer = new Map<number, Note[]>();
-	for (const note of song.notes) {
-		const bucket = byLayer.get(note.layer);
-		if (bucket) bucket.push(note);
-		else byLayer.set(note.layer, [note]);
-	}
-	return byLayer;
-}
-
-/** The track that carries what belongs to the song rather than to a layer: tempo, metre, name. */
+/** The conductor track: tempo, metre and song name. */
 function conductorChunk(song: Song): Uint8Array {
 	const track = createTrackWriter();
 	track.event(0, metaEvent(META_TRACK_NAME, song.name));
@@ -89,16 +85,14 @@ function conductorChunk(song: Song): Uint8Array {
 	return track.toBytes();
 }
 
-function layerChunk(layer: Layer, notes: readonly Note[], index: number, channel: number): Uint8Array {
-	const track = createTrackWriter();
-	track.event(0, metaEvent(META_TRACK_NAME, layer.name || `Layer ${index + 1}`));
-	track.event(0, channelEvent(0xb0 | channel, CONTROLLER_PAN, scale(layer.pan, PAN_MODEL_MAX, MIDI_VALUE_MAX)));
-	// On the drum channel the program names which drum the track uses: the standard ignores it there,
-	// but the reader keeps it, so a percussion instrument survives a round trip.
-	track.event(0, channelEvent(0xc0 | channel, programForInstrument(dominantInstrument(notes))));
-	writeNotes(track, notes, channel);
-	track.event(0, metaEvent(META_END_OF_TRACK, []));
-	return track.toBytes();
+function trackChunk(track: Track, notes: readonly Note[], index: number, channel: number): Uint8Array {
+	const writer = createTrackWriter();
+	writer.event(0, metaEvent(META_TRACK_NAME, track.name || `Track ${index + 1}`));
+	writer.event(0, channelEvent(0xb0 | channel, CONTROLLER_PAN, scale(track.pan, PAN_MODEL_MAX, MIDI_VALUE_MAX)));
+	writer.event(0, channelEvent(0xc0 | channel, programForInstrument(dominantInstrument(notes))));
+	writeNotes(writer, notes, channel);
+	writer.event(0, metaEvent(META_END_OF_TRACK, []));
+	return writer.toBytes();
 }
 
 /** Note-on and note-off pairs, written in tick order so the deltas never run backwards. */
@@ -116,7 +110,7 @@ function writeNotes(track: TrackWriter, notes: readonly Note[], channel: number)
 	for (const event of events) track.event(event.tick, event.bytes);
 }
 
-/** The instrument most of a layer's notes use, ties settled by the lower instrument index. */
+/** The instrument most of a track's notes use, ties settled by the lower instrument index. */
 function dominantInstrument(notes: readonly Note[]): number {
 	const counts = new Map<number, number>();
 	for (const note of notes) counts.set(note.instrument, (counts.get(note.instrument) ?? 0) + 1);

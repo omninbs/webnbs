@@ -13,6 +13,7 @@ import { useState } from 'preact/hooks';
 import { runCommand, isEnabled } from '@/app/commands';
 import { commit, song } from '@/app/store/document';
 import { assistOpen } from '@/app/store/assist';
+import { nbsView, nbsViewTracks, setGlobalView, setTrackView } from '@/app/store/nbsView';
 import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
 import { FunctionsMenu } from '@/ui/shell/FunctionsMenu';
@@ -65,6 +66,31 @@ export function Toolbar() {
 				<span class="toolbar-title" id="toolbar-title">
 					<span id="song-name">{document.name || 'webnbs'}</span>
 				</span>
+				<span class="toolbar-divider" />
+				<select
+					id="nbs-view-select"
+					class="toolbar-view-select"
+					aria-label={t('nbs.view')}
+					title={t('nbs.view')}
+					value={nbsView.value.mode === 'track' ? `track:${nbsView.value.trackId}` : 'global'}
+					onChange={(event) => {
+						const value = event.currentTarget.value;
+						const label = event.currentTarget.selectedOptions[0]?.textContent ?? '';
+						if (value === 'global') setGlobalView();
+						else setTrackView(Number(value.slice('track:'.length)));
+						showHint(
+							{ key: 'nbs.view', icon: 'Layers', label: t('nbs.view'), value: label, tone: 'normal' },
+							'pointer',
+						);
+					}}
+				>
+					<option value="global">{t('nbs.viewGlobal')}</option>
+					{nbsViewTracks.value.map((track) => (
+						<option key={track.id} value={`track:${track.id}`}>
+							{track.name || `Track ${track.id}`}
+						</option>
+					))}
+				</select>
 			</div>
 
 			<div class="toolbar-section">

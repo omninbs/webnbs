@@ -12,6 +12,7 @@
 import { compress, estimate, DEFAULT_COMPRESS_MODEL, DEFAULT_COMPRESS_QUALITY } from '@/core/compress';
 import type { CompressOptions } from '@/core/compress';
 import { t } from '../i18n';
+import { flatNotes } from '@/core/song/song';
 import { commit, song } from '../store/document';
 import { reconcileSelection } from '../store/selection';
 import { defineCommands } from './index';
@@ -68,13 +69,13 @@ export function registerCompressCommands(wiring: CompressCommandWiring = {}): vo
 			id: 'compress.estimate',
 			labelKey: 'menu.edit.compressEstimate',
 			run: () => report(estimateCompression(options)),
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 		{
 			id: 'compress.apply',
 			labelKey: 'menu.edit.compressApply',
 			run: () => report(applyCompression(options)),
-			enabled: () => song.value.notes.length > 0,
+			enabled: () => flatNotes(song.value).length > 0,
 		},
 	]);
 }

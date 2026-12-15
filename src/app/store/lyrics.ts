@@ -217,7 +217,7 @@ export function renameLyricLane(lane: number, name: string): void {
 	);
 }
 
-/** Places one lane under another NBS layer, reordering the row list and remapping its clips. */
+/** Places one lane under another track row, reordering the row list and remapping its clips. */
 export function moveLyricLane(lane: number, after: number | null): void {
 	const index = clampLane(lane);
 	const lanes = [...lyricLanes.value];

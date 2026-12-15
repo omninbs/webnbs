@@ -34,7 +34,6 @@ const transport = createTransport(engine, {
 	tempo: song.value.tempo,
 	getEndTick: () => contentLength(song.value),
 	getLoopCount: () => song.value.loop.count,
-	getLayerVolume: (layer) => Math.max(0, Math.min(1, (song.value.layers[layer]?.volume ?? 100) / 100)),
 	onEnd: () => {
 		// The playhead rests where the pass ended; the exact end tick, never one before it.
 		pause();

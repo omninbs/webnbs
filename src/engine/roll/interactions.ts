@@ -74,7 +74,6 @@ import {
 	mouseMove,
 	mouseUp,
 	moveSelectedNotes,
-	removeOverlappedNotes,
 	scrubTo,
 	seekToTick,
 	showRollContextMenu,
@@ -383,7 +382,6 @@ const rollInteractionMethods = {
 	_updateDragPreview(this: Roll, x: number, y: number): void { updateDragPreview(this, x, y); },
 	_moveSelectedNotes(this: Roll, tickDelta: number, layerDelta: number): void { moveSelectedNotes(this, tickDelta, layerDelta); },
 	_finalizeDragMove(this: Roll): void { finalizeDragMove(this); },
-	_removeOverlappedNotes(this: Roll): void { removeOverlappedNotes(this); },
 
 	// ---- Placement and erasing ----
 	_placeNoteAt(this: Roll, x: number, y: number): void { placeNoteAt(this, x, y); },

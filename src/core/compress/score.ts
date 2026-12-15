@@ -10,7 +10,7 @@
  * difference between the two models.
  */
 
-import type { Note } from '../song/types';
+import type { ViewNote as Note } from '../tracks/view';
 import type { CompressModel } from './types';
 import { isChordTone, isMasked, type ChordGroup } from './analyse';
 import {

@@ -17,7 +17,8 @@
  * negative time in an audio file, so every onset shifts by the same amount and the rhythm is kept.
  */
 
-import { DEFAULT_TEMPO, type Layer, type Note, type Song } from '@/core/song/types';
+import { DEFAULT_TEMPO, type Note, type Song } from '@/core/song/types';
+import { resolveSong } from '@/core/tracks/resolve';
 
 import { limitBuffer } from '../audio/mastering';
 import { clampRate, keyOf, pitchRate } from '@/core/music/register';
@@ -26,8 +27,8 @@ import { onsetJitter } from '../audio/jitter';
 import { panPosition } from '../audio/pan';
 
 export interface RenderOptions {
-	/** Notes to render; defaults to every note whose layer is not locked. */
-	notes?: readonly Note[];
+	/** Notes to render; defaults to the resolved global arrangement. */
+	notes?: readonly (Note & { gain?: number })[];
 	/** Sample rate in Hz. Defaults to `44100`. */
 	sampleRate?: number;
 	/** Called with the rendered fraction, `0`–`1`, once per progress step. */
@@ -82,11 +83,9 @@ export async function renderSong(song: Song, options: RenderOptions = {}): Promi
 	return buffer;
 }
 
-/** Notes the export may sound: the caller's set, or every note on an unlocked layer. */
-function notesToRender(song: Song, notes?: readonly Note[]): readonly Note[] {
-	if (notes) return notes;
-	const layers = song.layers;
-	return song.notes.filter((note) => !layers[note.layer]?.locked);
+/** Notes the export may sound: the caller's set, or the resolved exposed arrangement. */
+function notesToRender(song: Song, notes?: readonly (Note & { gain?: number })[]): readonly (Note & { gain?: number })[] {
+	return notes ?? resolveSong(song);
 }
 
 /** Decodes only the samples the notes use; a sample that fails to decode simply stays silent. */
@@ -166,7 +165,7 @@ function scheduleNotes(
 		source.playbackRate.value = playbackRate(note);
 		const gain = context.createGain();
 		const position = panPosition(note.pan);
-		gain.gain.value = noteGain(note, song.layers[note.layer]);
+		gain.gain.value = noteGain(note);
 		const panner = context.createStereoPanner();
 		panner.pan.value = position;
 		source.connect(gain).connect(panner).connect(context.destination);
@@ -243,10 +242,10 @@ function playbackRate(note: Note): number {
 /** Level a note sounds at, matching playback: the sample's own amplitude. */
 const NOTE_VOLUME = 1;
 
-/** Loudness of one voice: velocity and the volume of its layer, as the document records them. */
-function noteGain(note: Note, layer?: Layer): number {
+/** Loudness of one voice: velocity and the resolved track gain, as the document records them. */
+function noteGain(note: Note & { gain?: number }): number {
 	const velocity = Math.max(0, Math.min(100, note.velocity)) / 100;
-	const layerVolume = Math.max(0, Math.min(100, layer?.volume ?? 100)) / 100;
-	return NOTE_VOLUME * velocity * layerVolume;
+	const trackGain = typeof note.gain === 'number' ? note.gain : 1;
+	return NOTE_VOLUME * velocity * Math.max(0, Math.min(1, trackGain));
 }
 

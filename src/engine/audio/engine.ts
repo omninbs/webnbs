@@ -39,10 +39,8 @@ export interface NoteEvent {
 	pan: number;
 	/** Detune in cents, `-1200`–`1200`. */
 	detune: number;
-	/** Layer gain, `0`–`1`; defaults to `1` so an audition sounds at full level. */
+	/** Combined track gain, `0`–`1`; defaults to `1` so an audition sounds at full level. */
 	volume?: number;
-	/** Layer the note belongs to; carried for callers that group voices by track. */
-	layer?: number;
 }
 
 export interface AudioEngineOptions {

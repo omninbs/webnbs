@@ -1,44 +1,53 @@
 /**
- * The document model every layer above the codec shares.
+ * The track document model every layer above the codec shares.
  *
- * The model mirrors the NBS song file closely enough that a round trip never needs a lookup
- * table, while staying flat enough to be edited and indexed without object graphs.
- *
- * Ranges are the NBS wire ranges; anything outside them is a bug in a producer, not a value the
- * editor normalises behind the user's back.
+ * Tracks own multisets of notes and clip references; layers never enter the document and are
+ * derived by the track formatter on demand. Ranges are the NBS wire ranges unless noted.
  */
 
-/** Pitch key of a vanilla instrument window, `0`–`87` (F#0 is `0`, A0 is `33` in NBS terms). */
+/** Pitch key of a vanilla instrument window, `0`-`87` (F#0 is `0`, A0 is `33` in NBS terms). */
 export type Key = number;
 
-/** One note block. Identity is `id`, never the tuple `(tick, layer)`. */
+/** One note inside a track's multiset. Identity is `id`, never its position. */
 export interface Note {
 	id: number;
-	/** Absolute position in ticks. */
+	/** Track-local position in ticks; negative and fractional values are legal. */
 	tick: number;
-	/** Index into `Song.layers`. */
-	layer: number;
 	/** Instrument id: a vanilla index below `20`, otherwise `20 + slot`. */
 	instrument: number;
-	/** Pitch key, `0`–`87`. */
+	/** Pitch key, `0`-`87`. */
 	key: Key;
-	/** `0`–`100`. */
+	/** `0`-`100`. */
 	velocity: number;
-	/** `0`–`200`, `100` is centre. */
+	/** `0`-`200`, `100` is centre. */
 	pan: number;
-	/** Detune in cents, `-1200`–`1200`. */
+	/** Detune in cents, `-1200`-`1200`. */
 	detune: number;
 }
 
-/** One track row. The index in `Song.layers` is what notes reference. */
-export interface Layer {
+/** One placed reference to another track; its span is derived from the source extent. */
+export interface Clip {
+	id: number;
+	/** Track-local tick where the source track's tick 0 lands. */
+	tick: number;
+	/** Id of the referenced source track. */
+	source: number;
+}
+
+/** One logical voice with a multiset of notes and clips. */
+export interface Track {
 	id: number;
 	name: string;
-	/** `0`–`100`. */
+	/** `0`-`100`. */
 	volume: number;
-	/** `0`–`200`, `100` is centre. */
+	/** `0`-`200`, `100` is centre. */
 	pan: number;
-	locked: boolean;
+	/** Whether the track and everything nested under it is silent. */
+	muted: boolean;
+	/** Whether the track is part of the global arrangement; hidden tracks are templates. */
+	exposed: boolean;
+	notes: Note[];
+	clips: Clip[];
 }
 
 /** A custom instrument slot; vanilla instruments live in the fixed table instead. */
@@ -51,7 +60,7 @@ export interface Instrument {
 	/** Whether pressing the key plays the sample instead of one block higher. */
 	pressKey: boolean;
 	/**
-	 * Key the sample is tuned to, `0`–`87`.
+	 * Key the sample is tuned to, `0`-`87`.
 	 *
 	 * This is the format's pitch byte and the only pitch field written back; a semitone offset is
 	 * `key - 45`, derived by whoever needs it.
@@ -82,8 +91,7 @@ export interface Song {
 	/** Song length in ticks, always at least the last note's tick + 1. */
 	length: number;
 	loop: Loop;
-	layers: Layer[];
-	notes: Note[];
+	tracks: Track[];
 	instruments: Instrument[];
 }
 

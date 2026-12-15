@@ -6,7 +6,7 @@
  * the vanilla window, and a note is judged by the instrument that plays it, never by the view.
  */
 
-import type { Note, Song } from '../song/types';
+import type { Instrument, Note } from '../song/types';
 import { VANILLA_INSTRUMENT_COUNT } from '../song/types';
 
 /** The format's own pitch number for one instrument: 0–87. */
@@ -128,7 +128,8 @@ export function registerFrom(table: ReadonlyMap<number, Register>, id: number): 
 	return table.get(id) ?? table.get(0) ?? new Register(0);
 }
 
-const REGISTERS = new WeakMap<Song, Map<number, Register>>();
+type SongLike = { instruments: readonly Instrument[] };
+const REGISTERS = new WeakMap<object, Map<number, Register>>();
 
 /** One register per vanilla instrument, the default table before a song supplies its own. */
 export function vanillaRegisters(): Map<number, Register> {
@@ -138,7 +139,7 @@ export function vanillaRegisters(): Map<number, Register> {
 }
 
 /** One register per instrument id, built from the song's custom instrument table and cached per song. */
-export function registersOf(song: Song): Map<number, Register> {
+export function registersOf(song: SongLike): Map<number, Register> {
 	const cached = REGISTERS.get(song);
 	if (cached) return cached;
 	const table = new Map<number, Register>();
@@ -149,6 +150,6 @@ export function registersOf(song: Song): Map<number, Register> {
 }
 
 /** The register of one instrument id; an unknown id reads as the harp. */
-export function registerOf(song: Song, id: number): Register {
+export function registerOf(song: SongLike, id: number): Register {
 	return registersOf(song).get(id) ?? registersOf(song).get(0)!;
 }

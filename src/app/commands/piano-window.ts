@@ -1,10 +1,9 @@
 /**
  * Piano-window commands: open and close the full-area keyboard view.
  *
- * The view is the whole song and nothing else: the scope is not document data and is not a view
- * preference either, so this module keeps no signal for it. Opening from the rail flips `page`;
- * closing returns to whichever view the piano window was opened from, so the back arrow behaves
- * like the legacy editor's.
+ * The surface shares the session's NBS view state: Global view previews every exposed track read-only
+ * while a track view edits that track alone. Opening from the rail flips `page`; closing returns to
+ * whichever view the piano window was opened from, so the back arrow behaves like the legacy editor's.
  *
  * `main.tsx` must call `registerPianoWindowCommands()` once at boot, beside the other command
  * registration calls, so `view.pianoWindow` and `view.closePianoWindow` are reachable from menus.

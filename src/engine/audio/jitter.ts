@@ -14,8 +14,8 @@
 export interface NoteTiming {
 	/** Absolute position in ticks; may be negative. */
 	tick: number;
-	/** Index into `Song.layers`. */
-	layer: number;
+	/** Stable note identity; defaults to zero for callers without one. */
+	id?: number;
 	/** NBS instrument id. */
 	instrument: number;
 	/** NBS key. */
@@ -45,7 +45,7 @@ function unit(hashed: number): number {
 /** Stable 32-bit hash of the fields that identify one onset; FNV-1a over the little-endian fields. */
 function hashNote(note: NoteTiming): number {
 	let hash = 0x811c9dc5;
-	for (const value of [note.tick, note.layer, note.instrument, note.key]) {
+	for (const value of [note.tick, note.id ?? 0, note.instrument, note.key]) {
 		const word = value | 0;
 		for (let shift = 0; shift < 32; shift += 8) {
 			hash ^= (word >>> shift) & 0xff;

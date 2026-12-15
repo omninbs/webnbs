@@ -104,6 +104,10 @@ function paintTrackRow(frame: PanelFrame, layer: number): void {
 	if (rowY + cellH < top || rowY > frame.h) return;
 
 	const trackInfo = roll.getTrackInfo(layer);
+	if (trackInfo.readOnly) {
+		paintRowDivider(ctx, pw, rowY + cellH);
+		return;
+	}
 	let color: string = instrumentColor(0); // default colour
 
 	// Use the cached layer → instrument map (avoids walking every note each frame)
@@ -192,7 +196,7 @@ function paintTrackName(frame: PanelFrame, layer: number, rowY: number, rawName:
 
 	const nameLeft = layout.nameStart;
 	const maxTextW = layout.nameEnd - nameLeft;
-	const displayName = truncateTrackName(roll, ctx, rawName || ('Layer ' + (layer + 1)), maxTextW);
+	const displayName = truncateTrackName(roll, ctx, rawName || ('Track ' + (layer + 1)), maxTextW);
 	ctx.fillText(displayName, nameLeft, textY);
 }
 

@@ -18,15 +18,17 @@ import {
 	DEFAULT_TEMPO,
 	KEY_CENTER,
 	PAN_CENTER,
+	type Clip,
 	type Instrument,
-	type Layer,
 	type Loop,
 	type Note,
 	type Song,
+	type Track,
 } from '@/core/song/types';
+import { assertValidClipGraph, ClipDependencyError } from '@/core/tracks/dependency';
 
 export const PROJECT_FORMAT = 'webnbs-project';
-export const PROJECT_VERSION = 1;
+export const PROJECT_VERSION = 2;
 
 /** One lyric line, sounding from `tick`; `duration` is `0` when the line runs to the next one. */
 export interface LyricLine {
@@ -131,8 +133,8 @@ export function readProjectDocument(value: unknown): ProjectReadResult {
 
 function readSong(value: unknown, warnings: string[]): Song {
 	const raw = readRecord(value, 'song');
-	const layers = readLayers(raw['layers'], 'song.layers', warnings);
-	const notes = readNotes(raw['notes'], layers.length, 'song.notes', warnings);
+	const tracks = readTracks(raw['tracks'], 'song.tracks', warnings);
+	validateClips(tracks);
 	return {
 		version: readOptionalWhole(raw['version'], SONG_DEFAULTS.version, 'song.version'),
 		name: readOptionalString(raw['name'], SONG_DEFAULTS.name, 'song.name'),
@@ -151,8 +153,7 @@ function readSong(value: unknown, warnings: string[]): Song {
 		),
 		length: readOptionalWhole(raw['length'], SONG_DEFAULTS.length, 'song.length'),
 		loop: readLoop(raw['loop'], 'song.loop'),
-		layers,
-		notes,
+		tracks,
 		instruments: readInstruments(raw['instruments'], 'song.instruments'),
 	};
 }
@@ -206,37 +207,36 @@ function readLoop(value: unknown, path: string): Loop {
 	};
 }
 
-function readLayers(value: unknown, path: string, warnings: string[]): Layer[] {
+function readTracks(value: unknown, path: string, warnings: string[]): Track[] {
 	const entries = readArray(value, path);
-	if (entries.length === 0) fail(path, 'must hold at least one layer');
-	return entries.map((entry, index) => readLayer(entry, `${path}[${index}]`, warnings));
+	if (entries.length === 0) fail(path, 'must hold at least one track');
+	return entries.map((entry, index) => readTrack(entry, `${path}[${index}]`, warnings));
 }
 
-function readLayer(value: unknown, path: string, warnings: string[]): Layer {
+function readTrack(value: unknown, path: string, warnings: string[]): Track {
 	const raw = readRecord(value, path);
 	return {
 		id: readId(raw['id'], `${path}.id`, warnings),
 		name: readOptionalString(raw['name'], '', `${path}.name`),
 		volume: readOptionalNumber(raw['volume'], 100, `${path}.volume`),
 		pan: readOptionalNumber(raw['pan'], PAN_CENTER, `${path}.pan`),
-		locked: readOptionalBoolean(raw['locked'], false, `${path}.locked`),
+		muted: readOptionalBoolean(raw['muted'], false, `${path}.muted`),
+		exposed: readOptionalBoolean(raw['exposed'], true, `${path}.exposed`),
+		notes: readNotes(raw['notes'], `${path}.notes`, warnings),
+		clips: readClips(raw['clips'], `${path}.clips`, warnings),
 	};
 }
 
-function readNotes(value: unknown, layerCount: number, path: string, warnings: string[]): Note[] {
+function readNotes(value: unknown, path: string, warnings: string[]): Note[] {
 	const entries = readArray(value, path);
-	return entries.map((entry, index) => {
-		const notePath = `${path}[${index}]`;
-		return pinLayer(readNote(entry, notePath, warnings), layerCount, notePath, warnings);
-	});
+	return entries.map((entry, index) => readNote(entry, `${path}[${index}]`, warnings));
 }
 
 function readNote(value: unknown, path: string, warnings: string[]): Note {
 	const raw = readRecord(value, path);
 	return {
 		id: readId(raw['id'], `${path}.id`, warnings),
-		tick: readWhole(raw['tick'], `${path}.tick`),
-		layer: readWhole(raw['layer'], `${path}.layer`),
+		tick: readNumber(raw['tick'], `${path}.tick`),
 		instrument: readOptionalWhole(raw['instrument'], 0, `${path}.instrument`),
 		key: readOptionalWhole(raw['key'], KEY_CENTER, `${path}.key`),
 		velocity: readOptionalWhole(raw['velocity'], 100, `${path}.velocity`),
@@ -245,12 +245,27 @@ function readNote(value: unknown, path: string, warnings: string[]): Note {
 	};
 }
 
-/** A note whose layer index has no layer is pinned to the first one rather than dropped. */
-function pinLayer(note: Note, layerCount: number, path: string, warnings: string[]): Note {
-	const last = layerCount - 1;
-	if (note.layer >= 0 && note.layer <= last) return note;
-	warnings.push(`${path}.layer: ${note.layer} is outside 0–${last}, pinned to 0`);
-	return { ...note, layer: 0 };
+function readClips(value: unknown, path: string, warnings: string[]): Clip[] {
+	const entries = readArray(value, path);
+	return entries.map((entry, index) => readClip(entry, `${path}[${index}]`, warnings));
+}
+
+function readClip(value: unknown, path: string, warnings: string[]): Clip {
+	const raw = readRecord(value, path);
+	return {
+		id: readId(raw['id'], `${path}.id`, warnings),
+		tick: readNumber(raw['tick'], `${path}.tick`),
+		source: readWhole(raw['source'], `${path}.source`),
+	};
+}
+
+function validateClips(tracks: readonly Track[]): void {
+	try {
+		assertValidClipGraph({ tracks } as Song);
+	} catch (error) {
+		const detail = error instanceof ClipDependencyError ? error.message : String(error);
+		fail('song.tracks', detail);
+	}
 }
 
 function readInstruments(value: unknown, path: string): Instrument[] {
@@ -282,12 +297,17 @@ function readId(value: unknown, path: string, warnings: string[]): number {
 function settleIds(song: Song, warnings: string[]): void {
 	reseedIds(song);
 	const used = new Set<number>();
-	for (const item of [...song.layers, ...song.notes]) {
+	const items = [
+		...song.tracks,
+		...song.tracks.flatMap((track) => track.notes),
+		...song.tracks.flatMap((track) => track.clips),
+	];
+	for (const item of items) {
 		const duplicate = item.id;
 		if (used.has(duplicate)) item.id = takeId();
 		used.add(item.id);
 		if (item.id !== duplicate) {
-			warnings.push(`a second layer or note claimed id ${duplicate}, it was given ${item.id}`);
+			warnings.push(`a second track, note or clip claimed id ${duplicate}, it was given ${item.id}`);
 		}
 	}
 }
