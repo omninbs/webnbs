@@ -19,6 +19,7 @@ export interface TextFieldProps {
 	mono?: boolean;
 	size?: ControlSize;
 	disabled?: boolean;
+	autoFocus?: boolean;
 	/** Use when there is no visible label. */
 	ariaLabel?: string;
 	onKeyDown?: (event: KeyboardEvent) => void;
@@ -35,6 +36,7 @@ export function TextField({
 	mono = false,
 	size = 'default',
 	disabled = false,
+	autoFocus = false,
 	ariaLabel,
 	onKeyDown,
 	onBlur,
@@ -49,6 +51,7 @@ export function TextField({
 				value={value}
 				placeholder={placeholder}
 				disabled={disabled}
+				autoFocus={autoFocus}
 				aria-label={ariaLabel ?? label}
 				onInput={(event) => onChange(event.currentTarget.value)}
 				onKeyDown={onKeyDown}

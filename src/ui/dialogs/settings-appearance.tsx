@@ -7,6 +7,7 @@
  */
 
 import { t, type TextKey } from '@/app/i18n';
+import { ColorPicker } from '@/ui/primitives';
 
 const THEME_PRESETS: readonly { id: string; name: TextKey; color: string }[] = [
 	{ id: 'default', name: 'theme.ocean', color: '#6fa9e6' },
@@ -120,22 +121,18 @@ export function SettingsThemeRows({ theme, customColor, onChooseTheme, onCustomC
 							<span class="theme-name">{t(preset.name)}</span>
 						</button>
 					))}
-					<label
+					<ColorPicker
 						class={`settings-theme-card settings-theme-custom${theme === 'custom' ? ' active' : ''}`}
-						data-theme="custom"
+						dataTheme="custom"
 						style={`--theme-color:${customColor}`}
 						title={t('settings.customAccent')}
+						ariaLabel={t('settings.customAccent')}
+						value={customColor}
+						onChange={onCustomColor}
 					>
 						<span class="theme-swatch" />
 						<span class="theme-name">{t('settings.custom')}</span>
-						<input
-							class="settings-theme-native"
-							type="color"
-							value={customColor}
-							aria-label={t('settings.customAccent')}
-							onInput={(event) => onCustomColor(event.currentTarget.value)}
-						/>
-					</label>
+					</ColorPicker>
 				</div>
 			</div>
 			<div class="settings-row">

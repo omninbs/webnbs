@@ -6,15 +6,14 @@
  * with the choices currently on screen. Confirming hands the options to the command that replaces
  * the document, so one import is one document revision rather than a stack of edits.
  *
- * The markup and the class names are the ported legacy popup, so the surface keeps the metrics the
- * editor's users learned; `midi-dialog.css` adds only the track table and the hint deltas.
+ * The surface is mounted inside the shared Blender dialog frame; `midi-dialog.css` adds only the
+ * track table and the hint deltas.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { MidiImportPayload } from '@/app/commands/actions';
 import { t } from '@/app/i18n';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
-import { dialogs } from '@/app/store/ui';
 import { importMidiFile, PERCUSSION_CHANNEL, type MidiImportOptions } from '@/core/midi/import';
 import type { MidiFile, MidiTrack } from '@/core/midi/reader';
 import { VANILLA_INSTRUMENTS } from '@/core/song/types';
@@ -44,7 +43,7 @@ type TabId = 'basic' | 'tracks';
 export function MidiImportDialog({ entry, onClose }: DialogViewProps) {
 	const payload = readPayload(entry.payload);
 	if (!payload) return <UnreadableMidi onClose={onClose} />;
-	return <MidiImportSurface payload={payload} entryId={entry.id} onClose={onClose} />;
+	return <MidiImportSurface payload={payload} onClose={onClose} />;
 }
 
 /** A payload that does not match the command's contract closes as a plain notice. */
@@ -67,13 +66,11 @@ function UnreadableMidi({ onClose }: { onClose: () => void }) {
 
 interface SurfaceProps {
 	payload: MidiImportPayload;
-	entryId: string;
 	onClose: () => void;
 }
 
-function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
+function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 	const { file } = payload;
-	const frame = useRef<HTMLDivElement>(null);
 	const defaults = useMemo(() => importMidiFile(file), [file]);
 	const [tab, setTab] = useState<TabId>('basic');
 	const [tempo, setTempo] = useState(() => String(defaults.song.tempo));
@@ -86,23 +83,6 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 		() => file.tracks.map((_, index) => automaticInstruments(file, index, smart)),
 		[file, smart],
 	);
-
-	useEffect(() => {
-		const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		frame.current?.focus();
-		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.key !== 'Escape') return;
-			const stack = dialogs.value;
-			if (stack[stack.length - 1]?.id !== entryId) return;
-			event.preventDefault();
-			onClose();
-		};
-		document.addEventListener('keydown', onKeyDown);
-		return () => {
-			document.removeEventListener('keydown', onKeyDown);
-			previous?.focus();
-		};
-	}, [entryId, onClose]);
 
 	const options = useMemo<MidiImportOptions>(() => {
 		const instruments: Record<number, number> = {};
@@ -139,33 +119,33 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 	}
 
 	return (
-		<div
-			class="popup active"
+		<Dialog
 			id="midi-popup"
-			role="dialog"
-			aria-modal="true"
-			aria-label={t('dialog.importMidi')}
-			onPointerDown={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
+			title={t('dialog.importMidi')}
+			icon="FileInput"
+			width={700}
+			onClose={onClose}
+			closeLabel={t('common.close')}
+			footer={
+				<>
+					<Button variant="ghost" onClick={onClose}>
+						{t('common.cancel')}
+					</Button>
+					<Button
+						variant="primary"
+						disabled={!canImport}
+						onClick={() => {
+							if (canImport) confirm();
+						}}
+					>
+						{t('dialog.import')}
+					</Button>
+				</>
+			}
 		>
-			<div
-				ref={frame}
-				class="popup-content midi-import-dialog"
-				tabIndex={-1}
-				onPointerDown={(event) => event.stopPropagation()}
-			>
-				<div class="settings-header midi-header">
-					<span class="midi-header-glyph">
-						<Icon name="FileInput" />
-					</span>
-					<div class="midi-header-copy">
-						<h4>{t('dialog.importMidi')}</h4>
-						<span class="midi-header-file">{payload.name}</span>
-					</div>
-					<button class="settings-close-btn" type="button" aria-label={t('common.close')} onClick={onClose}>
-						×
-					</button>
+			<div class="midi-import-dialog">
+				<div class="midi-header-copy">
+					<span class="midi-header-file">{payload.name}</span>
 				</div>
 
 				<div class="midi-file-info">
@@ -382,26 +362,10 @@ function MidiImportSurface({ payload, entryId, onClose }: SurfaceProps) {
 					</div>
 				</div>
 
-				<div class="popup-actions">
-					<button class="popup-btn popup-btn-cancel" type="button" onClick={onClose}>
-						{t('common.cancel')}
-					</button>
-					<button
-						class={`popup-btn popup-btn-primary${canImport ? '' : ' disabled'}`}
-						type="button"
-						aria-disabled={!canImport || undefined}
-						onClick={() => {
-							if (canImport) confirm();
-						}}
-					>
-						{t('dialog.import')}
-					</button>
-				</div>
 			</div>
-		</div>
+		</Dialog>
 	);
 }
-
 interface TrackRowProps {
 	track: MidiTrack;
 	index: number;

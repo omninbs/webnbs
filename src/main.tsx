@@ -49,6 +49,7 @@ import { installKeymap } from '@/app/keymap';
 import { installOperationFallback } from '@/app/hint-fallback';
 import { t, type TextKey } from '@/app/i18n';
 import { toast } from '@/app/store/ui';
+import '@/styles/blender.css';
 
 /** The port the canvas engine uses to label its own drawing; it may not import the app itself. */
 interface EngineTextPort {

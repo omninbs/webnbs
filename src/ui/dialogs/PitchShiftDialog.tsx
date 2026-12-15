@@ -6,11 +6,11 @@
  * commits the shift as one undo step.
  */
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { applyPitchShift } from '@/app/commands/assist';
 import { t } from '@/app/i18n';
 import type { PitchMode } from '@/core/edits/assist';
-import { Icon } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -25,16 +25,6 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 	const track = useRef<HTMLDivElement>(null);
 	const dragging = useRef(false);
 
-	useEffect(() => {
-		function onKeyDown(event: KeyboardEvent): void {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopPropagation();
-			onClose();
-		}
-		document.addEventListener('keydown', onKeyDown, true);
-		return () => document.removeEventListener('keydown', onKeyDown, true);
-	}, [onClose]);
 
 	const limits = mode === 'octaves' ? { min: -4, max: 4 } : { min: -24, max: 24 };
 	const unit = mode === 'octaves' ? t('assist.pitchShift.unitOctaves') : t('assist.pitchShift.unitSemitones');
@@ -109,25 +99,26 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 	}
 
 	return (
-		<div
-			class="popup active"
+		<Dialog
 			id="pitch-shift-popup"
-			role="dialog"
-			aria-modal="true"
-			aria-label={t('assist.pitchShift.title')}
-			onClick={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
+			closeId="pitch-shift-close-x"
+			title={t('assist.pitchShift.title')}
+			icon="Music"
+			width={460}
+			onClose={onClose}
+			closeLabel={t('assist.close')}
+			footer={
+				<>
+					<Button id="pitch-shift-cancel-btn" variant="ghost" onClick={onClose}>
+						{t('assist.cancel')}
+					</Button>
+					<Button id="pitch-shift-ok-btn" variant="primary" onClick={apply}>
+						{t('assist.apply')}
+					</Button>
+				</>
+			}
 		>
-			<div class="popup-content pitch-dialog">
-				<div class="settings-header">
-					<Icon name="Music" />
-					<h4>{t('assist.pitchShift.title')}</h4>
-					<button class="settings-close-btn" id="pitch-shift-close-x" title={t('assist.close')} onClick={onClose}>
-						&times;
-					</button>
-				</div>
-				<div class="settings-body dlg-body">
+			<div class="dlg-body pitch-dialog">
 					<div class="dlg-hint" title={t('assist.pitchShift.hint')}>
 						<Icon name="Info" />
 						<span>{t('assist.pitchShift.summary')}</span>
@@ -213,17 +204,8 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 						</div>
 						<span class="dlg-footnote">{t('assist.pitchShift.footnote')}</span>
 					</div>
-				</div>
-				<div class="popup-actions">
-					<button class="popup-btn popup-btn-cancel" id="pitch-shift-cancel-btn" onClick={onClose}>
-						{t('assist.cancel')}
-					</button>
-					<button class="popup-btn popup-btn-primary" id="pitch-shift-ok-btn" onClick={apply}>
-						{t('assist.apply')}
-					</button>
-				</div>
 			</div>
-		</div>
+		</Dialog>
 	);
 }
 

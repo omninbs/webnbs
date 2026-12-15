@@ -28,6 +28,7 @@ import {
 	type SizeStep,
 } from '@/app/store/display';
 import { setVolumeOpacity, volumeOpacity } from '@/app/store/settings';
+import { ColorPicker, Select, Toggle } from '@/ui/primitives';
 import { KEY_WINDOW, Register, keyOf } from '@/core/music/register';
 import { instrumentColor } from '@/core/song/palette';
 import inst0Icon from '@/assets/sprites/spr_instrumenticons/inst_0.png';
@@ -47,6 +48,8 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 	const flat = flatNotation.value;
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const volumeOpacityEnabled = volumeOpacity.value;
+	const sizeOptions = SIZE_STEPS.map((size) => ({ value: size, label: t(sizeName(size)) }));
+	const cornerOptions = CORNERS.map((corner) => ({ value: corner, label: t(cornerName(corner)) }));
 
 	useEffect(() => {
 		drawNotePreview(canvas.current, display, octave, clicks, blockNames, flat, volumeOpacityEnabled);
@@ -71,59 +74,49 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 				<div class="settings-group">
 					<div class="settings-group-title">{t('settings.displayContent')}</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-volume-opacity"
-								checked={volumeOpacityEnabled}
-								onChange={(event) => setVolumeOpacity(event.currentTarget.checked)}
-							/>{' '}
-							{t('settings.noteOpacityFollowsVelocity')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-volume-opacity"
+							checked={volumeOpacityEnabled}
+							onChange={setVolumeOpacity}
+							label={t('settings.noteOpacityFollowsVelocity')}
+						/>
 					</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-show-octave"
-								checked={octave}
-								onChange={(event) => setOctaveLabels(event.currentTarget.checked)}
-							/>{' '}
-							{t('settings.showOctaveNumber')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-show-octave"
+							checked={octave}
+							onChange={setOctaveLabels}
+							label={t('settings.showOctaveNumber')}
+						/>
 					</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-show-note-clicks"
-								checked={clicks}
-								onChange={(event) => setNoteClicks(event.currentTarget.checked)}
-							/>{' '}
-							{t('settings.showNoteNumber')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-show-note-clicks"
+							checked={clicks}
+							onChange={setNoteClicks}
+							label={t('settings.showNoteNumber')}
+						/>
 					</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-show-note-block"
-								checked={blockNames}
-								onChange={(event) => setNoteBlockNames(event.currentTarget.checked)}
-							/>{' '}
-							{t('settings.showTimbreBlockOn')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-show-note-block"
+							checked={blockNames}
+							onChange={setNoteBlockNames}
+							label={t('settings.showTimbreBlockOn')}
+						/>
 					</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-mark-out-of-range"
-								checked={display.markOutOfRange}
-								onChange={(event) => setNoteDisplay({ markOutOfRange: event.currentTarget.checked })}
-							/>{' '}
-							{t('settings.markNotesOutOf')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-mark-out-of-range"
+							checked={display.markOutOfRange}
+							onChange={(on) => setNoteDisplay({ markOutOfRange: on })}
+							label={t('settings.markNotesOutOf')}
+						/>
 					</div>
 				</div>
 
@@ -132,39 +125,27 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-icon-size">
 							{t('settings.size')}
 						</label>
-						<select
+						<Select
 							id="settings-note-icon-size"
 							class="settings-control"
+							ariaLabel={t('settings.size')}
 							value={display.iconSize}
-							onChange={(event) =>
-								setNoteDisplay({ iconSize: event.currentTarget.value as SizeStep })
-							}
-						>
-							{SIZE_STEPS.map((size) => (
-								<option key={size} value={size}>
-									{t(sizeName(size))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ iconSize: value as SizeStep })}
+							options={sizeOptions}
+						/>
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label" for="settings-note-icon-pos">
 							{t('settings.position')}
 						</label>
-						<select
+						<Select
 							id="settings-note-icon-pos"
 							class="settings-control"
+							ariaLabel={t('settings.position')}
 							value={display.iconPos}
-							onChange={(event) =>
-								setNoteDisplay({ iconPos: event.currentTarget.value as Corner })
-							}
-						>
-							{CORNERS.map((corner) => (
-								<option key={corner} value={corner}>
-									{t(cornerName(corner))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ iconPos: value as Corner })}
+							options={cornerOptions}
+						/>
 					</div>
 				</DisplayExpander>
 
@@ -173,20 +154,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-pitch-size">
 							{t('settings.size')}
 						</label>
-						<select
+						<Select
 							id="settings-note-pitch-size"
 							class="settings-control"
+							ariaLabel={t('settings.size')}
 							value={display.pitchSize}
-							onChange={(event) =>
-								setNoteDisplay({ pitchSize: event.currentTarget.value as SizeStep })
-							}
-						>
-							{SIZE_STEPS.map((size) => (
-								<option key={size} value={size}>
-									{t(sizeName(size))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ pitchSize: value as SizeStep })}
+							options={sizeOptions}
+						/>
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label">{t('settings.color')}</label>
@@ -200,20 +175,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-pitch-pos">
 							{t('settings.position')}
 						</label>
-						<select
+						<Select
 							id="settings-note-pitch-pos"
 							class="settings-control"
+							ariaLabel={t('settings.position')}
 							value={display.pitchPos}
-							onChange={(event) =>
-								setNoteDisplay({ pitchPos: event.currentTarget.value as Corner })
-							}
-						>
-							{CORNERS.map((corner) => (
-								<option key={corner} value={corner}>
-									{t(cornerName(corner))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ pitchPos: value as Corner })}
+							options={cornerOptions}
+						/>
 					</div>
 				</DisplayExpander>
 
@@ -222,20 +191,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-block-size">
 							{t('settings.size')}
 						</label>
-						<select
+						<Select
 							id="settings-note-block-size"
 							class="settings-control"
+							ariaLabel={t('settings.size')}
 							value={display.blockSize}
-							onChange={(event) =>
-								setNoteDisplay({ blockSize: event.currentTarget.value as SizeStep })
-							}
-						>
-							{SIZE_STEPS.map((size) => (
-								<option key={size} value={size}>
-									{t(sizeName(size))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ blockSize: value as SizeStep })}
+							options={sizeOptions}
+						/>
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label">{t('settings.color')}</label>
@@ -249,20 +212,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-block-pos">
 							{t('settings.position')}
 						</label>
-						<select
+						<Select
 							id="settings-note-block-pos"
 							class="settings-control"
+							ariaLabel={t('settings.position')}
 							value={display.blockPos}
-							onChange={(event) =>
-								setNoteDisplay({ blockPos: event.currentTarget.value as Corner })
-							}
-						>
-							{CORNERS.map((corner) => (
-								<option key={corner} value={corner}>
-									{t(cornerName(corner))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ blockPos: value as Corner })}
+							options={cornerOptions}
+						/>
 					</div>
 				</DisplayExpander>
 
@@ -271,20 +228,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-index-size">
 							{t('settings.size')}
 						</label>
-						<select
+						<Select
 							id="settings-note-index-size"
 							class="settings-control"
+							ariaLabel={t('settings.size')}
 							value={display.indexSize}
-							onChange={(event) =>
-								setNoteDisplay({ indexSize: event.currentTarget.value as SizeStep })
-							}
-						>
-							{SIZE_STEPS.map((size) => (
-								<option key={size} value={size}>
-									{t(sizeName(size))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ indexSize: value as SizeStep })}
+							options={sizeOptions}
+						/>
 					</div>
 					<div class="settings-row settings-inline-row">
 						<label class="settings-label">{t('settings.color')}</label>
@@ -298,20 +249,14 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 						<label class="settings-label" for="settings-note-index-pos">
 							{t('settings.position')}
 						</label>
-						<select
+						<Select
 							id="settings-note-index-pos"
 							class="settings-control"
+							ariaLabel={t('settings.position')}
 							value={display.indexPos}
-							onChange={(event) =>
-								setNoteDisplay({ indexPos: event.currentTarget.value as Corner })
-							}
-						>
-							{CORNERS.map((corner) => (
-								<option key={corner} value={corner}>
-									{t(cornerName(corner))}
-								</option>
-							))}
-						</select>
+							onChange={(value) => setNoteDisplay({ indexPos: value as Corner })}
+							options={cornerOptions}
+						/>
 					</div>
 				</DisplayExpander>
 			</div>
@@ -320,15 +265,13 @@ export function SettingsDisplayTab({ active }: { active: boolean }) {
 				<div class="settings-group">
 					<div class="settings-group-title">{t('settings.keys')}</div>
 					<div class="settings-row">
-						<label class="settings-label">
-							<input
-								type="checkbox"
-								id="settings-use-flat-notation"
-								checked={flat}
-								onChange={(event) => setFlatNotation(event.currentTarget.checked)}
-							/>{' '}
-							{t('settings.useFlatNotation')}
-						</label>
+						<Toggle
+							class="settings-label"
+							id="settings-use-flat-notation"
+							checked={flat}
+							onChange={setFlatNotation}
+							label={t('settings.useFlatNotation')}
+						/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-hint">{t('dialog.flatNotationHint')}</span>
@@ -358,17 +301,17 @@ function ColorButton({
 	onChange: (value: string) => void;
 }) {
 	return (
-		<label class="settings-color-btn" id={id} title={value}>
+		<ColorPicker
+			id={id}
+			class="settings-color-btn"
+			value={value}
+			onChange={onChange}
+			title={value}
+			ariaLabel={t('settings.color')}
+		>
 			<span class="settings-color-dot" style={`background:${value}`} />
 			<span class="settings-color-hex">{value}</span>
-			<input
-				class="settings-color-native"
-				type="color"
-				value={value}
-				aria-label={value}
-				onInput={(event) => onChange(event.currentTarget.value)}
-			/>
-		</label>
+		</ColorPicker>
 	);
 }
 

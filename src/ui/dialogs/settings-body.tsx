@@ -17,6 +17,7 @@ import { LOCALES, locale, setLocale, t, type LocaleId, type TextKey } from '@/ap
 import type { IconName } from '@/app/icons';
 import { preferences, updatePreferences, openDialog } from '@/app/store/ui';
 import { followPlayhead } from '@/app/store/transport';
+import { Button, Radio, Select, Slider, Toggle } from '@/ui/primitives';
 import {
 	frameLimit,
 	setFollowProgress,
@@ -54,20 +55,6 @@ export const SETTINGS_TABS = [
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
 
-/** The picker's flags; the name beside a flag is a dictionary entry, never a literal. */
-const LANGUAGE_FLAGS: Record<LocaleId, string> = {
-	'zh-CN': '🇨🇳',
-	'en-US': '🇺🇸',
-	'es-ES': '🇪🇸',
-	'pt-BR': '🇧🇷',
-	'ru-RU': '🇷🇺',
-	'de-DE': '🇩🇪',
-	'fr-FR': '🇫🇷',
-	'ja-JP': '🇯🇵',
-	'ko-KR': '🇰🇷',
-	'id-ID': '🇮🇩',
-};
-
 /** The message that names each language, resolved in the active locale. */
 const LANGUAGE_LABEL_KEYS: Record<LocaleId, TextKey> = {
 	'zh-CN': 'perf.language.zhCn',
@@ -82,9 +69,9 @@ const LANGUAGE_LABEL_KEYS: Record<LocaleId, TextKey> = {
 	'id-ID': 'perf.language.idId',
 };
 
-/** One picker row: the language's flag, then its name in the active locale. */
+/** One picker row: the language's name in the active locale. */
 function languageLabel(id: LocaleId): string {
-	return `${LANGUAGE_FLAGS[id]} ${t(LANGUAGE_LABEL_KEYS[id])}`;
+	return t(LANGUAGE_LABEL_KEYS[id]);
 }
 
 initializeAppearance();
@@ -120,32 +107,26 @@ function SettingsGeneralTab({ active, onClose }: { active: boolean; onClose?: ()
 					<label class="settings-label" for="settings-language">
 						{t('dialog.language')}
 					</label>
-					<select
+					<Select
 						id="settings-language"
 						class="settings-control"
-						aria-label={t('dialog.language')}
+						ariaLabel={t('dialog.language')}
 						value={locale.value}
-						onChange={(event) => setLocale(event.currentTarget.value as LocaleId)}
-					>
-						{LOCALES.map((id) => (
-							<option key={id} value={id}>
-								{languageLabel(id)}
-							</option>
-						))}
-					</select>
+						onChange={(value) => setLocale(value as LocaleId)}
+						options={LOCALES.map((id) => ({ value: id, label: languageLabel(id) }))}
+					/>
 				</div>
 				<div class="settings-row settings-btn-row">
-					<button
-						class="popup-btn settings-action-btn"
+					<Button
+						class="settings-action-btn"
 						id="settings-about-btn"
-						type="button"
 						onClick={() => {
 							onClose?.();
 							openDialog('about');
 						}}
 					>
 						{t('dialog.about.title')}
-					</button>
+					</Button>
 				</div>
 			</div>
 
@@ -156,17 +137,7 @@ function SettingsGeneralTab({ active, onClose }: { active: boolean; onClose?: ()
 						{t('dialog.volume')}
 					</label>
 					<span class="settings-control settings-control-wide">
-						<input
-							id="settings-volume"
-							type="range"
-							min="0"
-							max="1"
-							step="0.01"
-							value={String(current.volume)}
-							onInput={(event) =>
-								updatePreferences({ volume: Number.parseFloat(event.currentTarget.value) })
-							}
-						/>
+						<Slider value={current.volume} min={0} max={1} step={0.01} ariaLabel={t('dialog.volume')} onChange={(volume) => updatePreferences({ volume })} />
 					</span>
 					<span class="settings-value">{Math.round(current.volume * 100)}%</span>
 				</div>
@@ -175,13 +146,11 @@ function SettingsGeneralTab({ active, onClose }: { active: boolean; onClose?: ()
 						{t('settings.trackHighlightOnNote')}
 					</label>
 					<span class="settings-control">
-						<input
+						<Toggle
 							id="settings-track-highlight"
-							type="checkbox"
 							checked={current.trackHighlight}
-							onChange={(event) =>
-								updatePreferences({ trackHighlight: event.currentTarget.checked })
-							}
+							ariaLabel={t('settings.trackHighlightOnNote')}
+							onChange={(trackHighlight) => updatePreferences({ trackHighlight })}
 						/>
 					</span>
 				</div>
@@ -193,16 +162,18 @@ function SettingsGeneralTab({ active, onClose }: { active: boolean; onClose?: ()
 					<label class="settings-label" for="settings-render-fps">
 						{t('settings.frameRate')}
 					</label>
-					<select
+					<Select
 						id="settings-render-fps"
 						class="settings-control"
+						ariaLabel={t('settings.frameRate')}
 						value={frameLimit.value}
-						onChange={(event) => setFrameLimit(event.currentTarget.value)}
-					>
-						<option value="30">30 FPS</option>
-						<option value="60">60 FPS</option>
-						<option value="0">{t('settings.vsync')}</option>
-					</select>
+						onChange={setFrameLimit}
+						options={[
+							{ value: '30', label: '30 FPS' },
+							{ value: '60', label: '60 FPS' },
+							{ value: '0', label: t('settings.vsync') },
+						]}
+					/>
 				</div>
 			</div>
 		</div>
@@ -219,77 +190,65 @@ function SettingsEditorTab({ active }: { active: boolean }) {
 			<div class="settings-group">
 				<div class="settings-group-title">{t('settings.playback')}</div>
 				<div class="settings-row">
-					<label class="settings-label">
-						<input
-							type="checkbox"
-							id="settings-smooth-scroll"
-							checked={followPlayhead.value}
-							onChange={(event) => setFollowProgress(event.currentTarget.checked)}
-						/>{' '}
-						{t('settings.followPlayhead')}
-					</label>
+					<Toggle
+						class="settings-label"
+						id="settings-smooth-scroll"
+						checked={followPlayhead.value}
+						onChange={setFollowProgress}
+						label={t('settings.followPlayhead')}
+					/>
 				</div>
 				<div class="settings-row">
-					<label class="settings-label">
-						<input
-							type="checkbox"
-							id="settings-track-highlight-editor"
-							checked={trackHighlight}
-							onChange={(event) =>
-								updatePreferences({ trackHighlight: event.currentTarget.checked })
-							}
-						/>{' '}
-						{t('settings.trackHighlightOnNote')}
-					</label>
+					<Toggle
+						class="settings-label"
+						id="settings-track-highlight-editor"
+						checked={trackHighlight}
+						onChange={(on) => updatePreferences({ trackHighlight: on })}
+						label={t('settings.trackHighlightOnNote')}
+					/>
 				</div>
 				<div
 					class={`settings-row settings-sub-row${trackHighlight ? '' : ' is-disabled'}`}
 					id="settings-track-highlight-color-row"
 				>
-					<label class="settings-label">
-						<input
-							type="checkbox"
-							id="settings-track-highlight-color"
-							checked={trackHighlightColor.value}
-							disabled={!trackHighlight}
-							onChange={(event) => setTrackHighlightColor(event.currentTarget.checked)}
-						/>{' '}
-						{t('settings.highlightFollowsTimbreColor')}
-					</label>
+					<Toggle
+						class="settings-label"
+						id="settings-track-highlight-color"
+						checked={trackHighlightColor.value}
+						disabled={!trackHighlight}
+						onChange={setTrackHighlightColor}
+						label={t('settings.highlightFollowsTimbreColor')}
+					/>
 				</div>
 				<div
 					class={`settings-row settings-sub-row${trackHighlight ? '' : ' is-disabled'}`}
 					id="settings-track-highlight-pos-row"
 				>
-					<label class="settings-label">
-						<input
-							type="radio"
-							name="settings-track-highlight-pos"
-							id="settings-track-highlight-pos-volume"
-							value="volume"
-							checked={trackHighlightPosition.value === 'volume'}
-							disabled={!trackHighlight}
-							onChange={() => setTrackHighlightPosition('volume')}
-						/>{' '}
-						{t('settings.adjustPositionByVolume')}
-					</label>
+					<Radio
+						id="settings-track-highlight-pos-volume"
+						class="settings-label"
+						name="settings-track-highlight-pos"
+						value="volume"
+						checked={trackHighlightPosition.value === 'volume'}
+						disabled={!trackHighlight}
+						onChange={() => setTrackHighlightPosition('volume')}
+						label={t('settings.adjustPositionByVolume')}
+					/>
 				</div>
 				<div
 					class={`settings-row settings-sub-row${trackHighlight ? '' : ' is-disabled'}`}
 					id="settings-track-highlight-pos-pitch-row"
 				>
-					<label class="settings-label">
-						<input
-							type="radio"
-							name="settings-track-highlight-pos"
-							id="settings-track-highlight-pos-pitch"
-							value="pitch"
-							checked={trackHighlightPosition.value === 'pitch'}
-							disabled={!trackHighlight}
-							onChange={() => setTrackHighlightPosition('pitch')}
-						/>{' '}
-						{t('settings.adjustPositionByPitch')}
-					</label>
+					<Radio
+						id="settings-track-highlight-pos-pitch"
+						class="settings-label"
+						name="settings-track-highlight-pos"
+						value="pitch"
+						checked={trackHighlightPosition.value === 'pitch'}
+						disabled={!trackHighlight}
+						onChange={() => setTrackHighlightPosition('pitch')}
+						label={t('settings.adjustPositionByPitch')}
+					/>
 				</div>
 			</div>
 
@@ -299,44 +258,50 @@ function SettingsEditorTab({ active }: { active: boolean }) {
 					<label class="settings-label" for="settings-timeline-height">
 						{t('settings.timelinePreviewHeight')}
 					</label>
-					<select
+					<Select
 						id="settings-timeline-height"
 						class="settings-control"
+						ariaLabel={t('settings.timelinePreviewHeight')}
 						value={timelineHeight.value}
-						onChange={(event) => setTimelineHeight(event.currentTarget.value)}
-					>
-						<option value="small">{t('settings.small')}</option>
-						<option value="medium">{t('settings.medium')}</option>
-						<option value="large">{t('settings.large')}</option>
-					</select>
+						onChange={setTimelineHeight}
+						options={[
+							{ value: 'small', label: t('settings.small') },
+							{ value: 'medium', label: t('settings.medium') },
+							{ value: 'large', label: t('settings.large') },
+						]}
+					/>
 				</div>
 				<div class="settings-row settings-inline-row">
 					<label class="settings-label" for="settings-timeline-pos-nbs">
 						{t('settings.timelinePosition')}
 					</label>
-					<select
+					<Select
 						id="settings-timeline-pos-nbs"
 						class="settings-control"
+						ariaLabel={t('settings.timelinePosition')}
 						value={timelinePosition.value}
-						onChange={(event) => setTimelinePosition(event.currentTarget.value)}
-					>
-						<option value="top">{t('settings.top')}</option>
-						<option value="bottom">{t('settings.bottom')}</option>
-					</select>
+						onChange={setTimelinePosition}
+						options={[
+							{ value: 'top', label: t('settings.top') },
+							{ value: 'bottom', label: t('settings.bottom') },
+						]}
+					/>
 				</div>
 				<div class="settings-row settings-inline-row">
 					<label class="settings-label" for="settings-timeline-map-mode">
 						{t('settings.timelineMapView')}
 					</label>
-					<select
+					<Select
 						id="settings-timeline-map-mode"
 						class="settings-control"
+						ariaLabel={t('settings.timelineMapView')}
 						value={timelineMapMode.value}
-						onChange={(event) => setTimelineMapMode(event.currentTarget.value)}
-					>
-						<option value="track">{t('settings.byTrackPosition')}</option>
-						<option value="pitch">{t('settings.byPitch')}</option>
-					</select>
+						onChange={setTimelineMapMode}
+						options={[
+							{ value: 'track', label: t('settings.byTrackPosition') },
+							{ value: 'pitch', label: t('settings.byPitch') },
+						]}
+					/>
 				</div>
 			</div>
 		</div>

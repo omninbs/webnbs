@@ -1,10 +1,9 @@
 /**
- * Small switch for a single on/off preference.
+ * Switch for a single on/off preference.
  *
  * The native checkbox stays in the tree for semantics and keyboard handling, while the visible
- * track is pure chrome; the label is part of the control so a click on the text toggles it too.
- *
- * The track only takes the accent when on, keeping the panel's selection colour meaningful.
+ * pill and knob are pure chrome; the label is part of the control so a click on the text toggles
+ * it too. The track only takes the accent when on, keeping the selection colour meaningful.
  */
 
 import type { ComponentChildren } from 'preact';
@@ -13,6 +12,7 @@ import { cx } from './util';
 export interface ToggleProps {
 	checked: boolean;
 	onChange: (checked: boolean) => void;
+	id?: string;
 	label?: ComponentChildren;
 	disabled?: boolean;
 	/** Overrides the visible label as the accessible name. */
@@ -20,12 +20,13 @@ export interface ToggleProps {
 	class?: string;
 }
 
-export function Toggle({ checked, onChange, label, disabled = false, ariaLabel, class: extra }: ToggleProps) {
+export function Toggle({ checked, onChange, id, label, disabled = false, ariaLabel, class: extra }: ToggleProps) {
 	return (
 		<label class={cx('p-toggle', extra)}>
 			<input
 				type="checkbox"
 				role="switch"
+				id={id}
 				class="p-toggle-input"
 				checked={checked}
 				disabled={disabled}

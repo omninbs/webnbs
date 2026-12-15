@@ -4,10 +4,10 @@
  * The meter shows what survives a run; the apply button commits every removal as one undo step.
  */
 
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { applyClearSustain } from '@/app/commands/assist';
 import { t } from '@/app/i18n';
-import { Icon } from '@/ui/primitives';
+import { Button, Dialog, Icon, NumberField, Slider } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -18,16 +18,6 @@ const KEEP_PRESETS = [1, 2, 3, 4, 6] as const;
 export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 	const [keep, setKeep] = useState(2);
 
-	useEffect(() => {
-		function onKeyDown(event: KeyboardEvent): void {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopPropagation();
-			onClose();
-		}
-		document.addEventListener('keydown', onKeyDown, true);
-		return () => document.removeEventListener('keydown', onKeyDown, true);
-	}, [onClose]);
 
 	function preview() {
 		const nodes = [];
@@ -54,25 +44,26 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 	}
 
 	return (
-		<div
-			class="popup active"
+		<Dialog
 			id="clear-sustain-popup"
-			role="dialog"
-			aria-modal="true"
-			aria-label={t('assist.clearSustain.title')}
-			onClick={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
+			closeId="clear-sustain-close-x"
+			title={t('assist.clearSustain.title')}
+			icon="Eraser"
+			width={460}
+			onClose={onClose}
+			closeLabel={t('assist.close')}
+			footer={
+				<>
+					<Button id="clear-sustain-cancel-btn" variant="ghost" onClick={onClose}>
+						{t('assist.cancel')}
+					</Button>
+					<Button id="clear-sustain-ok-btn" variant="primary" onClick={apply}>
+						{t('assist.apply')}
+					</Button>
+				</>
+			}
 		>
-			<div class="popup-content">
-				<div class="settings-header">
-					<Icon name="Eraser" />
-					<h4>{t('assist.clearSustain.title')}</h4>
-					<button class="settings-close-btn" id="clear-sustain-close-x" title={t('assist.close')} onClick={onClose}>
-						&times;
-					</button>
-				</div>
-				<div class="settings-body dlg-body">
+			<div class="dlg-body">
 					<div
 						class="dlg-hint"
 						title={t('assist.clearSustain.hint')}
@@ -83,25 +74,23 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 					<div class="dlg-field">
 						<span class="dlg-label">{t('assist.clearSustain.keepLength')}</span>
 						<div class="dlg-slider-row">
-							<input
-								type="range"
-								id="clear-sustain-keep"
+							<Slider
 								class="dlg-slider"
-								min="1"
-								max="64"
-								step="1"
+								min={1}
+								max={64}
+								step={1}
 								value={Math.min(keep, 64)}
-								onInput={(event) => setKeep(clamp(Number(event.currentTarget.value) || 1, 1, 64))}
+								ariaLabel={t('assist.clearSustain.keepLength')}
+								onChange={(value) => setKeep(clamp(value, 1, 64))}
 							/>
-							<input
-								type="number"
-								id="clear-sustain-keep-num"
-								class="dlg-input dlg-num"
-								min="1"
-								max="512"
-								step="1"
+							<NumberField
+								class="dlg-num-field"
+								min={1}
+								max={512}
+								step={1}
 								value={keep}
-								onInput={(event) => setKeep(clamp(Number(event.currentTarget.value) || 1, 1, 512))}
+								ariaLabel={t('assist.clearSustain.keepLength')}
+								onChange={(value) => setKeep(clamp(value, 1, 512))}
 							/>
 							<span class="dlg-unit">{t('assist.clearSustain.unit')}</span>
 						</div>
@@ -122,17 +111,8 @@ export function ClearSustainDialog({ onClose }: AssistDialogProps) {
 					<div class="dlg-meter" id="clear-sustain-meter">
 						{preview()}
 					</div>
-				</div>
-				<div class="popup-actions">
-					<button class="popup-btn popup-btn-cancel" id="clear-sustain-cancel-btn" onClick={onClose}>
-						{t('assist.cancel')}
-					</button>
-					<button class="popup-btn popup-btn-primary" id="clear-sustain-ok-btn" onClick={apply}>
-						{t('assist.apply')}
-					</button>
-				</div>
 			</div>
-		</div>
+		</Dialog>
 	);
 }
 

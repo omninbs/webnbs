@@ -1,14 +1,14 @@
 /**
- * The arpeggio-motion dialog: a step by track matrix that sends each selected note to the track its column names.
+ * The arpeggio-motion dialog: a step × layer matrix that sends each selected note to the layer its column names.
  *
- * The pattern repeats after the last column, column one is the topmost selected track, and tracks
+ * The pattern repeats after the last column, column one is the topmost selected layer, and layers
  * the pattern needs beyond the song are created on apply. The whole assignment is one undo step.
  */
 
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { applyArpeggioTracks, selectedNoteList } from '@/app/commands/assist';
 import { t, type TextKey } from '@/app/i18n';
-import { Icon } from '@/ui/primitives';
+import { Button, Dialog, Icon } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -42,16 +42,6 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 	const [state, setState] = useState<ArpeggioState>({ steps: 4, lanes: 4, pattern: [1, 2, 1, 3] });
 	const selectedCount = selectedNoteList().length;
 
-	useEffect(() => {
-		function onKeyDown(event: KeyboardEvent): void {
-			if (event.key !== 'Escape') return;
-			event.preventDefault();
-			event.stopPropagation();
-			onClose();
-		}
-		document.addEventListener('keydown', onKeyDown, true);
-		return () => document.removeEventListener('keydown', onKeyDown, true);
-	}, [onClose]);
 
 	function change(next: ArpeggioState): void {
 		setState(normalize(next));
@@ -94,25 +84,26 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 	}
 
 	return (
-		<div
-			class="popup active"
+		<Dialog
 			id="arpeggio-tracks-popup"
-			role="dialog"
-			aria-modal="true"
-			aria-label={t('assist.arpeggio.title')}
-			onClick={(event) => {
-				if (event.target === event.currentTarget) onClose();
-			}}
+			closeId="arpeggio-tracks-close-x"
+			title={t('assist.arpeggio.title')}
+			icon="ArrowUpRight"
+			width={520}
+			onClose={onClose}
+			closeLabel={t('assist.close')}
+			footer={
+				<>
+					<Button id="arpeggio-tracks-cancel-btn" variant="ghost" onClick={onClose}>
+						{t('assist.cancel')}
+					</Button>
+					<Button id="arpeggio-tracks-ok-btn" variant="primary" onClick={apply}>
+						{t('assist.apply')}
+					</Button>
+				</>
+			}
 		>
-			<div class="popup-content arp-dialog">
-				<div class="settings-header">
-					<Icon name="ArrowUpRight" />
-					<h4>{t('assist.arpeggio.title')}</h4>
-					<button class="settings-close-btn" id="arpeggio-tracks-close-x" title={t('assist.close')} onClick={onClose}>
-						&times;
-					</button>
-				</div>
-				<div class="settings-body dlg-body">
+			<div class="dlg-body arp-dialog">
 					<div
 						class="dlg-hint"
 						title={t('assist.arpeggio.hint')}
@@ -190,17 +181,8 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 						</div>
 						<span class="dlg-footnote">{t('assist.arpeggio.footnote')}</span>
 					</div>
-				</div>
-				<div class="popup-actions">
-					<button class="popup-btn popup-btn-cancel" id="arpeggio-tracks-cancel-btn" onClick={onClose}>
-						{t('assist.cancel')}
-					</button>
-					<button class="popup-btn popup-btn-primary" id="arpeggio-tracks-ok-btn" onClick={apply}>
-						{t('assist.apply')}
-					</button>
-				</div>
 			</div>
-		</div>
+		</Dialog>
 	);
 }
 

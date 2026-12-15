@@ -13,7 +13,7 @@ import { useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import { Button, Dialog, Icon } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
-import logoUrl from '@/assets/logo.png';
+import logoUrl from '@/assets/logo.svg';
 
 /** Mirrors the `license` field of `package.json`. */
 const LICENSE = 'AGPL-3.0-only';

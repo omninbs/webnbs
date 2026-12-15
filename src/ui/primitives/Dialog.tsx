@@ -1,11 +1,11 @@
 /**
- * Modal frame drawn as the previous editor's popup: a full-screen scrim holding one
- * `.popup-content.settings-dialog` card with a header, a scrolling body and an action row.
+ * Modal frame drawn as a Blender popup: a dimmed backdrop holding one grey dialog card with a
+ * header, a scrolling body and an action row.
  *
- * The markup and the class names are the ported legacy ones, so every dialog keeps the exact
- * header, close button, body rhythm and footer the stylesheets already draw; a dialog only supplies
- * its body and its footer buttons. The optional `icon` is the glyph the legacy header carried, and
- * `width` widens a surface that needs more columns than the default settings card.
+ * Every surface mounts this primitive, so the header, close button, body rhythm and footer cannot
+ * drift between dialogs; a dialog only supplies its body and its footer buttons. The optional
+ * `icon` sits before the title, `width` widens a surface that needs more columns, and `id` names the
+ * card for a surface whose own stylesheet hooks it.
  *
  * The dialog renders only while the caller mounts it: there is no `open` flag, so no hidden modal
  * lingers in the tree. Escape closes the topmost open dialog, Enter submits its primary action, Tab
@@ -39,8 +39,12 @@ export interface DialogProps {
 	bodyClass?: string;
 	/** Glyph shown before the title, e.g. `Music`. */
 	icon?: IconName;
-	/** Card width: a pixel count or any CSS length. Defaults to the legacy `.settings-dialog`. */
+	/** Card width: a pixel count or any CSS length. Defaults to the primitive dialog width. */
 	width?: number | string;
+	/** Card id for a dialog with its own stylesheet hook. */
+	id?: string;
+	/** Close button id for a dialog with its own stylesheet or probe hook. */
+	closeId?: string;
 }
 
 export function Dialog({
@@ -53,6 +57,8 @@ export function Dialog({
 	bodyClass,
 	icon,
 	width,
+	id,
+	closeId,
 }: DialogProps) {
 	const frame = useRef<HTMLDivElement>(null);
 	const titleId = useId();
@@ -119,36 +125,44 @@ export function Dialog({
 
 	return (
 		<div
-			class="popup active"
+			class="p-dialog-backdrop"
 			onKeyDown={onKeyDown}
 			onPointerDown={(event) => {
 				if (event.target === event.currentTarget) onClose();
 			}}
 		>
 			<div
+				id={id}
 				ref={frame}
-				class={cx('popup-content', 'settings-dialog', extra)}
+				class={cx('p-dialog', extra)}
 				style={width ? { width: typeof width === 'number' ? `${width}px` : width } : undefined}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
 				tabIndex={-1}
 			>
-				<div class="settings-header">
-					{icon ? <Icon name={icon} /> : null}
-					<h4 id={titleId}>{title}</h4>
+				<div class="p-dialog-header">
+					{icon ? (
+						<span class="p-dialog-icon">
+							<Icon name={icon} />
+						</span>
+					) : null}
+					<h2 class="p-dialog-title" id={titleId}>
+						{title}
+					</h2>
 					<button
+						id={closeId}
 						type="button"
-						class="settings-close-btn"
+						class="p-dialog-close"
 						aria-label={closeLabel}
 						title={closeLabel}
 						onClick={onClose}
 					>
-						×
+						<Icon name="X" />
 					</button>
 				</div>
-				<div class={cx('settings-body', bodyClass)}>{children}</div>
-				{footer ? <div class="popup-actions">{footer}</div> : null}
+				<div class={cx('p-dialog-body', bodyClass)}>{children}</div>
+				{footer ? <div class="p-dialog-footer">{footer}</div> : null}
 			</div>
 		</div>
 	);

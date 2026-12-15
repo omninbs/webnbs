@@ -17,6 +17,7 @@ import type { ControlSize } from './types';
 import { clamp, cx, roundTo, stepDecimals } from './util';
 
 export interface NumberFieldProps {
+	id?: string;
 	value: number;
 	onChange: (value: number) => void;
 	/** Visible label and drag handle; dragging it adjusts the value. */
@@ -29,10 +30,14 @@ export interface NumberFieldProps {
 	suffix?: string;
 	disabled?: boolean;
 	ariaLabel?: string;
+	title?: string;
+	/** Called when a typed value cannot be parsed, before the field reverts to the stored value. */
+	onInvalid?: () => void;
 	class?: string;
 }
 
 export function NumberField({
+	id,
 	value,
 	onChange,
 	label,
@@ -43,6 +48,8 @@ export function NumberField({
 	suffix,
 	disabled = false,
 	ariaLabel,
+	title,
+	onInvalid,
 	class: extra,
 }: NumberFieldProps) {
 	const [draft, setDraft] = useState<string | null>(null);
@@ -54,7 +61,13 @@ export function NumberField({
 	function commit(input: string): void {
 		const parsed = Number(input);
 		setDraft(null);
-		if (!disabled && input.trim() !== '' && Number.isFinite(parsed)) onChange(clamp(parsed, min, max));
+		if (disabled) return;
+		if (input.trim() === '') return;
+		if (!Number.isFinite(parsed)) {
+			onInvalid?.();
+			return;
+		}
+		onChange(clamp(parsed, min, max));
 	}
 
 	function stepBy(delta: number): void {
@@ -108,10 +121,13 @@ export function NumberField({
 			) : null}
 			<span class={cx('p-num', disabled && 'is-disabled')}>
 				<input
+					id={id}
 					type="text"
 					inputMode="decimal"
 					class="p-num-input"
 					value={text}
+					title={title}
+					disabled={disabled || undefined}
 					aria-disabled={disabled || undefined}
 					aria-label={ariaLabel ?? label}
 					onInput={(event) => {
