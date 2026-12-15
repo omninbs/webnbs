@@ -207,11 +207,15 @@ export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelH
 	const layout = trackButtonLayout(roll, cellH);
 	const btnSize = layout.btnSize;
 
-	for (let layer = Math.max(0, layerStart); layer <= Math.min(roll.trackCount - 1, layerEnd); layer++) {
+	let first = Math.max(0, layerStart);
+	while (first > 0 && roll.getTrackInfo(first).continuation) first--;
+	for (let layer = first; layer <= Math.min(roll.trackCount - 1, layerEnd); layer++) {
+		const info = roll.getTrackInfo(layer);
+		if (info.continuation || info.readOnly) continue;
 		const noteY = roll._rowY(roll._trackRowOrEdge(layer));
-		if (!(y >= noteY && y < noteY + cellH)) continue;
-		if (roll.getTrackInfo(layer).readOnly) return null;
-		const btnCenterY = noteY + cellH / 2;
+		const height = cellH * Math.max(1, Math.floor(info.span ?? 1));
+		if (!(y >= noteY && y < noteY + height)) continue;
+		const btnCenterY = noteY + height / 2;
 		const inButtons = y >= btnCenterY - btnSize / 2 && y <= btnCenterY + btnSize / 2;
 		if (inButtons && layout.isDesktop) {
 			if (x >= layout.deleteX && x <= layout.deleteX + layout.deleteW) return { layer, type: 'delete' };
@@ -518,7 +522,8 @@ export function openNameEditor(roll: Roll, hit: TrackPanelHit): void {
 	if (hit.type === 'name') {
 		const layout = trackButtonLayout(roll, cellH);
 		left = layout.nameStart;
-		top = roll._layerBaseY(hit.layer);
+		const span = Math.max(1, Math.floor(roll.getTrackInfo(hit.layer).span ?? 1));
+		top = roll._layerBaseY(hit.layer) + cellH * (span - 1) / 2;
 		label = roll.getTrackInfo(hit.layer).name || 'Track ' + (hit.layer + 1);
 		rename = (name) => roll._intents?.onTrackRename?.(hit.layer, name);
 	} else if (hit.lane !== undefined) {

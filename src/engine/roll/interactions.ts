@@ -35,12 +35,13 @@ import {
 	noteAt,
 	placeBrushNote,
 	placeNoteAt,
+	placementKey,
+	placementRow,
 	pointOf,
 	pointerIdOf,
 	registerAssistRoll,
 	selectNote,
 	selectionCount,
-	selectedKey,
 	toggleSelection,
 	toggleTrackSelect,
 	updateSustainPreview,
@@ -380,7 +381,7 @@ const rollInteractionMethods = {
 	_snapDragPositions(this: Roll): void { snapDragPositions(this); },
 	_beginDragPreview(this: Roll, x: number, y: number, anchorId: string | null): void { beginDragPreview(this, x, y, anchorId); },
 	_updateDragPreview(this: Roll, x: number, y: number): void { updateDragPreview(this, x, y); },
-	_moveSelectedNotes(this: Roll, tickDelta: number, layerDelta: number): void { moveSelectedNotes(this, tickDelta, layerDelta); },
+	_moveSelectedNotes(this: Roll, tickDelta: number, layerDelta: number, keyDelta = 0): void { moveSelectedNotes(this, tickDelta, layerDelta, keyDelta); },
 	_finalizeDragMove(this: Roll): void { finalizeDragMove(this); },
 
 	// ---- Placement and erasing ----
@@ -518,10 +519,8 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	}
 	if (roll.currentTool === 'brush' && e.button === 0) {
 		const brushTick = roll._screenToTickNearest(x);
-		const brushLayer = roll._screenToLayer(y);
-		let brushKey = selectedKey(roll);
-		// Without a pitch chosen on the piano keyboard, fall back to the current layer (same as default-tool click placement)
-		if (brushKey < 0) brushKey = brushLayer;
+		const brushLayer = placementRow(roll, y);
+		const brushKey = placementKey(roll);
 		if (x >= pw && y >= roll._cfg.timelineHeight
 			&& brushLayer >= 0 && brushLayer < roll.trackCount) {
 			roll._lastPaintTick = brushTick;
@@ -534,7 +533,7 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	}
 	// Track select mode (shared by performance mode and song compression): a click toggles that row
 	if ((roll.currentTool === 'performance' || roll._trackSelectMode) && e.button === 0) {
-		toggleTrackSelect(roll, roll._screenToLayer(y));
+		toggleTrackSelect(roll, placementRow(roll, y));
 		return;
 	}
 

@@ -18,6 +18,7 @@
 
 import { keyOf, registerFrom } from '@/core/music/register';
 import { instrumentColor } from '@/core/song/palette';
+import { KEY_CENTER, KEY_MAX, KEY_MIN } from '@/core/song/types';
 import {
 	DEFAULT_NOTE_DISPLAY_CFG,
 	NOTE_BLOCK_NAMES,
@@ -83,12 +84,15 @@ interface DragPreview {
 	previewLayer: number;
 	targetTick: number;
 	targetLayer: number;
+	keyDelta?: number;
+	axis?: 'tick' | 'key' | null;
 }
 
 /** Drag origin snapshot (legacy `_dragNoteStart[id]`). */
 interface DragOrigin {
 	tick: number;
 	layer: number;
+	key?: number;
 }
 
 /** Animation queue item: in the legacy code `NoteAnim` also carried the note snapshot, used to hide the original note and paint its instrument/pitch. */
@@ -266,8 +270,11 @@ function paintNoteBodies(
 	// Drag preview: render whenever a drag is in progress (the notes must follow the pointer smoothly even before crossing a cell)
 	const preview = roll._dragPreview as unknown as DragPreview | null;
 	const dragActive = !!(preview && roll._isDraggingNote);
+	const pitchAxis = roll.verticalAxis === 'pitch';
+	const dragAxis = dragActive && preview ? preview.axis ?? null : null;
 	const dragDeltaTick = dragActive && preview ? preview.previewTick - preview.baseTick : 0;
 	const dragDeltaLayer = dragActive && preview ? preview.previewLayer - preview.baseLayer : 0;
+	const dragDeltaKey = dragActive && preview ? preview.keyDelta ?? 0 : 0;
 	const origins = roll._dragNoteStart as unknown as Record<string, DragOrigin>;
 
 	// The notes playing a place/delete animation belong to paintAnimatedNotes
@@ -307,8 +314,13 @@ function paintNoteBodies(
 			let drawLayer = note.layer;
 			const origin = isSelected && note.id !== undefined ? origins[note.id] : undefined;
 			if (dragActive && origin) {
-				drawTick = origin.tick + dragDeltaTick;
-				drawLayer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + dragDeltaLayer));
+				if (pitchAxis) {
+					drawTick = dragAxis === 'tick' ? origin.tick + dragDeltaTick : origin.tick;
+					drawLayer = origin.layer;
+				} else {
+					drawTick = origin.tick + dragDeltaTick;
+					drawLayer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + dragDeltaLayer));
+				}
 			}
 
 			const nx = roll._tickToScreen(drawTick);
@@ -316,7 +328,10 @@ function paintNoteBodies(
 			if (nx + cellW < leftClip || nx > w || ny + cellH < topClip || ny > h) continue;
 
 			const color = instrumentColor(note.instrument, { customColors: state.customInstrumentColors });
-			const pitchKey = typeof note.key === 'number' && note.key >= 0 ? note.key : note.layer;
+			const baseKey = typeof note.key === 'number' && note.key >= 0 ? note.key : KEY_CENTER;
+			const pitchKey = pitchAxis && dragAxis === 'key' && origin
+				? Math.max(KEY_MIN, Math.min(KEY_MAX, (origin.key ?? baseKey) + dragDeltaKey))
+				: baseKey;
 			const register = registerFrom(roll.registers, note.instrument);
 			const animating = !!animNoteSet && note.id !== undefined && !!animNoteSet[note.id];
 
@@ -357,7 +372,9 @@ function paintNoteBodies(
 			const origin = origins[id];
 			if (!origin) continue;
 			const tick = origin.tick + targetDeltaTick;
-			const layer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + targetDeltaLayer));
+			const layer = pitchAxis
+				? origin.layer
+				: Math.max(0, Math.min(roll.trackCount - 1, origin.layer + targetDeltaLayer));
 			const tx = roll._tickToScreen(tick);
 			const ty = roll._layerToScreen(layer);
 			if (tx + cellW < leftClip || tx > w || ty + cellH < topClip || ty > h) continue;
@@ -490,7 +507,7 @@ function drawNoteBlock(
 	}
 
 	// Pitch label (position/size/colour configurable)
-	const pitchKeyNum = typeof note.key === 'number' ? note.key : note.layer;
+	const pitchKeyNum = typeof note.key === 'number' ? note.key : KEY_CENTER;
 	if (bw > 12) {
 		const labelSize = noteTextSize(display.pitchSize, bw);
 		const pitchFlags = noteCornerFlags(display.pitchPos);
@@ -600,7 +617,7 @@ function paintAnimatedNotes(
 		}
 
 		const color = instrumentColor(anim.instrument ?? 0, { customColors: state.customInstrumentColors });
-		const animKey = typeof anim.key === 'number' && anim.key >= 0 ? anim.key : anim.layer;
+		const animKey = typeof anim.key === 'number' && anim.key >= 0 ? anim.key : KEY_CENTER;
 		const register = registerFrom(roll.registers, anim.instrument ?? 0);
 		const animRow = register.row(keyOf(animKey));
 		const pitchLabel = pitchClassLabel(animRow, pitchOptions(state));

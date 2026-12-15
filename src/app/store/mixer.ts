@@ -25,13 +25,14 @@ effect(() => {
 	}
 });
 
-/** The same set in derived display rows, the unit the canvas panel draws its rows in. */
+/** The same set in derived display rows, every row of a soloed track group included. */
 export const soloedRows = computed<readonly number[]>(() => {
 	const soloed = soloedTracks.value;
 	if (soloed.size === 0) return NO_SOLO;
 	const rows: number[] = [];
-	for (const layer of viewSong(song.value).layers) {
-		if (soloed.has(layer.track)) rows.push(layer.id);
+	for (const group of viewSong(song.value).groups) {
+		if (!soloed.has(group.track)) continue;
+		for (let offset = 0; offset < group.rowCount; offset++) rows.push(group.firstRow + offset);
 	}
 	return rows.length > 0 ? rows : NO_SOLO;
 });

@@ -98,10 +98,15 @@ export const rollRenderMethods = {
 		const newIsDesktop = detectDesktop();
 		if (newIsDesktop !== this._isDesktop) {
 			this._isDesktop = newIsDesktop;
-			const newPanelW = this._cfg.sidePanelWidth;
+			const newPanelW = this.panelVisible ? this._cfg.sidePanelWidth : 0;
 			this._panelTargetWidth = newPanelW;
 			this._panelAnimStartWidth = newPanelW;
 			this._currentPanelWidth = newPanelW;
+		}
+		if (!this.panelVisible) {
+			this._panelTargetWidth = 0;
+			this._panelAnimStartWidth = 0;
+			this._currentPanelWidth = 0;
 		}
 
 		this._fullRedrawNeeded = true;

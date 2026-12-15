@@ -10,7 +10,7 @@ import { PianoSurface } from './PianoSurface';
 export function PianoPage() {
 	return (
 		<div class="page page-piano" data-page="piano">
-			<PianoSurface variant="page" />
+			<PianoSurface />
 		</div>
 	);
 }

@@ -13,7 +13,8 @@
 
 import type { Roll, RollNote } from './roll';
 import { reportReject } from './hints';
-import { PAN_CENTER, PAN_MAX } from '@/core/song/types';
+import { placementKey, placementRow } from './interaction-notes';
+import { KEY_CENTER, PAN_CENTER, PAN_MAX } from '@/core/song/types';
 
 /** Merge window (ms) for one wheel pitch gesture; past it the scroll counts as a new gesture and records a fresh undo point. */
 const WHEEL_PITCH_UNDO_WINDOW = 700;
@@ -66,7 +67,7 @@ export function _tryWheelPitchAdjust(
 		const idx = roll._findNoteById(id);
 		if (idx < 0) continue;
 		const note = roll.notes[idx];
-		const cur = typeof note.key === 'number' && note.key >= 0 ? note.key : note.layer;
+		const cur = typeof note.key === 'number' && note.key >= 0 ? note.key : KEY_CENTER;
 		const next = Math.max(0, Math.min(87, cur + dir * step));
 		if (next !== cur) {
 			note.key = next;
@@ -223,7 +224,7 @@ export function _onWheel(roll: Roll, e: WheelEvent): void {
  *
  * Only active inside the edit area (the left track panel and the timeline are excluded); staying on the
  * same cell does not re-place on touchmove, and the first press takes the standard placement path that
- * records undo. Brush pitch prefers the key selected on the piano keyboard and falls back to the track.
+ * records undo. Brush pitch comes from the selected template or active piano key, otherwise centered.
  */
 export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean): void {
 	// Touch brush/eraser must only act inside the edit area (the left track panel and timeline are excluded)
@@ -238,10 +239,8 @@ export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean)
 		return;
 	}
 	const brushTick = roll._screenToTickNearest(x);
-	const brushLayer = roll._screenToLayer(y);
-	let brushKey = roll._selectedKey;
-	// Without a pitch picked on the piano keyboard, fall back to the current layer (same as default-tool touch placement, so a brush press still does something)
-	if (brushKey === undefined || brushKey === null || brushKey < 0) brushKey = brushLayer;
+	const brushLayer = placementRow(roll, y);
+	const brushKey = placementKey(roll);
 	if (brushLayer < 0 || brushLayer >= roll.trackCount) {
 		reportReject(roll._intents, 'outOfRange', 'pointer');
 		return;

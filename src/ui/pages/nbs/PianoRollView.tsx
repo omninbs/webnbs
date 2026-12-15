@@ -1,10 +1,10 @@
 /**
- * The canvas host of the editor surface.
+ * The canvas host of the NBS layer surface.
  *
- * The surface is the previous editor's piano roll: a track panel on the left, a navigation strip
- * and a ruler on top, and the note grid under them, all painted on one canvas by `engine/roll`.
- * This component owns only the element and the lifetime of that surface; it feeds it the document,
- * the selection, the transport and the tool, and receives the intents a gesture produces.
+ * The surface shows derived layer rows grouped under one panel per track in Global view, and bare
+ * derived rows for the viewed track with the canvas panel hidden. This component owns only the
+ * element and the lifetime of that surface; it feeds it the document, the NBS view scope, the
+ * selection, the transport and the tool, and receives the intents a gesture produces.
  *
  * The engine is intentionally not mounted from a store subscriber: a surface repaints itself when
  * its host invalidates it, and the host invalidates on the signals the surface reads.
@@ -13,6 +13,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import { song } from '@/app/store/document';
+import { nbsView } from '@/app/store/nbsView';
 import { activeTrack, selectedNotes } from '@/app/store/selection';
 import { playing, position } from '@/app/store/transport';
 import { tool } from '@/app/store/tool';
@@ -33,7 +34,8 @@ export function PianoRollView() {
 
 	useEffect(() => {
 		handle.current?.setSong(song.value);
-	}, [song.value]);
+		handle.current?.setActiveTrack(activeTrack.value);
+	}, [song.value, nbsView.value]);
 
 	useEffect(() => {
 		handle.current?.setSelection(selectedNotes.value);
@@ -57,15 +59,17 @@ export function PianoRollView() {
 
 	return (
 		<>
-			<button
-				class="track-panel-toggle"
-				id="track-panel-toggle"
-				title={t('perf.toggleTrackPanel')}
-				aria-label={t('perf.toggleTrackPanel')}
-				onClick={() => handle.current?.toggleTrackPanel()}
-			>
-				<Icon name="ChevronLeft" />
-			</button>
+			{nbsView.value.mode === 'global' && (
+				<button
+					class="track-panel-toggle"
+					id="track-panel-toggle"
+					title={t('perf.toggleTrackPanel')}
+					aria-label={t('perf.toggleTrackPanel')}
+					onClick={() => handle.current?.toggleTrackPanel()}
+				>
+					<Icon name="ChevronLeft" />
+				</button>
+			)}
 			<canvas id="piano-roll" ref={canvas} style="display:block;width:100%;height:100%" />
 		</>
 	);

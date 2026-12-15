@@ -8,7 +8,9 @@
  * live drag. The marquee rect itself is owned by `marquee.ts`.
  *
  * Seeking and edge auto-scroll are the pointer's too: the playhead is one fractional tick that a
- * drag keeps writing, and a marquee held at the edge pans the camera one step per frame.
+ * drag keeps writing, and a marquee held at the edge pans the camera one step per frame. Vertical
+ * drag is derived from the view's vertical axis: it reassigns the owning track in Global view and
+ * transposes pitch in Track view, where derived rows are layout rather than edit targets.
  */
 
 import {
@@ -20,12 +22,13 @@ import {
 	noteAt,
 	placeBrushNote,
 	placeNoteAt,
+	placementKey,
+	placementRow,
 	pointOf,
 	pointerIdOf,
 	ROLL_OVERLAY_IDS,
 	selectNote,
 	selectedIds,
-	selectedKey,
 	selectedNotesOf,
 	selectionCount,
 	updateSustainPreview,
@@ -44,6 +47,7 @@ import {
 	updateTrackPanelTooltip,
 	VOLUME_PER_PX,
 } from './interaction-panel';
+import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import type { Roll } from './roll';
 
 // ============ Constants ============
@@ -55,9 +59,11 @@ const EDGE_SCROLL_MIN = 1;
 // ============ Drag shapes ============
 type DragAnchor = { tick: number; layer: number; key: number };
 
-/** Drag preview: the float position sticks to the pointer and the target cell is where the release lands. */
+/** Drag preview: the float position follows the pointer and the target is where the release lands. */
 type DragPreview = {
 	anchorId: string;
+	anchorKey: number;
+	anchorInstrument: number;
 	anchorOffTick: number;
 	anchorOffLayer: number;
 	baseTick: number;
@@ -66,6 +72,10 @@ type DragPreview = {
 	previewLayer: number;
 	targetTick: number;
 	targetLayer: number;
+	targetKey: number;
+	keyDelta: number;
+	/** Locked axis for one gesture: horizontal tick wins over vertical pitch. */
+	axis: 'tick' | 'key' | null;
 	moved: boolean;
 };
 
@@ -111,6 +121,8 @@ export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: str
 	const floatLayer = (y - roll._cfg.timelineHeight + roll.scrollY) / cellH;
 	const preview: DragPreview = {
 		anchorId: id,
+		anchorKey: base.key,
+		anchorInstrument: base.instrument,
 		anchorOffTick: floatTick - base.tick,
 		anchorOffLayer: floatLayer - base.layer,
 		baseTick: base.tick,
@@ -119,6 +131,9 @@ export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: str
 		previewLayer: base.layer,
 		targetTick: base.tick,
 		targetLayer: base.layer,
+		targetKey: base.key,
+		keyDelta: 0,
+		axis: null,
 		moved: false,
 	};
 	roll._dragPreview = preview;
@@ -135,10 +150,58 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 	const floatLayer = (y - roll._cfg.timelineHeight + roll.scrollY) / cellH;
 	preview.previewTick = floatTick - preview.anchorOffTick;
 	preview.previewLayer = floatLayer - preview.anchorOffLayer;
+
+	if (roll.verticalAxis === 'pitch') {
+		const rawTick = Math.round(preview.previewTick - preview.baseTick);
+		const rawRow = Math.round(preview.previewLayer - preview.baseLayer);
+		if (preview.axis === null) {
+			// Horizontal movement owns the gesture whenever both axes move; once chosen it stays locked.
+			if (rawTick !== 0) preview.axis = 'tick';
+			else if (rawRow !== 0) preview.axis = 'key';
+		}
+		const previousTick = preview.targetTick;
+		const previousKey = preview.targetKey;
+		if (preview.axis === 'tick') {
+			preview.targetTick = preview.baseTick + rawTick;
+			preview.targetLayer = preview.baseLayer;
+			preview.targetKey = preview.anchorKey;
+			preview.keyDelta = 0;
+		} else if (preview.axis === 'key') {
+			const keyDelta = -rawRow;
+			preview.targetTick = preview.baseTick;
+			preview.targetLayer = preview.baseLayer;
+			preview.targetKey = Math.max(KEY_MIN, Math.min(KEY_MAX, preview.anchorKey + keyDelta));
+			preview.keyDelta = keyDelta;
+		} else {
+			preview.targetTick = preview.baseTick;
+			preview.targetLayer = preview.baseLayer;
+			preview.targetKey = preview.anchorKey;
+			preview.keyDelta = 0;
+		}
+		preview.moved = preview.targetTick !== preview.baseTick || preview.targetKey !== preview.anchorKey;
+		if (preview.targetTick !== previousTick || preview.targetKey !== previousKey) {
+			if (preview.moved) {
+				if (preview.targetKey !== previousKey) {
+					roll._intents?.onNotePreview?.(preview.anchorInstrument, preview.targetKey);
+				}
+				roll._intents?.onHint?.({
+					kind: 'move',
+					deltaTick: preview.targetTick - preview.baseTick,
+					deltaRow: preview.targetKey - preview.anchorKey,
+					rowKind: 'key',
+				}, 'pointer');
+			}
+		}
+		return;
+	}
+
 	const previousTick = preview.targetTick;
 	const previousLayer = preview.targetLayer;
 	preview.targetTick = Math.floor(floatTick);
 	preview.targetLayer = Math.max(0, Math.min(roll.trackCount - 1, Math.floor(floatLayer)));
+	preview.targetKey = preview.anchorKey;
+	preview.keyDelta = 0;
+	preview.axis = null;
 	if (preview.targetTick !== preview.baseTick || preview.targetLayer !== preview.baseLayer) {
 		preview.moved = true;
 	}
@@ -159,8 +222,9 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
  * while the app layer writes back asynchronously); the authoritative edit still goes through `onMoveNotes`
  * and the app layer decides whether and how to persist it.
  */
-export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: number): void {
-	if (tickDelta === 0 && layerDelta === 0) return;
+export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: number, keyDelta = 0): void {
+	if (tickDelta === 0 && layerDelta === 0 && keyDelta === 0) return;
+	const pitchDrag = roll.verticalAxis === 'pitch';
 	const moves: NoteMove[] = [];
 	for (const id of Object.keys(roll.selectedNotes)) {
 		const index = indexOfNote(roll, id);
@@ -169,11 +233,17 @@ export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: num
 		const start = roll._dragNoteStart[id] as DragAnchor | undefined;
 		if (!start) continue;
 		const tick = start.tick + tickDelta;
-		const layer = Math.max(0, Math.min(roll.trackCount - 1, start.layer + layerDelta));
-		if (note.tick === tick && note.layer === layer) continue;
+		const layer = pitchDrag
+			? start.layer
+			: Math.max(0, Math.min(roll.trackCount - 1, start.layer + layerDelta));
+		const key = pitchDrag
+			? Math.max(KEY_MIN, Math.min(KEY_MAX, start.key + keyDelta))
+			: note.key;
+		if (note.tick === tick && note.layer === layer && note.key === key) continue;
 		note.tick = tick;
 		note.layer = layer;
-		moves.push({ id: id, tick: tick, layer: layer });
+		note.key = key;
+		moves.push(pitchDrag ? { id: id, tick: tick, layer: layer, key: key } : { id: id, tick: tick, layer: layer });
 	}
 	// A tick change requires rebuilding the index
 	if (tickDelta !== 0) roll._markNoteIndexDirty();
@@ -184,7 +254,9 @@ export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: num
 export function finalizeDragMove(roll: Roll): void {
 	const preview = previewOf(roll);
 	if (preview?.moved) {
-		moveSelectedNotes(roll, preview.targetTick - preview.baseTick, preview.targetLayer - preview.baseLayer);
+		const tickDelta = preview.targetTick - preview.baseTick;
+		if (roll.verticalAxis === 'pitch') moveSelectedNotes(roll, tickDelta, 0, preview.keyDelta);
+		else moveSelectedNotes(roll, tickDelta, preview.targetLayer - preview.baseLayer);
 	}
 	roll._dragNoteStart = {};
 	roll._dragPreview = null;
@@ -309,9 +381,8 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 /** Brush drag: de-duplicated per cell, otherwise resting the pointer in one cell keeps replaying the same stroke. */
 function brushDragTo(roll: Roll, x: number, y: number): void {
 	const brushTick = roll._screenToTickNearest(x);
-	const brushLayer = roll._screenToLayer(y);
-	let brushKey = selectedKey(roll);
-	if (brushKey < 0) brushKey = brushLayer;
+	const brushLayer = placementRow(roll, y);
+	const brushKey = placementKey(roll);
 	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) return;
 	if (brushLayer < 0 || brushLayer >= roll.trackCount) return;
 	if (roll._lastPaintTick === brushTick && roll._lastPaintLayer === brushLayer) return;

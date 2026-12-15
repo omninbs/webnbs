@@ -87,7 +87,7 @@ function plan(song: Song, options: CompressOptions): CompressResult {
 function buildContext(view: ViewSong, grid: Grid, model: CompressModel, options: CompressOptions): RuleContext {
 	const excluded = new Set(options.excludedLayers ?? []);
 	const compressible = new Set<number>();
-	for (let layer = 0; layer < view.layers.length; layer++) if (!excluded.has(layer)) compressible.add(layer);
+	for (let layer = 0; layer < view.rows.length; layer++) if (!excluded.has(layer)) compressible.add(layer);
 	return {
 		notes: view.notes,
 		grid,

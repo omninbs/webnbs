@@ -1,8 +1,9 @@
 /**
- * Derived presentation view: tracks flattened into temporary display rows.
+ * Derived presentation view: track groups over temporary display rows.
  *
- * This is the one adapter layer-shaped surfaces read. It is never stored in a document and never
- * enters history; every call recomputes from tracks and the track formatter.
+ * Tracks remain the only musical containers; each group carries a track's identity and mix once and
+ * owns a run of derived layer rows produced by the formatter. Rows are presentation-only, never
+ * store track metadata and never enter history; separators divide groups in Global view.
  */
 
 import { contentStart, contentLength } from '../song/song';
@@ -16,17 +17,32 @@ export interface ViewNote extends Note {
 	layer: number;
 }
 
-export interface ViewLayer {
+/** One display row: a derived layer owned by a track, or a separator between track groups. */
+export interface ViewRow {
 	id: number;
+	/** Owning track id; 0 for a separator row. */
 	track: number;
+	/** Derived layer index inside the owning track, or -1 for a separator. */
+	layerIndex: number;
+	/** Empty row separating track groups in Global view. */
+	separator?: boolean;
+}
+
+/** One track's presentation group: track metadata once plus the run of rows it owns. */
+export interface ViewGroup {
+	/** Owning track id. */
+	track: number;
+	/** First display row owned by this group. */
+	firstRow: number;
+	/** Number of display rows in this group (one placeholder row for an empty track). */
+	rowCount: number;
+	/** Derived layers produced by the formatter; 0 for an empty track. */
+	layerCount: number;
 	name: string;
 	volume: number;
 	pan: number;
 	locked: boolean;
-	/** The track's first derived row carries its panel controls; later rows are read-only. */
-	primary?: boolean;
-	/** Empty separator row inserted between track groups in Global view. */
-	separator?: boolean;
+	exposed: boolean;
 }
 
 export interface ViewClip {
@@ -47,7 +63,8 @@ export interface ViewSong {
 	instruments: Instrument[];
 	tracks: Track[];
 	notes: ViewNote[];
-	layers: ViewLayer[];
+	groups: ViewGroup[];
+	rows: ViewRow[];
 	clips: ViewClip[];
 }
 
@@ -69,20 +86,20 @@ export function viewTrack(song: Song, trackId: number): ViewSong {
 /** Effective timeline extent helpers re-exported so old surfaces read the track model. */
 export { contentStart, contentLength };
 
-/** First derived row belonging to a track, or 0 when the view does not show it. */
+/** First display row belonging to a track, or 0 when the view does not show it. */
 export function firstRowOf(view: ViewSong, trackId: number): number {
-	return view.layers.find((layer) => !layer.separator && layer.track === trackId)?.id ?? 0;
+	return view.groups.find((group) => group.track === trackId)?.firstRow ?? 0;
 }
 
 /** Track owning a row; a separator redirects to the nearest real row in the drag direction. */
 export function trackAtRow(view: ViewSong, row: number, fromRow?: number): number | null {
-	const layer = view.layers[row];
-	if (!layer) return null;
-	if (!layer.separator) return layer.track;
+	const entry = view.rows[row];
+	if (!entry) return null;
+	if (!entry.separator) return entry.track;
 	const direction = fromRow !== undefined && row !== fromRow ? Math.sign(row - fromRow) : 0;
 	if (direction === 0) return null;
-	for (let index = row + direction; index >= 0 && index < view.layers.length; index += direction) {
-		const candidate = view.layers[index];
+	for (let index = row + direction; index >= 0 && index < view.rows.length; index += direction) {
+		const candidate = view.rows[index];
 		if (!candidate.separator) return candidate.track;
 	}
 	return null;
@@ -95,28 +112,33 @@ function assembleView(
 ): ViewSong {
 	const notes: ViewNote[] = [];
 	const clips: ViewClip[] = [];
-	const layers: ViewLayer[] = [];
+	const rows: ViewRow[] = [];
+	const groups: ViewGroup[] = [];
 	for (const [trackIndex, { track, layers: trackLayers }] of formatted.entries()) {
 		if (withSeparators && trackIndex > 0) {
-			layers.push({
-				id: layers.length,
-				track: 0,
-				name: '',
-				volume: 100,
-				pan: 100,
-				locked: true,
-				separator: true,
-			});
+			rows.push({ id: rows.length, track: 0, layerIndex: -1, separator: true });
 		}
+		const firstRow = rows.length;
 		if (trackLayers.length === 0) {
-			layers.push(layerOf(track, layers.length, 0));
-			continue;
+			rows.push({ id: rows.length, track: track.id, layerIndex: 0 });
+		} else {
+			for (const layer of trackLayers) {
+				const row = rows.length;
+				rows.push({ id: row, track: track.id, layerIndex: layer.index });
+				for (const item of layer.items) pushItem(song, item, track, row, notes, clips);
+			}
 		}
-		for (const layer of trackLayers) {
-			const row = layers.length;
-			layers.push(layerOf(track, row, layer.index));
-			for (const item of layer.items) pushItem(song, item, track, row, notes, clips);
-		}
+		groups.push({
+			track: track.id,
+			firstRow,
+			rowCount: rows.length - firstRow,
+			layerCount: trackLayers.length,
+			name: track.name || `Track ${track.id}`,
+			volume: track.volume,
+			pan: track.pan,
+			locked: track.muted,
+			exposed: track.exposed,
+		});
 	}
 	return {
 		tempo: song.tempo,
@@ -126,26 +148,10 @@ function assembleView(
 		instruments: song.instruments,
 		tracks: song.tracks,
 		notes,
-		layers,
+		groups,
+		rows,
 		clips,
 	};
-}
-
-function layerOf(track: Track, id: number, layerIndex: number): ViewLayer {
-	return {
-		id,
-		track: track.id,
-		name: trackLayersName(track, layerIndex),
-		volume: track.volume,
-		pan: track.pan,
-		locked: track.muted,
-		primary: layerIndex === 0,
-	};
-}
-
-function trackLayersName(track: Track, layerIndex: number): string {
-	const base = track.name || `Track ${track.id}`;
-	return layerIndex === 0 ? base : `${base} ${layerIndex + 1}`;
 }
 
 function pushItem(

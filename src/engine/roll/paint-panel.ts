@@ -1,10 +1,11 @@
 /**
  * Track panel painter: the left chrome of the roll.
  *
- * Paints the panel backdrop and its right divider, then one row per NBS track — instrument colour
- * bar, annotated name, volume knob, mute/solo circle, select-all and delete chips, drag grip —
- * followed by the lyric and audio lane rows, the add-track drop button and the reorder indicators.
- * It runs after the grid and the notes, so it covers whatever scrolls under the panel.
+ * Paints the panel backdrop and its right divider, then one panel per track group spanning its
+ * derived layer rows — instrument colour bar, annotated name, volume knob, mute/solo circle,
+ * select-all and delete chips, drag grip — followed by the lyric and audio lane rows, the add-track
+ * drop button and the reorder indicators. It runs after the grid and the notes, so it covers
+ * whatever scrolls under the panel.
  *
  * This is the legacy `_drawTrackPanel` and its helpers, with the same draw order, colours, font
  * strings and pixel arithmetic. The widened view, the row geometry, the button state and the
@@ -87,7 +88,11 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 	// Ease the glow values left over from the previous frame toward their targets (so they fade after leaving a button)
 	settleButtonGlows(panel);
 
-	for (let layer = firstLayer; layer <= Math.min(panel.trackCount - 1, lastLayer); layer++) {
+	let first = firstLayer;
+	while (first > 0 && panel.getTrackInfo(first).continuation) first--;
+	for (let layer = first; layer <= Math.min(panel.trackCount - 1, lastLayer); layer++) {
+		const info = panel.getTrackInfo(layer);
+		if (info.continuation || info.readOnly) continue;
 		paintTrackRow(frame, layer);
 	}
 	paintLyricRows(frame);
@@ -97,17 +102,14 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 }
 
 // ============ NBS track rows ============
-/** Paints one NBS track row: alternating backdrop, playback highlight, selected-track band, colour bar, name, buttons and divider. */
+/** Paints one track group panel across its derived rows: backdrop, highlights, colour bar, name, buttons and divider. */
 function paintTrackRow(frame: PanelFrame, layer: number): void {
 	const { roll, ctx, pw, top, cellH, layout } = frame;
 	const rowY = roll._layerToScreen(layer);
-	if (rowY + cellH < top || rowY > frame.h) return;
-
 	const trackInfo = roll.getTrackInfo(layer);
-	if (trackInfo.readOnly) {
-		paintRowDivider(ctx, pw, rowY + cellH);
-		return;
-	}
+	const height = cellH * Math.max(1, Math.floor(trackInfo.span ?? 1));
+	if (rowY + height < top || rowY > frame.h) return;
+	const centerY = rowY + height / 2;
 	let color: string = instrumentColor(0); // default colour
 
 	// Use the cached layer → instrument map (avoids walking every note each frame)
@@ -115,47 +117,53 @@ function paintTrackRow(frame: PanelFrame, layer: number): void {
 	const instrument = roll._layerInstrument[layer];
 	if (instrument !== undefined) color = instrumentColor(instrument, { customColors: roll._customColorMap });
 
-	// Row backdrop
+	// Group backdrop
 	if (trackInfo.muted) {
 		ctx.fillStyle = 'rgba(255,255,255,0.02)';
 	} else {
 		ctx.fillStyle = (roll._trackRowOrEdge(layer) % 2 === 0)
 			? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.01)';
 	}
-	ctx.fillRect(0, rowY, pw, cellH);
+	ctx.fillRect(0, rowY, pw, height);
 
-	paintTrackHighlights(frame, layer, rowY, trackInfo.muted);
-	paintSelectedTrackBand(frame, layer, rowY);
+	const span = Math.max(1, Math.floor(trackInfo.span ?? 1));
+	paintTrackHighlights(frame, layer, rowY, height, span, trackInfo.muted);
+	paintSelectedTrackBand(frame, layer, rowY, height);
 
 	// Left colour bar
 	ctx.fillStyle = color;
 	ctx.globalAlpha = trackInfo.muted ? 0.3 : 0.7;
-	ctx.fillRect(0, rowY, 3, cellH);
+	ctx.fillRect(0, rowY, 3, height);
 	ctx.globalAlpha = 1;
 
-	paintTrackName(frame, layer, rowY, trackInfo.name);
+	paintTrackName(frame, layer, centerY, trackInfo.name);
 
 	if (layout.isDesktop) {
-		paintDesktopTrackButtons(frame, layer, rowY, trackInfo);
+		paintDesktopTrackButtons(frame, layer, centerY, trackInfo);
 	} else {
-		paintMobileTrackButtons(frame, layer, rowY);
+		paintMobileTrackButtons(frame, layer, centerY);
 	}
 
-	paintRowDivider(ctx, pw, rowY + cellH);
+	paintRowDivider(ctx, pw, rowY + height);
 }
 
-/** Track glow band from playback: one track may have several instances, their centres anchored by volume or by pitch, fading to both sides. */
-function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, muted: boolean): void {
-	const { roll, ctx, pw, cellH } = frame;
+/** Track glow band from playback: all derived rows of one group feed one panel animation. */
+function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, height: number, span: number, muted: boolean): void {
+	const { roll, ctx, pw } = frame;
 	// Muted tracks show no playback effect (so they are not mistaken for audible)
-	const highlights = muted ? null : roll._trackHighlights[layer] as TrackHighlightEntry[] | undefined;
-	if (!highlights || !highlights.length) return;
+	if (muted) return;
+	const highlights: TrackHighlightEntry[] = [];
+	for (let offset = 0; offset < span; offset++) {
+		const found = roll._trackHighlights[layer + offset] as TrackHighlightEntry[] | undefined;
+		if (found) highlights.push(...found);
+	}
+	if (highlights.length === 0) return;
 
 	const now = performance.now();
 	for (const highlight of highlights) {
 		const progress = (now - highlight.startTime) / highlight.duration;
 		if (progress >= 1) continue;
-		// The per-instance alpha is split across concurrent instances so stacked layers never blow out to white
+		// Split alpha across concurrent triggers so stacked voices never blow out to white
 		const alpha = (1 - progress) * 0.55 / Math.min(3, Math.sqrt(highlights.length));
 		const glowColor = roll.trackHighlightColorEnabled ? (highlight.color || '#6fa9e6') : '#6fa9e6';
 		// Centre: by volume or by pitch (Minecraft's F#3-F#5 range, mapped linearly)
@@ -168,27 +176,27 @@ function paintTrackHighlights(frame: PanelFrame, layer: number, rowY: number, mu
 		gradient.addColorStop(0.5, colorWithAlpha(glowColor, alpha));
 		gradient.addColorStop(1, colorWithAlpha(glowColor, 0));
 		ctx.fillStyle = gradient;
-		ctx.fillRect(0, rowY, pw, cellH);
+		ctx.fillRect(0, rowY, pw, height);
 	}
 }
 
 /** Highlights the selected tracks in track-select mode (performance / general). */
-function paintSelectedTrackBand(frame: PanelFrame, layer: number, rowY: number): void {
-	const { roll, ctx, pw, cellH } = frame;
+function paintSelectedTrackBand(frame: PanelFrame, layer: number, rowY: number, height: number): void {
+	const { roll, ctx, pw } = frame;
 	const selected = roll._trackSelectMode ? roll.compressionSelectedLayers
 		: (roll.currentTool === 'performance' ? roll.performanceSelectedLayers : null);
 	if (!selected || selected.indexOf(layer) < 0) return;
 	ctx.fillStyle = 'rgba(111,169,230, 0.15)';
-	ctx.fillRect(0, rowY, pw, cellH);
+	ctx.fillRect(0, rowY, pw, height);
 	// Left highlight bar
 	ctx.fillStyle = '#6fa9e6';
-	ctx.fillRect(0, rowY, 3, cellH);
+	ctx.fillRect(0, rowY, 3, height);
 }
 
 /** Track name (one line, still white while muted). */
-function paintTrackName(frame: PanelFrame, layer: number, rowY: number, rawName: string): void {
-	const { roll, ctx, cellH, layout } = frame;
-	const textY = rowY + cellH / 2;
+function paintTrackName(frame: PanelFrame, layer: number, centerY: number, rawName: string): void {
+	const { roll, ctx, layout } = frame;
+	const textY = centerY;
 	ctx.fillStyle = '#cccccc';
 	ctx.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
 	ctx.textAlign = 'left';
@@ -200,10 +208,10 @@ function paintTrackName(frame: PanelFrame, layer: number, rowY: number, rawName:
 	ctx.fillText(displayName, nameLeft, textY);
 }
 
-/** One desktop row: volume knob + percentage, the mute/solo circle switch, select-all (A), delete (✕) and the drag grip. */
-function paintDesktopTrackButtons(frame: PanelFrame, layer: number, rowY: number, trackInfo: { muted: boolean; solo: boolean; volume: number }): void {
-	const { roll, ctx, cellH, layout } = frame;
-	const textY = rowY + cellH / 2;
+/** One desktop panel: volume knob + percentage, the mute/solo circle switch, select-all (A), delete (✕) and the drag grip. */
+function paintDesktopTrackButtons(frame: PanelFrame, layer: number, centerY: number, trackInfo: { muted: boolean; solo: boolean; volume: number }): void {
+	const { roll, ctx, layout } = frame;
+	const textY = centerY;
 	const btnSize = layout.btnSize;
 
 	// Volume knob (270° arc + pointer + value): press and drag vertically, wheel to fine-tune, double-click to reset
@@ -287,10 +295,10 @@ function paintMuteSoloSwitch(frame: PanelFrame, layer: number, textY: number, tr
 	}
 }
 
-/** One mobile row: select-all (double tick), drag grip (≡), more (⋮); M/S/volume/delete live in the more menu. */
-function paintMobileTrackButtons(frame: PanelFrame, layer: number, rowY: number): void {
-	const { ctx, cellH, layout } = frame;
-	const textY = rowY + cellH / 2;
+/** One mobile panel: select-all (double tick), drag grip (≡), more (⋮); M/S/volume/delete live in the more menu. */
+function paintMobileTrackButtons(frame: PanelFrame, layer: number, centerY: number): void {
+	const { ctx, layout } = frame;
+	const textY = centerY;
 	const btnSize = layout.btnSize;
 
 	if (layout.selX >= 0) {

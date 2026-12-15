@@ -1,9 +1,10 @@
 /**
  * The seam between the track document and the derived-row canvas surface.
  *
- * Tracks are formatted into temporary display rows before they reach the engine, and every intent the
- * canvas reports maps its row back to the owning track. The surface never knows about tracks; the
- * document never stores its rows.
+ * Tracks are formatted into temporary display rows grouped under one panel per track, and every
+ * intent the canvas reports maps back to the owning track. Track view hides the canvas panel, scopes
+ * every edit to the viewed track and sets the vertical axis to pitch, so derived rows can grow
+ * without becoming edit targets; the document never stores its rows.
  */
 
 import { effect } from '@preact/signals';
@@ -16,6 +17,7 @@ import { setRollIntents } from '@/engine/roll/interactions';
 import type { RollIntents } from '@/engine/roll/interactions';
 import { commit, song } from '@/app/store/document';
 import { currentInstrument, selectedNotes, setSelection } from '@/app/store/selection';
+import { nbsView, scopedTrackId } from '@/app/store/nbsView';
 import { seek, followPlayhead } from '@/app/store/transport';
 import { showRollHint } from '@/app/hint-format';
 import { attachFocusSpot } from '@/app/store/hint';
@@ -51,7 +53,7 @@ import { addTrack, deleteTrack, moveTrack, renameTrack, trackReferrers } from '@
 import { addNotesToTracks } from '@/app/editing/notes';
 import { setActiveTrack } from '@/app/store/selection';
 import { contentLength, contentStart } from '@/core/song/song';
-import { firstRowOf, trackAtRow, viewSong, type ViewSong } from '@/core/tracks/view';
+import { firstRowOf, trackAtRow, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
 import type { Song } from '@/core/song/types';
 import type { Tool } from '@/app/store/tool';
 import { registersOf } from '@/core/music/register';
@@ -78,9 +80,17 @@ function rowTrack(view: ViewSong, row: number, fromRow?: number): number | null 
 	return trackAtRow(view, row, fromRow);
 }
 
+function buildView(source: Song): ViewSong {
+	const state = nbsView.value;
+	if (state.mode === 'track' && source.tracks.some((track) => track.id === state.trackId)) {
+		return viewTrack(source, state.trackId);
+	}
+	return viewSong(source, false, true);
+}
+
 export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	const roll: Roll = createRoll(canvas);
-	let view = viewSong(song.value, false, true);
+	let view = buildView(song.value);
 	const releaseSurface = attachCanvasSurface(roll);
 	const releaseHintSpot = attachFocusSpot(() => roll.focusSpot());
 	setRollIntents(roll, intents(roll, () => view));
@@ -123,7 +133,7 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 
 	return {
 		setSong(next) {
-			view = viewSong(next, false, true);
+			view = buildView(next);
 			pushSong(roll, next, view);
 			roll.setSoloedLayers(soloedRows.value);
 			roll.requestFullRedraw();
@@ -172,26 +182,34 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	};
 }
 
-/** Puts the derived view rows on the surface. */
+/** Puts the derived track groups and their rows on the surface. */
 function pushSong(roll: Roll, source: Song, view: ViewSong): void {
-	roll.trackCount = view.layers.length;
+	const trackMode = nbsView.value.mode === 'track';
+	roll.setPanelVisible(!trackMode);
+	roll.verticalAxis = trackMode ? 'pitch' : 'track';
+	roll.trackCount = view.rows.length;
 	roll.totalTicks = contentLength(source);
 	roll.setContentStart(contentStart(source));
 	roll.setTimebase(timebaseOf(source.timeSignature));
 	roll.setNotesData(notesOf(view));
 	roll.registers = registersOf(source);
-	view.layers.forEach((layer, index) => {
-		const readOnly = layer.separator === true || layer.primary === false;
-		roll.setTrackInfo(index, readOnly
-			? { name: '', muted: layer.locked, solo: false, volume: 0, readOnly: true }
-			: {
-				name: layer.name,
-				muted: layer.locked,
-				solo: roll.getTrackInfo(index).solo,
-				volume: layer.volume,
-				readOnly: false,
-			});
-	});
+	const empty = { name: '', muted: false, solo: false, volume: 0, readOnly: true };
+	for (const row of view.rows) roll.setTrackInfo(row.id, { ...empty });
+	for (const group of view.groups) {
+		const solo = roll.getTrackInfo(group.firstRow).solo;
+		const base = {
+			name: group.name,
+			muted: group.locked,
+			solo,
+			volume: group.volume,
+		};
+		for (let offset = 0; offset < group.rowCount; offset++) {
+			const row = group.firstRow + offset;
+			roll.setTrackInfo(row, offset === 0
+				? { ...base, span: group.rowCount }
+				: { ...base, readOnly: true, continuation: true });
+		}
+	}
 	pushSelection(roll, selectedNotes.value);
 	roll.updatePanelWidth();
 }
@@ -205,7 +223,8 @@ function pushSelection(roll: Roll, ids: ReadonlySet<number>): void {
 
 /** The edit intents a gesture may report, expressed as track document operations. */
 function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
-	const trackForRow = (row: number): number | null => rowTrack(currentView(), row);
+	const trackForRow = (row: number): number | null =>
+		scopedTrackId() ?? rowTrack(currentView(), row);
 	return {
 		onAddNote(tick, layer, key) {
 			const trackId = trackForRow(layer);
@@ -242,13 +261,17 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		},
 		onMoveNotes(moves) {
 			const view = currentView();
+			const scoped = scopedTrackId();
 			const ops = moves.flatMap((move) => {
 				const id = Number(move.id);
 				const source = view.notes.find((note) => note.id === id);
-				const trackId = rowTrack(view, move.layer, source?.layer);
+				const trackId = scoped ?? rowTrack(view, move.layer, source?.layer);
 				if (trackId === null) return [];
-				if (source && source.track === trackId && source.tick === move.tick) return [];
-				return [{ kind: 'move-notes' as const, moves: [{ id, track: trackId, tick: move.tick }] }];
+				const key = move.key ?? source?.key;
+				if (source && source.track === trackId && source.tick === move.tick && source.key === key) {
+					return [];
+				}
+				return [{ kind: 'move-notes' as const, moves: [{ id, track: trackId, tick: move.tick, key }] }];
 			});
 			if (ops.length > 0) commit(ops);
 		},

@@ -31,6 +31,7 @@ import {
 	type TouchRoll,
 } from './touch-support';
 import { _paintStroke } from './wheel';
+import { placementKey, placementRow } from './interaction-notes';
 
 /** Wait (ms) before a track drag handle starts dragging. */
 const TRACK_DRAG_DELAY = 250;
@@ -659,13 +660,9 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 			roll.render();
 		} else {
 			const tick2 = roll._screenToTick(roll._touchStartX);
-			const layer2 = roll._screenToLayer(roll._touchStartY);
+			const layer2 = placementRow(roll, roll._touchStartY);
 			if (layer2 >= 0 && layer2 < roll.trackCount) {
-				const selectedKey = roll._selectedKey;
-				const useKey = selectedKey !== undefined && selectedKey !== null && selectedKey >= 0
-					? selectedKey
-					: layer2;
-				roll._intents?.onAddNote(tick2, layer2, useKey);
+				roll._intents?.onAddNote(tick2, layer2, placementKey(roll));
 				// Placing already triggers a redraw in the app layer, no extra render needed
 			}
 		}

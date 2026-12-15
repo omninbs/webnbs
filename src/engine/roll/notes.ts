@@ -23,7 +23,7 @@
  */
 
 import { instrumentColor } from '@/core/song/palette';
-import { PAN_CENTER } from '@/core/song/types';
+import { KEY_CENTER, PAN_CENTER } from '@/core/song/types';
 import type { PlayHighlight, Roll, RollNote } from './roll';
 
 // ============ Shapes ============
@@ -268,7 +268,7 @@ export const rollNotesMethods = {
 			tick,
 			layer,
 			instrument: draft.instrument !== undefined ? draft.instrument : this.currentInstrument,
-			key: draft.key !== undefined ? draft.key : layer,
+			key: draft.key !== undefined ? draft.key : KEY_CENTER,
 			velocity: draft.velocity || 100,
 			pan: draft.pan ?? PAN_CENTER,
 			pitch: draft.pitch || 0,
@@ -419,8 +419,8 @@ export const rollNotesMethods = {
 				tick: newTick,
 				layer: newLayer,
 				instrument: src.instrument,
-				// Keep the source key (pitch) even when the layer changes
-				key: typeof src.key === 'number' ? src.key : newLayer,
+				// Keep the source key (pitch) always; the row never defines pitch
+				key: typeof src.key === 'number' ? src.key : KEY_CENTER,
 				velocity: src.velocity,
 				pan: src.pan,
 				pitch: src.pitch,

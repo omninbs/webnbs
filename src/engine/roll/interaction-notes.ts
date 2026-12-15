@@ -14,13 +14,13 @@
 
 import type { Roll, RollNote } from './roll';
 import { reportReject } from './hints';
-import { PAN_CENTER } from '@/core/song/types';
+import { KEY_CENTER, PAN_CENTER } from '@/core/song/types';
 
 // ============ Intent shapes ============
-/** One note move: a target cell rather than a delta, because several notes sharing a delta can still be clamped to different targets at the edges. */
-export type NoteMove = { id: string; tick: number; layer: number };
+/** One note move: a target cell, plus the target key when vertical movement transposes instead of changing track. */
+export type NoteMove = { id: string; tick: number; layer: number; key?: number };
 
-/** One note about to be created (used when a sustain run / brush drops several cells at once). */
+/** One note about to be created; `layer` is the display row used for preview, never a persisted layer. */
 export type NewNote = {
 	tick: number;
 	layer: number;
@@ -294,13 +294,34 @@ export function selectedNotesOf(roll: Roll): RollNote[] {
 	return result;
 }
 
-/** Currently selected pitch (-1 means none, and placement falls back to the layer). */
+/** Currently selected pitch (-1 means none; placement uses the centered key instead). */
 export function selectedKey(roll: Roll): number {
 	const host = noteHost(roll);
 	const fromHost = host.getSelectedKey?.();
 	if (typeof fromHost === 'number') return fromHost;
 	const value = (roll as unknown as { _selectedKey?: number | null })._selectedKey;
 	return typeof value === 'number' ? value : -1;
+}
+
+/**
+ * Display row a pointer addresses for placement or drawing.
+ *
+ * Global view resolves a concrete track row. In Track view rows are derived display only, so every
+ * editable y maps to an existing row and the formatter grows the row set after the track changes.
+ */
+export function placementRow(roll: Roll, y: number): number {
+	if (y < roll._cfg.timelineHeight || roll.trackCount <= 0) return -1;
+	const row = roll._screenToLayer(y);
+	if (roll.verticalAxis === 'track') return row;
+	return Math.max(0, Math.min(roll.trackCount - 1, row));
+}
+
+/** Pitch for a new note: selected template, selected piano key, otherwise the centered key. */
+export function placementKey(roll: Roll): number {
+	const template = selectionTemplate(roll);
+	if (template) return template.key;
+	const key = selectedKey(roll);
+	return key >= 0 ? key : KEY_CENTER;
 }
 
 // ============ Selection ============
@@ -445,8 +466,12 @@ export function addNoteLocal(roll: Roll, note: NewNote): RollNote {
  * same instrument repeatedly does not need a fresh choice each time.
  */
 export function placeNoteAt(roll: Roll, x: number, y: number): void {
+	if (x < roll._currentPanelWidth || y < roll._cfg.timelineHeight) {
+		reportReject(roll._intents, 'outOfRange');
+		return;
+	}
 	const tick = roll._screenToTick(x);
-	const layer = roll._screenToLayer(y);
+	const layer = placementRow(roll, y);
 	if (layer < 0 || layer >= roll.trackCount) {
 		reportReject(roll._intents, 'outOfRange');
 		return;
@@ -463,7 +488,7 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	}
 	const template = selectionTemplate(roll);
 	const pianoKey = template ? template.key : selectedKey(roll);
-	const useKey = pianoKey >= 0 ? pianoKey : layer;
+	const useKey = pianoKey >= 0 ? pianoKey : KEY_CENTER;
 	const note: NewNote = {
 		tick: tick,
 		layer: layer,
@@ -498,7 +523,7 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 		tick: tick,
 		layer: layer,
 		instrument: template ? template.instrument : roll.currentInstrument,
-		key: template ? template.key : key,
+		key: template ? template.key : (key >= 0 ? key : KEY_CENTER),
 		velocity: placeVelocity(roll),
 		pan: PAN_CENTER,
 		pitch: 0,
@@ -525,12 +550,12 @@ function selectionTemplate(roll: Roll): RollNote | null {
 	return index >= 0 ? roll.notes[index] : null;
 }
 
-/** Pitch for sustain playback (the selected note's key, otherwise the layer). */
+/** Pitch for sustain playback: selected template key, selected piano key, or the centered key. */
 function templateKey(roll: Roll): number {
 	const template = selectionTemplate(roll);
 	if (template) return template.key;
 	const key = selectedKey(roll);
-	return key >= 0 ? key : 0;
+	return key >= 0 ? key : KEY_CENTER;
 }
 
 /** Velocity of a plain placement (100 by default). */
@@ -638,8 +663,7 @@ function easeAt(ease: string, p: number): number {
 
 /** Places one sustain run on the given cell. */
 function placeSustainAt(roll: Roll, tick: number, layer: number, isStart: boolean): void {
-	const keyValue = selectedKey(roll);
-	const key = keyValue >= 0 ? keyValue : layer;
+	const key = placementKey(roll);
 	const group = sustainGroup(roll, tick, layer, key);
 	if (!group || group.length === 0) {
 		reportReject(roll._intents, 'occupied');
@@ -686,7 +710,7 @@ export function updateSustainPreview(roll: Roll, x: number, y: number): void {
 	let next: { tick: number; layer: number; velocity: number }[] | null = null;
 	if (wanted && x >= roll._currentPanelWidth && y >= roll._cfg.timelineHeight) {
 		const tick = roll._screenToTick(x);
-		const layer = roll._screenToLayer(y);
+		const layer = placementRow(roll, y);
 		if (layer >= 0 && layer < roll.trackCount) next = computeSustainPreview(roll, tick, layer);
 	}
 	const previous = roll._hoverSustainCells;
@@ -768,7 +792,7 @@ export function eraseAt(roll: Roll, x: number, y: number): void {
 	}
 	// Area erase
 	const cx = roll._screenToTick(x);
-	const cy = roll._screenToLayer(y);
+	const cy = placementRow(roll, y);
 	if (cy < 0 || cy >= roll.trackCount) {
 		reportReject(roll._intents, 'outOfRange');
 		return;

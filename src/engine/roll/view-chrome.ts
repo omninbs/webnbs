@@ -300,12 +300,14 @@ export const rollChromeMethods = {
 	// ============ Panel width / collapse animation ============
 	/** Computes the panel width the longest track name needs (220~320 on desktop, 134~250 on mobile). */
 	_calculatePanelWidth(this: Roll): number {
+		if (!this.panelVisible) return 0;
 		const ctx = this.ctx;
 		if (!ctx) return this._cfg.sidePanelWidth;
 		ctx.font = '11px "Segoe UI", "Microsoft YaHei", sans-serif';
 		let longestW = 0;
 		for (let layer = 0; layer < this.trackCount; layer++) {
 			const info = this.getTrackInfo(layer);
+			if (info.readOnly || info.continuation) continue;
 			const name = info.name || 'Track ' + (layer + 1);
 			const w = ctx.measureText(name).width;
 			if (w > longestW) longestW = w;
@@ -315,11 +317,25 @@ export const rollChromeMethods = {
 		return Math.max(minW, Math.min(maxW, Math.ceil(longestW) + 120));
 	},
 
+	/** Shows or hides the left track panel column; Track view hides it because the track is the page. */
+	setPanelVisible(this: Roll, visible: boolean): void {
+		if (this.panelVisible === visible) return;
+		this.panelVisible = visible;
+		this._panelAnimating = false;
+		this._panelTargetWidth = visible ? this._calculatePanelWidth() : 0;
+		this._currentPanelWidth = this._panelTargetWidth;
+		this._fullRedrawNeeded = true;
+		this.render();
+	},
+
 	/** Updates the panel width (called when the tracks change). */
 	updatePanelWidth(this: Roll): void {
 		if (this._panelAnimating) return;
 		const newWidth = this._calculatePanelWidth();
-		if (this._panelTargetWidth > 0) {
+		if (!this.panelVisible) {
+			this._currentPanelWidth = 0;
+			this._panelTargetWidth = 0;
+		} else if (this._panelTargetWidth > 0) {
 			this._currentPanelWidth = newWidth;
 			this._panelTargetWidth = newWidth;
 		}
@@ -329,6 +345,7 @@ export const rollChromeMethods = {
 
 	/** Collapses/expands the panel (animated, 250ms easeOutCubic). */
 	setPanelCollapsed(this: Roll, collapsed: boolean): void {
+		if (!this.panelVisible) return;
 		if (collapsed && this._trackNameInput) {
 			this._trackNameInput.remove();
 			this._trackNameInput = null;

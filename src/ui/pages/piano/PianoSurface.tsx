@@ -1,9 +1,9 @@
 /**
- * The shared pitch-roll surface: one engine, two hosts.
+ * The piano page's pitch-roll surface.
  *
- * The piano page previews Global view read-only and edits the selected track when `nbsView` names
- * one. The NBS track view mounts the same surface embedded beside the track settings. All state is
- * read from stores and pushed into the engine; every intent commits through the document store.
+ * Global view previews every exposed track read-only and a viewed track in `nbsView` is edited
+ * alone. All state is read from stores and pushed into the engine; every intent commits through
+ * the document store.
  */
 
 import './piano-window.css';
@@ -19,7 +19,7 @@ import { auditionPicked, onNoteHeard, seekTo } from '@/app/playback';
 import { song } from '@/app/store/document';
 import { addNotesToTrack, deleteNotes as deleteTrackNotes, moveNotes as moveTrackNotes, setNoteFields } from '@/app/editing/notes';
 import { setListenFilter } from '@/app/store/mixer';
-import { nbsView, scopedTrackId, setGlobalView, setTrackView } from '@/app/store/nbsView';
+import { nbsView, scopedTrackId, setTrackView } from '@/app/store/nbsView';
 import {
 	activeTrack,
 	addToSelection,
@@ -41,8 +41,6 @@ import {
 import { firstRowOf, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
 import { VANILLA_INSTRUMENT_COUNT } from '@/core/song/types';
 import { Icon } from '@/ui/primitives';
-
-export type PianoSurfaceVariant = 'page' | 'track';
 
 /** Draws the glyphs the engine's chrome named, which is the shell's side of the icon contract. */
 function fillChromeIcons(root: HTMLElement): void {
@@ -66,11 +64,11 @@ function storeTool(tool: PianoWindowTool): Tool {
 }
 
 /** Every visible string of the view's chrome, resolved once per mount. */
-function labels(variant: PianoSurfaceVariant): PianoWindowLabels {
+function labels(): PianoWindowLabels {
 	return {
 		back: t('piano.back'),
 		close: t('common.close'),
-		title: variant === 'track' ? t('nbs.trackView') : t('rail.piano'),
+		title: t('rail.piano'),
 		track: t('piano.selectTracks'),
 		instrument: t('nbs.selectInstrument'),
 		onlyCurrent: t('piano.onlyCurrentInstrument'),
@@ -102,16 +100,9 @@ function surfaceState(): SurfaceState {
 	return { view: viewSong(current), trackId: null, readOnly: true };
 }
 
-/** One picker entry per visible track, addressed by its first derived row. */
+/** One picker entry per visible track group, addressed by its first display row. */
 function trackChoices(view: ViewSong): PianoWindowChoice[] {
-	const seen = new Set<number>();
-	const choices: PianoWindowChoice[] = [];
-	for (const layer of view.layers) {
-		if (layer.separator || seen.has(layer.track)) continue;
-		seen.add(layer.track);
-		choices.push({ value: layer.id, label: layer.name || `Track ${layer.track}` });
-	}
-	return choices;
+	return view.groups.map((group) => ({ value: group.firstRow, label: group.name }));
 }
 
 function activeRow(view: ViewSong, trackId: number | null): number {
@@ -131,14 +122,14 @@ function instrumentChoices(): PianoWindowChoice[] {
 	return choices;
 }
 
-export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
+export function PianoSurface() {
 	const host = useRef<HTMLDivElement>(null);
 	const handle = useRef<PianoWindowHandle | null>(null);
 	const listenInstrument = useRef<number | null>(null);
 
 	useEffect(() => {
 		if (!host.current) return;
-		if (variant === 'page') document.body.classList.add('view-piano');
+		document.body.classList.add('view-piano');
 		const initial = surfaceState();
 		const instance = createPianoWindow(host.current, {
 			song: initial.view,
@@ -152,7 +143,7 @@ export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
 			readOnly: initial.readOnly,
 			tracks: trackChoices(initial.view),
 			instruments: instrumentChoices(),
-			labels: labels(variant),
+			labels: labels(),
 			onPlaceNotes(notes) {
 				placeNotes(notes);
 			},
@@ -186,7 +177,7 @@ export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
 			},
 			onLayerChange(layer) {
 				const view = surfaceState().view;
-				const picked = view.layers[layer];
+				const picked = view.rows[layer];
 				if (picked && !picked.separator) setTrackView(picked.track);
 			},
 			onInstrumentChange(instrument) {
@@ -197,8 +188,7 @@ export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
 				applyListenFilter(filter.instrument);
 			},
 			onClose() {
-				if (variant === 'track') setGlobalView();
-				else closePianoWindow();
+				closePianoWindow();
 			},
 		});
 		const releaseHintSpot = attachFocusSpot(() => instance.focusSpot());
@@ -208,11 +198,11 @@ export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
 		return () => {
 			releaseHintSpot();
 			instance.dispose();
-			if (variant === 'page') document.body.classList.remove('view-piano');
+			document.body.classList.remove('view-piano');
 			setListenFilter(null);
 			handle.current = null;
 		};
-	}, [variant]);
+	}, []);
 
 	useEffect(() => {
 		const state = surfaceState();
@@ -256,7 +246,7 @@ export function PianoSurface({ variant }: { variant: PianoSurfaceVariant }) {
 		handle.current?.setPlayhead(position.value);
 	}, [position.value]);
 
-	return <div class="piano-window-host" id={variant === 'page' ? 'piano-window-host' : 'track-window-host'} ref={host} />;
+	return <div class="piano-window-host" id="piano-window-host" ref={host} />;
 }
 
 /** Reports the audible slice to the mixer; a track view hears only its track. */

@@ -36,7 +36,7 @@ import {
 } from './view';
 
 // ============ Data model ============
-/** One note: a (tick, layer) cell holds exactly one; `id` is assigned when the note enters the Roll. */
+/** One note on the canvas: `layer` is its current display row, not a persisted layer; `id` ties it to the document. */
 export interface RollNote {
 	id?: string;
 	tick: number;
@@ -49,10 +49,12 @@ export interface RollNote {
 }
 
 /**
- * One track row as the app last pushed it.
+ * One display row as the app last pushed it.
  *
- * The name, the mute and the volume are document state; `solo` is the session's solo set mirrored onto
- * the row, and only the app writes it, so the roll never owns a solo of its own.
+ * A track group's first row carries the track's identity and controls and spans all its derived
+ * rows; continuation rows only carry shared mix state for masks and soloing. Names, mute and
+ * volume are document state; `solo` is the session's solo set mirrored onto rows, and only the app
+ * writes it, so the roll never owns a solo of its own.
  */
 export interface TrackInfo {
 	name: string;
@@ -61,10 +63,23 @@ export interface TrackInfo {
 	volume: number;
 	/** A separator or non-editable row: painted blank and never hit-tested. */
 	readOnly?: boolean;
+	/** Number of consecutive rows covered by this track group's panel; one by default. */
+	span?: number;
+	/** Row continues the previous group's panel and draws no controls of its own. */
+	continuation?: boolean;
 }
 
 /** Tool mode, with the same values as the legacy currentTool. */
 export type RollTool = 'default' | 'select' | 'eraser' | 'brush' | 'performance';
+
+/**
+ * What the canvas's vertical axis means to editing.
+ *
+ * Global view addresses tracks on the vertical axis; Track view has one track and its derived rows
+ * are display-only, so vertical movement addresses pitch while placement ignores row boundaries and
+ * lets the formatter grow rows.
+ */
+export type VerticalAxis = 'track' | 'pitch';
 
 /** One entry of the place/delete animation queue. */
 export interface NoteAnim {
@@ -202,6 +217,8 @@ export class Roll {
 	_reduceMotion = false;
 
 	// ---- Current instrument / current tool mode ----
+	/** Editing semantics of the vertical axis; set by the host from the NBS view scope. */
+	verticalAxis: VerticalAxis = 'track';
 	currentInstrument = 0;
 	currentTool: RollTool = 'default';
 	performanceSelectedLayers: number[] = [];
@@ -282,6 +299,8 @@ export class Roll {
 	_trackAnimPendingReorder: { from: number; to: number; kind: string } | null = null;
 
 	// ---- Collapsible panel ----
+	/** Whether the left track panel column is shown; Track view hides it because the track is the page. */
+	panelVisible = true;
 	_isDesktop: boolean;
 	_panelAnimating = false;
 	_panelTargetWidth: number;
@@ -300,7 +319,7 @@ export class Roll {
 	trackHighlightColorEnabled = true;
 	trackHighlightPositionMode: 'pitch' | 'volume' = 'pitch';
 
-	// ---- Dynamic track count / full-redraw flag ----
+	// ---- Dynamic row count (derived layers + separators) / full-redraw flag ----
 	trackCount = 1;
 
 	/** Currently selected pitch (piano keyboard); -1 means none. */

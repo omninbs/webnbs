@@ -26,12 +26,16 @@
 	}
 }
 
-/* Track view: settings panel beside the embedded pitch-roll surface. */
+/* Track view: settings panel beside the scoped NBS layer surface. */
 .nbs-track-view {
 	flex: 1 1 auto;
 	min-height: 0;
 	display: flex;
 	overflow: hidden;
+}
+
+.nbs-track-view > #piano-roll-container {
+	min-width: 0;
 }
 
 .nbs-track-view .track-settings-panel {
