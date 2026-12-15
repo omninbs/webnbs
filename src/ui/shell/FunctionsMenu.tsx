@@ -1,11 +1,9 @@
 /**
  * The functions popup: the tool actions the previous editor grouped under one toolbar button.
  *
- * Entries are data — icon, Chinese label, command id — so the list can grow without touching the
- * popup, and a row with no command yet still renders and is reported instead of vanishing.
- *
- * The menu closes on any pick and on a press outside itself; it owns no state but its own opinion
- * of what is open.
+ * Entries are data — icon, label, command id — so the list can grow without touching the popup, and
+ * a row with no command yet still renders and is reported instead of vanishing. The popup is the
+ * standard Blender menu primitive, closing on any pick and on a press outside itself.
  */
 
 import { useEffect, useRef } from 'preact/hooks';
@@ -13,7 +11,7 @@ import { runCommand } from '@/app/commands';
 import type { IconName } from '@/app/icons';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
-import { Icon } from '@/ui/primitives';
+import { Icon, Menu, MenuItem } from '@/ui/primitives';
 
 interface Entry {
 	action: string;
@@ -47,21 +45,20 @@ export function FunctionsMenu(props: { onClose: () => void }) {
 	}, []);
 
 	return (
-		<div class="functions-menu" id="functions-menu" ref={host}>
+		<Menu id="functions-menu" class="functions-menu" hostRef={host}>
 			{ENTRIES.map((entry) => (
-				<div
-					class="functions-menu-item"
+				<MenuItem
 					key={entry.action}
-					data-action={entry.action}
-					onClick={() => {
+					class="functions-menu-item"
+					dataAction={entry.action}
+					icon={<Icon name={entry.icon} />}
+					label={t(entry.label)}
+					onSelect={() => {
 						if (entry.command) runCommand(entry.command);
 						props.onClose();
 					}}
-				>
-					<Icon name={entry.icon} />
-					<span>{t(entry.label)}</span>
-				</div>
+				/>
 			))}
-		</div>
+		</Menu>
 	);
 }

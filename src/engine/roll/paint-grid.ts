@@ -485,7 +485,7 @@ export function paintProgressPlayheadMark(
 	if (!(totalTicks > 0) || !Number.isFinite(tick)) return;
 	const pb = roll._progressBarRect();
 	const x = roll._progressTickToX(tick);
-	ctx.fillStyle = 'rgba(237,87,0, 0.85)';
+	ctx.fillStyle = 'rgba(71,114,179, 0.9)';
 	ctx.fillRect(x - 1, pb.top + 2, 2, Math.max(1, pb.height - 4));
 }
 

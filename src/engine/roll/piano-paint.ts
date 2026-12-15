@@ -88,13 +88,13 @@ const WHITE_LIT_ALPHA = 0.62;
 const BLACK_LIT_ALPHA = 0.6;
 /** The purple a sounding black key takes: distinct from the pink of the white keys at a glance. */
 const BLACK_LIT = '168, 85, 247';
-const PLAYHEAD = '#ed5700';
-const ACCENT = '#6fa9e6';
+const PLAYHEAD = '#4772b3';
+const ACCENT = '#5b86c9';
 const VEL_BG = '#222222';
 const VEL_GRID = 'rgba(255, 255, 255, 0.055)';
 const VEL_LINE = 'rgba(242,242,242, 0.85)';
 const VEL_HANDLE = '#f2f2f2';
-const VEL_LINE_SELECTED = '#6fa9e6';
+const VEL_LINE_SELECTED = '#5b86c9';
 const VEL_HANDLE_SELECTED = '#99c6ff';
 const VEL_LABEL = 'rgba(242,242,242, 0.5)';
 

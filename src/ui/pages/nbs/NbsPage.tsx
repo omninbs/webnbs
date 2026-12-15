@@ -24,10 +24,7 @@ import { Icon } from '@/ui/primitives';
 /** The layer-shaped canvas stage shared by Global view and track view. */
 function RollStage() {
 	return (
-		<div
-			id="piano-roll-container"
-			style="flex:1;position:relative;overflow:hidden;min-width:0"
-		>
+		<div class="roll-stage" id="piano-roll-container">
 			<PianoRollView />
 			<CanvasToolBar />
 			<div

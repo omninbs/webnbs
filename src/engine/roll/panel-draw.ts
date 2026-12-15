@@ -335,7 +335,7 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 		ctx.beginPath();
 		ctx.arc(cx, cy, r - 1, start, start + sweep * ratio);
 		ctx.strokeStyle = muted ? 'rgba(255,255,255,0.25)'
-			: (val <= 0 ? '#ed5700' : (hover ? '#6fa9e6' : '#6fa9e6'));
+			: (val <= 0 ? '#c94a4a' : (hover ? '#5b86c9' : '#5b86c9'));
 		ctx.lineWidth = 2;
 		ctx.lineCap = 'round';
 		ctx.stroke();
@@ -401,10 +401,10 @@ export function paintDeleteChip(frame: PanelFrame, layer: number, type: string, 
 	ctx.fillStyle = 'rgba(255,255,255,0.06)';
 	ctx.fillRect(x, textY - h / 2, w, h);
 	paintButtonGlow(frame, layer, type, x, textY - h / 2, w, h);
-	ctx.strokeStyle = 'rgba(237,87,0,0.5)';
+	ctx.strokeStyle = 'rgba(201,74,74,0.5)';
 	ctx.lineWidth = 0.5;
 	ctx.strokeRect(x, textY - h / 2, w, h);
-	ctx.fillStyle = '#ed5700';
+	ctx.fillStyle = '#c94a4a';
 	ctx.font = 'bold ' + Math.max(8, Math.min(12, h * 0.65)) + 'px "Segoe UI", sans-serif';
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
@@ -480,7 +480,7 @@ export function pitchToPanelX(key: number | undefined, pw: number): number {
 
 /** hex colour + alpha → rgba string (legacy `_colorWithAlpha`, ported locally; used for the fade-out gradient). */
 export function colorWithAlpha(color: string, alpha: number): string {
-	const src = String(color || '#6fa9e6').trim();
+	const src = String(color || '#5b86c9').trim();
 	if (src.charAt(0) === '#') {
 		let hex = src.slice(1);
 		if (hex.length === 3) hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);

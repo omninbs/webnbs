@@ -31,6 +31,7 @@ export const COMMAND_BINDINGS: Readonly<Record<string, readonly string[]>> = {
 	'edit.nudgeRight': ['alt+arrowright'],
 	'edit.quantise': ['mod+q'],
 	'app.preferences': ['mod+,'],
+	'layer.add': ['shift+a'],
 	'tool.default': ['alt+1'],
 	'tool.select': ['alt+2'],
 	'tool.eraser': ['alt+3'],

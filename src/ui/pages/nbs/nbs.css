@@ -1,62 +1,118 @@
-/* The NBS page on a narrow window: the command bar and the status strip keep every control
-   reachable, in two ways that do not need a second layout. */
+/* NBS editor layout: Blender density chrome around the layer canvas and track properties. */
 
-@media (max-width: 768px) {
-	.page-nbs .toolbar {
-		height: auto;
-		min-height: var(--toolbar-height);
-		flex-wrap: wrap;
-		row-gap: 2px;
-		padding: 2px var(--space-2);
-	}
-
-	/* The legacy sheets hide these on a narrow window because a drawer used to carry them; the
-	   drawer is gone, so the page keeps its own controls and wraps instead. */
-	.page-nbs .toolbar-tempo-section,
-	.page-nbs .toolbar-right {
-		display: flex !important;
-	}
-
-	.page-nbs .status-bar {
-		height: auto;
-		min-height: var(--status-height);
-		flex-wrap: wrap;
-		row-gap: 4px;
-		padding: 4px var(--space-2);
-	}
+.page-nbs {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--b-editor);
 }
 
-/* Track view: settings panel beside the scoped NBS layer surface. */
+.roll-stage {
+	flex: 1 1 auto;
+	position: relative;
+	overflow: hidden;
+	min-width: 0;
+	min-height: 0;
+}
+
+.toolbar-view-select {
+	flex: 0 1 150px;
+	width: 150px;
+	min-width: 92px;
+	max-width: 220px;
+}
+
+.toolbar-view-select .p-select-trigger {
+	height: 20px;
+	min-height: 20px;
+	padding: 0 6px;
+	font-size: 11px;
+}
+
+.toolbar-view-select .p-select-arrow {
+	width: 10px;
+	height: 10px;
+}
+
+.toolbar-add-track {
+	height: 20px;
+	min-height: 20px;
+	padding: 0 8px;
+	gap: 4px;
+	font-size: 11px;
+}
+
+.toolbar-add-track svg {
+	width: 12px;
+	height: 12px;
+}
+
+.toolbar-add-track .p-btn-icon {
+	display: inline-flex;
+}
+
+/* Track view: a Blender properties column beside the scoped layer canvas. */
 .nbs-track-view {
 	flex: 1 1 auto;
 	min-height: 0;
+	min-width: 0;
 	display: flex;
 	overflow: hidden;
+	background: var(--b-editor);
 }
 
-.nbs-track-view > #piano-roll-container {
+.nbs-track-view > .roll-stage {
 	min-width: 0;
 }
 
 .nbs-track-view .track-settings-panel {
-	flex: 0 0 280px;
+	flex: 0 0 264px;
+	width: 264px;
 	min-width: 0;
 	overflow-y: auto;
-	border-right: 1px solid var(--ctrl-stroke-default);
-	background: rgba(0, 0, 0, 0.18);
+	border-right: 1px solid var(--b-border);
+	background: var(--b-browser);
+}
+
+.nbs-track-view .track-settings-panel .p-panel {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.nbs-track-view .track-settings-panel .p-panel + .p-panel {
+	border-top: 1px solid var(--b-border);
+}
+
+.nbs-track-view .track-settings-panel .p-panel-header {
+	height: 24px;
+	padding: 0 8px;
+	background: var(--b-panel-header);
+}
+
+.nbs-track-view .track-settings-panel .p-panel-title {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--b-text);
+}
+
+.nbs-track-view .track-settings-panel .p-panel-body {
+	padding: 8px;
 }
 
 .nbs-track-view .track-settings-body {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
-	padding: 8px;
+	gap: 6px;
 }
 
 .nbs-track-view .track-settings-row {
 	display: flex;
 	align-items: flex-end;
-	gap: 8px;
+	gap: 6px;
 }
 
 .nbs-track-view .track-settings-row > .p-field {
@@ -71,12 +127,13 @@
 .nbs-track-view .track-settings-checks {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 3px;
+	padding: 2px 0;
 }
 
 .nbs-track-view .track-settings-empty {
 	font-size: 11px;
-	color: var(--text-tertiary);
+	color: var(--b-text-muted);
 }
 
 .nbs-track-view .track-clip-list {
@@ -85,13 +142,14 @@
 	padding: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 2px;
 }
 
 .nbs-track-view .track-clip-item {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 4px;
+	min-height: 20px;
 	font-size: 11px;
 }
 
@@ -104,14 +162,21 @@
 	text-align: left;
 	background: none;
 	border: none;
-	color: var(--text-primary);
+	color: var(--b-text);
 	cursor: pointer;
-	padding: 2px 0;
+	padding: 2px 4px;
+	border-radius: var(--r-xs);
+}
+
+.nbs-track-view .track-clip-source:hover {
+	background: var(--b-widget);
+	color: var(--b-text-strong);
 }
 
 .nbs-track-view .track-clip-meta {
 	flex: none;
-	color: var(--text-tertiary);
+	color: var(--b-text-muted);
+	font-family: var(--font-family-mono);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -120,30 +185,63 @@
 	align-items: center;
 	gap: 4px;
 	width: 100%;
+	height: 22px;
 	text-align: left;
-	font-size: 11px;
-	padding: 4px 6px;
-	color: var(--text-secondary);
-	background: none;
-	border: none;
+	font: 11px/1 var(--font-family);
+	padding: 0 6px;
+	color: var(--b-text-dim);
+	background: transparent;
+	border: 1px solid transparent;
 	border-radius: 4px;
 	cursor: pointer;
 }
 
-.nbs-track-view .track-view-link:hover,
-.nbs-track-view .track-view-link.active {
-	background: rgba(111, 169, 230, 0.16);
-	color: var(--text-primary);
+.nbs-track-view .track-view-link:hover {
+	background: var(--b-widget);
+	color: var(--b-text-strong);
 }
 
-.toolbar-view-select {
-	max-width: 150px;
-	min-width: 76px;
-	height: 22px;
-	padding: 0 4px;
-	font-size: 11px;
-	background: var(--ctrl-fill-default);
-	color: var(--text-primary);
-	border: 1px solid var(--ctrl-stroke-default);
-	border-radius: 4px;
+.nbs-track-view .track-view-link svg {
+	width: 12px;
+	height: 12px;
+}
+
+@media (max-width: 768px) {
+	.page-nbs .toolbar {
+		height: auto;
+		min-height: var(--toolbar-height);
+		flex-wrap: wrap;
+		row-gap: 2px;
+		padding: 2px 4px;
+	}
+
+	.page-nbs .toolbar-tempo-section,
+	.page-nbs .toolbar-right {
+		display: flex;
+	}
+
+	.nbs-track-view .track-settings-panel {
+		flex-basis: 200px;
+		width: 200px;
+	}
+}
+
+/* Blender footer: transport sits at the left edge, the active instrument at the right edge. */
+.status-bar .status-controls {
+	flex: 0 0 auto;
+	justify-content: flex-start;
+}
+
+.status-bar .status-right {
+	margin-left: auto;
+}
+
+/* Ported legacy menu overrides use !important; keep the Blender menu surface authoritative. */
+.p-menu,
+.functions-menu,
+.context-menu {
+	border: 1px solid var(--b-border) !important;
+	border-radius: 4px !important;
+	background: var(--b-menu) !important;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
 }

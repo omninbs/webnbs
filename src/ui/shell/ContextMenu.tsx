@@ -1,9 +1,10 @@
 /**
- * The canvas right-click menu, drawn with the legacy `.context-menu` appearance.
+ * The canvas right-click menu, drawn with the shared Blender menu primitive.
  *
  * One overlay serves every canvas menu — notes, tracks, the timeline — because they differ only in
  * the rows they carry. Rows come from the menu store, so a gesture decides what the menu offers and
- * this component decides only how it looks and where it sits.
+ * this component decides only how it looks and where it sits. The menu clamps itself inside the
+ * viewport so a press near a window edge never opens a list beyond reach.
  *
  * A press anywhere outside closes it, as does Escape, so the menu never outlives its context.
  */
@@ -12,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { closeMenu, menu } from '@/app/store/menu';
 import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
-import { Icon } from '@/ui/primitives';
+import { Icon, Menu, MenuItem, MenuSeparator } from '@/ui/primitives';
 
 export function ContextMenu() {
 	const state = menu.value;
@@ -47,46 +48,46 @@ export function ContextMenu() {
 
 	if (!state) return <div id="context-menu" class="context-menu" style="display:none" />;
 
+	const left = position?.left ?? state.x;
+	const top = position?.top ?? state.y;
 	return (
-		<div
+		<Menu
 			id="context-menu"
 			class="context-menu"
-			ref={host}
-			style={`display:block;position:fixed;left:${position?.left ?? state.x}px;top:${position?.top ?? state.y}px;z-index:10000`}
+			hostRef={host}
+			style={`display:block;position:fixed;left:${left}px;top:${top}px;z-index:10000`}
 		>
-			{state.items.map((item, index) =>
-				item.label === '' ? (
-					<div class="ctx-separator" key={`sep-${index}`} />
-				) : (
-					<div
-						class={`ctx-item${item.disabled ? ' is-disabled' : ''}`}
+			{state.items.map((item, index) => {
+				if (item.label === '') return <MenuSeparator key={`sep-${index}`} />;
+				const label = t(item.label);
+				return (
+					<MenuItem
+						class="ctx-item"
 						key={`${item.label}-${index}`}
-						onClick={() => {
+						icon={item.icon ? <Icon name={item.icon} /> : null}
+						label={label}
+						shortcut={item.shortcut}
+						disabled={item.disabled}
+						onSelect={() => {
 							if (item.disabled) {
-								if (item.label !== '') {
-									showHint(
-										{
-											key: `menu.${item.label}`,
-											icon: item.icon ?? 'Ban',
-											label: t(item.label),
-											value: t('hint.blocked'),
-											tone: 'error',
-										},
-										'pointer',
-									);
-								}
+								showHint(
+									{
+										key: `menu.${item.label}`,
+										icon: item.icon ?? 'Ban',
+										label,
+										value: t('hint.blocked'),
+										tone: 'error',
+									},
+									'pointer',
+								);
 								return;
 							}
 							item.run?.();
 							closeMenu();
 						}}
-					>
-						<span class="ctx-icon">{item.icon ? <Icon name={item.icon} /> : null}</span>
-						<span class="ctx-label">{t(item.label)}</span>
-						{item.shortcut && <span class="ctx-shortcut">{item.shortcut}</span>}
-					</div>
-				),
-			)}
-		</div>
+					/>
+				);
+			})}
+		</Menu>
 	);
 }

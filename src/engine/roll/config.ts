@@ -95,8 +95,8 @@ export function getConfig(): RollConfig {
 		defaultZoom: isMobile ? 1.2 : 1.0,
 		gridLineColor: 'rgba(255,255,255,0.06)',
 		gridBeatColor: 'rgba(255,255,255,0.12)',
-		selectionColor: 'rgba(237,87,0,0.25)',
-		selectionBorder: '#ed5700',
+		selectionColor: 'rgba(71,114,179,0.25)',
+		selectionBorder: '#4772b3',
 	};
 }
 

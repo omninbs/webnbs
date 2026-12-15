@@ -10,7 +10,8 @@ import { createClip, createNote, createTrack } from '@/core/song/song';
 import type { Track } from '@/core/song/types';
 import { referrersOf } from '@/core/tracks/dependency';
 import { activeTrack, setActiveTrack } from '../store/selection';
-import { nbsView, setGlobalView } from '../store/nbsView';
+import { nbsView, setGlobalView, setTrackView } from '../store/nbsView';
+import { page } from '../store/page';
 import { defineCommands, switchHint } from './index';
 
 function withTrack(id: number, patch: Partial<Track>): Track[] {
@@ -55,6 +56,7 @@ export function addTrack(name?: string): Track {
 	const track = createTrack(name ?? `Track ${song.value.tracks.length + 1}`);
 	commit({ kind: 'set-tracks', tracks: [...song.value.tracks, track] });
 	setActiveTrack(track.id);
+	if (nbsView.value.mode === 'track') setTrackView(track.id);
 	return track;
 }
 
@@ -93,6 +95,7 @@ export function registerTrackCommands(): void {
 			run: () => {
 				addTrack();
 			},
+			enabled: () => page.value === 'nbs',
 			hint: { icon: 'Plus' },
 		},
 		{

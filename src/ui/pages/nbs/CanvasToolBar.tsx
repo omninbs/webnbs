@@ -12,7 +12,7 @@ import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
 import type { IconName } from '@/app/icons';
-import { Icon } from '@/ui/primitives';
+import { Icon, IconButton } from '@/ui/primitives';
 
 interface ToolEntry {
 	tool: Tool;
@@ -31,20 +31,21 @@ const TOOL_ENTRIES: readonly ToolEntry[] = [
 
 export function CanvasToolBar() {
 	return (
-		<div class="tool-bar" id="tool-bar">
+		<div class="tool-bar" id="tool-bar" role="toolbar" aria-label={t('nbs.tools')}>
 			{TOOL_ENTRIES.map((entry) => {
 				const binding = COMMAND_BINDINGS[entry.command]?.[0];
 				const label = t(entry.label);
 				return (
-					<button
+					<IconButton
 						key={entry.tool}
-						class={`tool-btn${entry.tool === tool.value ? ' active' : ''}`}
-						data-tool={entry.tool}
+						class="tool-btn"
+						variant="ghost"
 						title={binding ? `${label} (${formatBinding(binding)})` : label}
+						icon={<Icon name={entry.icon} />}
+						pressed={entry.tool === tool.value}
+						dataTool={entry.tool}
 						onClick={() => runCommand(entry.command)}
-					>
-						<Icon name={entry.icon} />
-					</button>
+					/>
 				);
 			})}
 		</div>

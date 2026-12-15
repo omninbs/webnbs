@@ -482,7 +482,7 @@ export function openNameEditor(roll: Roll, hit: TrackPanelHit): void {
 	input.value = label;
 	// 16px on touch: keeps iOS from zooming the page when the input takes focus
 	const fontSize = !roll._isDesktop || isTouchLike() ? 16 : 11;
-	input.style.cssText = 'position:fixed;z-index:10000;background:#303030;color:#cccccc;border:1px solid #6fa9e6;'
+	input.style.cssText = 'position:fixed;z-index:10000;background:#1d1d1d;color:#cccccc;border:1px solid #4772b3;'
 		+ 'border-radius:3px;padding:2px 4px;font-family:inherit;box-sizing:border-box;outline:none;'
 		+ '-webkit-user-select:text;user-select:text;font-size:' + fontSize + 'px;';
 	const rect = roll.canvas.getBoundingClientRect();

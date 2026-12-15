@@ -610,7 +610,7 @@ function paintAnimatedNotes(
 			const eased = easeOutCubic(progress);
 			ctx.save();
 			ctx.globalAlpha = (1.0 - eased) * 0.6;
-			ctx.fillStyle = '#ed5700';
+			ctx.fillStyle = '#4772b3';
 			ctx.fillRect(nx, ny, cellW, cellH);
 			ctx.restore();
 			continue;
@@ -716,7 +716,7 @@ function drawAnimatedNoteBlock(
 
 	// Border
 	if (isDelete) {
-		ctx.strokeStyle = 'rgba(237,87,0,' + alpha + ')';
+		ctx.strokeStyle = 'rgba(71,114,179,' + alpha + ')';
 		ctx.lineWidth = 2;
 	} else {
 		ctx.strokeStyle = 'rgba(0,0,0,' + (alpha * 0.5) + ')';
@@ -797,7 +797,7 @@ function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number)
 	const top = roll.timelineAtBottom ? roll._editAreaTop() : roll._baseTimelineHeight;
 	const bottom = roll.timelineAtBottom ? roll._editAreaBottom() : roll.displayHeight;
 	ctx.save();
-	ctx.strokeStyle = '#ed5700';
+	ctx.strokeStyle = '#4772b3';
 	ctx.lineWidth = 2;
 	ctx.beginPath();
 	ctx.moveTo(x, top);
@@ -811,7 +811,7 @@ function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number)
 	ctx.lineTo(x - 1, bottom);
 	ctx.stroke();
 	// Triangle: it points down in the bottom layout and up in the top layout (mirrored)
-	ctx.fillStyle = '#ed5700';
+	ctx.fillStyle = '#4772b3';
 	ctx.beginPath();
 	ctx.moveTo(x, top);
 	if (roll.timelineAtBottom) {
