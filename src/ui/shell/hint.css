@@ -90,5 +90,6 @@
 }
 
 .hint-separator {
+	flex: 0 0 auto;
 	opacity: 0.5;
 }

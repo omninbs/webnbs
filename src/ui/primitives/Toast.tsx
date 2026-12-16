@@ -1,40 +1,52 @@
 /**
- * Toast row and the fixed host that stacks the application's toast list.
+ * Toast row and the fixed host that stacks the caller's toast list.
  *
- * The host does not own the list: it renders whatever the store hands it, newest last, bottom-up,
- * so a toast can only be added or removed through the command that owns it.
- *
- * Tone is carried by one small dot instead of a coloured strip, keeping the row the same size and
- * weight as the rest of the chrome.
+ * The host does not own the list: it renders what the caller hands it, bottom-up, so toasts are
+ * added or removed only by the owner of that list. Tone is carried by one small status dot rather
+ * than a coloured strip, keeping the row the same size and weight as the chrome. Dismiss label and
+ * toast shape are plain data, so the primitive has no dependency on an app store or i18n.
  */
 
-import { X } from 'lucide-preact';
-import { t } from '@/app/i18n';
-import type { Toast } from '@/app/store/ui';
 import { IconButton } from './Button';
+import type { HtmlAttrs } from './types';
 import { cx } from './util';
 
+export type ToastTone = 'info' | 'success' | 'error';
+
+export interface ToastItem {
+	id: number | string;
+	text: string;
+	tone?: ToastTone;
+}
+
 export interface ToastRowProps {
-	toast: Toast;
-	onDismiss?: (id: number) => void;
+	toast: ToastItem;
 	/** Accessible name for the dismiss button. */
-	dismissLabel?: string;
+	dismissLabel: string;
+	onDismiss?: (id: ToastItem['id']) => void;
+	class?: string;
+	attrs?: HtmlAttrs;
 }
 
 export interface ToastHostProps {
-	toasts: readonly Toast[];
-	onDismiss?: (id: number) => void;
-	dismissLabel?: string;
+	toasts: readonly ToastItem[];
+	dismissLabel: string;
+	onDismiss?: (id: ToastItem['id']) => void;
+	class?: string;
 }
 
-export function ToastRow({ toast, onDismiss, dismissLabel = t('toast.dismiss') }: ToastRowProps) {
+export function ToastRow({ toast, dismissLabel, onDismiss, class: extra, attrs }: ToastRowProps) {
 	return (
-		<div class={cx('p-toast', `p-toast--${toast.tone}`)} role="status">
-			<span class="p-toast-dot" />
+		<div
+			{...attrs}
+			class={cx('p-toast', `p-toast--${toast.tone ?? 'info'}`, extra)}
+			role="status"
+		>
+			<span class="p-toast-dot" aria-hidden="true" />
 			<span class="p-toast-text">{toast.text}</span>
 			{onDismiss ? (
 				<IconButton
-					icon={<X size={12} />}
+					icon="X"
 					title={dismissLabel}
 					size="sm"
 					variant="ghost"
@@ -45,11 +57,16 @@ export function ToastRow({ toast, onDismiss, dismissLabel = t('toast.dismiss') }
 	);
 }
 
-export function ToastHost({ toasts, onDismiss, dismissLabel }: ToastHostProps) {
+export function ToastHost({ toasts, dismissLabel, onDismiss, class: extra }: ToastHostProps) {
 	return (
-		<div class="p-toast-host" aria-live="polite">
+		<div class={cx('p-toast-host', extra)} aria-live="polite">
 			{toasts.map((toast) => (
-				<ToastRow key={toast.id} toast={toast} onDismiss={onDismiss} dismissLabel={dismissLabel} />
+				<ToastRow
+					key={toast.id}
+					toast={toast}
+					dismissLabel={dismissLabel}
+					onDismiss={onDismiss}
+				/>
 			))}
 		</div>
 	);

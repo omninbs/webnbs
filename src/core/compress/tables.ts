@@ -69,8 +69,8 @@ export const PERCUSSION_INSTRUMENTS: ReadonlySet<number> = new Set([BASS_DRUM, S
 /** Instruments that sit under the mix and are never thinned as ornaments. Legacy line 3605. */
 export const BASS_INSTRUMENTS: ReadonlySet<number> = new Set([1, 12]);
 
-/** A note quieter than this is under the hearing floor. Legacy `P.inaudibleVel`, line 3703. */
-export const INAUDIBLE_VELOCITY = 3;
+/** A note quieter than this sensory volume level is under the hearing floor. Legacy `P.inaudibleVel`, line 3703. */
+export const INAUDIBLE_VOLUME_LEVEL = 0.03;
 
 /** Masking reaches this many semitones either side of a note. Legacy `P.maskSpan`, line 3701. */
 export const MASK_SPAN = 2;

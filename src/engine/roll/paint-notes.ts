@@ -2,56 +2,34 @@
  * Note, highlight and playhead painter for the roll.
  *
  * Paints the dynamic layer over the static backdrop: the notes of every visible tick (grouped by
- * instrument colour, selection ring, volume alpha, play highlight), the placement and deletion
+ * instrument colour, selection ring, note-volume alpha, play highlight), the placement and deletion
  * animations, the sustain preview and the find highlight. The playhead line and its
  * triangle are exposed beside it, because the caller decides whether they land in the main canvas
  * (playing) or in the overlay canvas (paused).
  *
  * It reads the roll's note array, index, animation queues and camera methods and writes no document
  * state; the note index is rebuilt only when the roll marks it dirty or hands over a new note array.
- * Display preferences (icon, pitch, block name, click count) are read as optional fields on the roll
- * — the engine may not import the app store — and fall back to the factory values in `config.ts`.
+ * Note markup is fixed: a small instrument icon bottom-right, a bold pitch label top-left, and a red
+ * pitch label outside the playable range.
  *
  * The sprites load once per window with `new Image()` and repaint as they arrive; block maths,
  * colours and text metrics are fixed figures.
  */
 
+import { volumeLevelFromGain, type Gain } from '@/core/music/gain';
 import { keyOf, registerFrom } from '@/core/music/register';
 import { instrumentColor } from '@/core/song/palette';
 import { KEY_CENTER, KEY_MAX, KEY_MIN } from '@/core/song/types';
-import {
-	DEFAULT_NOTE_DISPLAY_CFG,
-	NOTE_BLOCK_NAMES,
-	noteBlockClicks,
-	noteCornerFlags,
-	noteIconSize,
-	noteTextSize,
-	pitchClassLabel,
-	type NoteDisplayConfig,
-	type PitchLabelOptions,
-} from './config';
+import { pitchClassLabel } from './config';
 import type { NoteAnim, Roll, RollNote } from './roll';
 
 // ============ Display state the painter reads ============
 /**
- * Fields the painter reads that `Roll` does not declare yet: display preferences and the animation phases of the
- * long-press pulse.
+ * Fields the painter reads that `Roll` does not declare: transient animation phases and brush state.
  *
- * The app layer is the only writer of these values; when a field is missing the factory defaults from
- * `config.ts` are used, so the picture does not change until `Roll` grows new fields. The names match the
- * signals in app/store/display.ts, so wiring them up is a plain per-field assignment.
+ * The app layer is the only writer of these values.
  */
 export interface RollPaintState {
-	/** Icon/text size, position and colour on a note (Settings → Display → Note display). */
-	noteDisplay?: NoteDisplayConfig;
-	/** Show the right-click count on a note (noteblock.show_note_clicks). */
-	noteClicks?: boolean;
-	/** Show the Minecraft block name on a note (noteblock.show_note_block). */
-	noteBlockNames?: boolean;
-	/** Pitch labels carry the octave number; on by default. */
-	octaveLabels?: boolean;
-	/** Flat notation (Db/Eb); sharps by default. */
-	flatNotation?: boolean;
 	/** Brush config: the sustain preview is only painted when `mode === 'sustain'`. */
 	brushConfig?: { mode?: string } | null;
 	/** Colours of custom instruments (instrument >= 20); the built-in palette is used when absent. */
@@ -162,22 +140,9 @@ function spriteReady(image: HTMLImageElement | undefined): image is HTMLImageEle
 	return !!image && image.complete && image.naturalWidth > 0;
 }
 
-// ============ Reading the display state ============
-/** Spelling of the pitch labels: flat switch plus octave numbers (sharps with octave by default). */
-function pitchOptions(state: RollPaintState): PitchLabelOptions {
-	return { flat: !!state.flatNotation, octave: state.octaveLabels !== false };
-}
-
-/** Note display config; the factory defaults apply when nothing is injected. */
-function noteDisplayOf(state: RollPaintState): Readonly<NoteDisplayConfig> {
-	return state.noteDisplay ?? DEFAULT_NOTE_DISPLAY_CFG;
-}
-
-/** Volume opacity: 0 → 0.2, 100 → 1.0; always 1 when the switch is off. */
-function velocityToOpacity(roll: Roll, velocity: number): number {
-	if (!roll.volumeOpacityEnabled) return 1;
-	const value = Math.max(0, Math.min(100, velocity || 0));
-	return 0.2 + (value / 100) * 0.8;
+/** Note-volume opacity follows sensory level: 0 -> 0.2, 1 -> 1.0. */
+function noteGainToOpacity(gain: Gain): number {
+	return 0.2 + volumeLevelFromGain(gain) * 0.8;
 }
 
 // ============ Note index ============
@@ -270,6 +235,7 @@ function paintNoteBodies(
 	const preview = roll._dragPreview as unknown as DragPreview | null;
 	const dragActive = !!(preview && roll._isDraggingNote);
 	const pitchAxis = roll.verticalAxis === 'pitch';
+	const maxDragLayer = roll.newTrackStart >= 0 ? roll.newTrackStart : roll.trackCount - 1;
 	const dragAxis = dragActive && preview ? preview.axis ?? null : null;
 	const dragDeltaTick = dragActive && preview ? preview.previewTick - preview.baseTick : 0;
 	const dragDeltaLayer = dragActive && preview ? preview.previewLayer - preview.baseLayer : 0;
@@ -284,8 +250,8 @@ function paintNoteBodies(
 	const animScale = animationScale(state, now);
 	const animNoteSet = animationNoteSet(state);
 
-	// With a translucent info panel the notes are painted all the way to the left edge of the screen (the panel area included)
-	const leftClip = roll.trackPanelAlpha < 0.999 ? 0 : pw;
+	// Notes never paint over the track panel; the panel is an opaque surface.
+	const leftClip = pw;
 	// Vertical clip: the notes stop at the timeline bar.
 	const topClip = cfg.timelineHeight;
 
@@ -318,7 +284,7 @@ function paintNoteBodies(
 					drawLayer = origin.layer;
 				} else {
 					drawTick = origin.tick + dragDeltaTick;
-					drawLayer = Math.max(0, Math.min(roll.trackCount - 1, origin.layer + dragDeltaLayer));
+					drawLayer = Math.max(0, Math.min(maxDragLayer, origin.layer + dragDeltaLayer));
 				}
 			}
 
@@ -342,7 +308,7 @@ function paintNoteBodies(
 				drawW: Math.max(2, cellW - notePad * 2),
 				ny: ny,
 				isSelected: isSelected,
-				pitchLabel: pitchClassLabel(register.row(keyOf(pitchKey)), pitchOptions(state)),
+				pitchLabel: pitchClassLabel(register.row(keyOf(pitchKey))),
 				scale: scale,
 				highlightAlpha: highlightAlphaOf(roll, note, now),
 			};
@@ -373,7 +339,7 @@ function paintNoteBodies(
 			const tick = origin.tick + targetDeltaTick;
 			const layer = pitchAxis
 				? origin.layer
-				: Math.max(0, Math.min(roll.trackCount - 1, origin.layer + targetDeltaLayer));
+				: Math.max(0, Math.min(maxDragLayer, origin.layer + targetDeltaLayer));
 			const tx = roll._tickToScreen(tick);
 			const ty = roll._layerToScreen(layer);
 			if (tx + cellW < leftClip || tx > w || ty + cellH < topClip || ty > h) continue;
@@ -419,12 +385,7 @@ function animationNoteSet(state: RollPaintState): Record<string, boolean> | null
 }
 
 // ============ Single note block ============
-/**
- * Paints one note block: fill + texture + icon + pitch + block name + index.
- *
- * Size, position and colour of each element come from the note display settings; pitches outside the
- * Minecraft range (33-57) are marked in red when that setting is on.
- */
+/** Paints one note block: fill, texture and the fixed icon and pitch label with its range verdict. */
 function drawNoteBlock(
 	ctx: CanvasRenderingContext2D,
 	roll: Roll,
@@ -441,7 +402,6 @@ function drawNoteBlock(
 	scale: number,
 	highlightAlpha: number,
 ): void {
-	const display = noteDisplayOf(state);
 	const cx = x + w / 2;
 	const cy = y + h / 2;
 
@@ -457,9 +417,9 @@ function drawNoteBlock(
 		ctx.translate(-cx, -cy);
 	}
 
-	// Volume opacity (notes ignore the background opacity; only the volume counts)
-	const velocityAlpha = velocityToOpacity(roll, note.velocity);
-	if (velocityAlpha < 1) ctx.globalAlpha = velocityAlpha;
+	// Note-volume opacity (notes ignore the background opacity; only the note volume counts)
+	const gainAlpha = noteGainToOpacity(note.gain);
+	if (gainAlpha < 1) ctx.globalAlpha = gainAlpha;
 
 	// The note block fills the whole grid cell (a 1px margin keeps neighbours from overlapping)
 	const pad = 1;
@@ -481,12 +441,11 @@ function drawNoteBlock(
 		ctx.restore();
 	}
 
-	// Instrument icon: nearest-neighbour scaling (no interpolation), with shadows explicitly cleared so nothing leaks in
+	// Instrument icon: small, bottom-right, nearest-neighbour scaling with shadows cleared
 	if (bw > 14) {
-		const iconSize = noteIconSize(display.iconSize, bw);
-		const iconFlags = noteCornerFlags(display.iconPos);
-		const ix = iconFlags[0] ? (bx + bw - iconSize - 2) : (bx + 2);
-		const iy = iconFlags[1] ? (by + bh - iconSize - 2) : (by + 2);
+		const iconSize = Math.max(5, Math.min(bw * 0.28, 12));
+		const ix = bx + bw - iconSize - 2;
+		const iy = by + bh - iconSize - 2;
 		const icon = art.icons[note.instrument];
 		ctx.save();
 		ctx.shadowColor = 'rgba(0,0,0,0)';
@@ -505,56 +464,23 @@ function drawNoteBlock(
 		ctx.restore();
 	}
 
-	// Pitch label (position/size/colour configurable)
+	// Pitch label: small, top-left, red with an outline when outside the playable range
 	const pitchKeyNum = typeof note.key === 'number' ? note.key : KEY_CENTER;
 	if (bw > 12) {
-		const labelSize = noteTextSize(display.pitchSize, bw);
-		const pitchFlags = noteCornerFlags(display.pitchPos);
-		const pitchX = pitchFlags[0] ? (bx + bw - 2) : (bx + 2);
-		const pitchY = pitchFlags[1] ? (by + bh - 2) : (by + 2);
-		// Marked red outside the Minecraft pitch range (33-57), measured on the row the note sounds on
+		const labelSize = Math.max(6, Math.min(bw * 0.30, 12));
+		const pitchX = bx + 2;
+		const pitchY = by + 2;
 		const outOfRange = !registerFrom(roll.registers, note.instrument).playable(keyOf(pitchKeyNum));
-		const markRange = outOfRange && display.markOutOfRange !== false;
 		ctx.font = 'bold ' + labelSize + 'px "Segoe UI", sans-serif';
-		ctx.textAlign = pitchFlags[0] ? 'right' : 'left';
-		ctx.textBaseline = pitchFlags[1] ? 'bottom' : 'top';
-		if (markRange) {
+		ctx.textAlign = 'left';
+		ctx.textBaseline = 'top';
+		if (outOfRange) {
 			ctx.strokeStyle = 'rgba(0,0,0,0.8)';
 			ctx.lineWidth = 2;
 			ctx.strokeText(pitchLabel, pitchX, pitchY);
 		}
-		ctx.fillStyle = markRange ? '#e60000' : (display.pitchColor || '#ffffff');
+		ctx.fillStyle = outOfRange ? '#e60000' : '#ffffff';
 		ctx.fillText(pitchLabel, pitchX, pitchY);
-	}
-
-	// Block name — its own switch, size/colour/position configurable
-	if (state.noteBlockNames && bw > 18) {
-		const blockName = NOTE_BLOCK_NAMES[note.instrument] || '';
-		if (blockName) {
-			const blockSize = noteTextSize(display.blockSize, bw);
-			const blockFlags = noteCornerFlags(display.blockPos);
-			const blockX = blockFlags[0] ? (bx + bw - 2) : (bx + 2);
-			const blockY = blockFlags[1] ? (by + bh - 2) : (by + 2);
-			ctx.font = blockSize + 'px "Segoe UI", sans-serif';
-			ctx.textAlign = blockFlags[0] ? 'right' : 'left';
-			ctx.textBaseline = blockFlags[1] ? 'bottom' : 'top';
-			ctx.fillStyle = display.blockColor || 'rgba(255,255,255,0.92)';
-			ctx.fillText(blockName, blockX, blockY);
-		}
-	}
-
-	// Note index (the right-click count) - its own switch, size/colour/position configurable
-	if (state.noteClicks && bw > 16) {
-		const clickText = '' + noteBlockClicks(pitchKeyNum);
-		const clickSize = noteTextSize(display.indexSize, bw);
-		const indexFlags = noteCornerFlags(display.indexPos);
-		const indexX = indexFlags[0] ? (bx + bw - 2) : (bx + 2);
-		const indexY = indexFlags[1] ? (by + bh - 2) : (by + 2);
-		ctx.font = clickSize + 'px "Segoe UI", sans-serif';
-		ctx.textAlign = indexFlags[0] ? 'right' : 'left';
-		ctx.textBaseline = indexFlags[1] ? 'bottom' : 'top';
-		ctx.fillStyle = display.indexColor || 'rgba(255,255,255,0.92)';
-		ctx.fillText(clickText, indexX, indexY);
 	}
 
 	// Playback highlight: a white overlay fading fast (the note itself stays white, unrelated to the track panel's light band)
@@ -593,8 +519,8 @@ function paintAnimatedNotes(
 	const pw = roll._currentPanelWidth;
 	const cellW = cfg.cellW * roll._zoomX();
 	const cellH = cfg.cellH * roll._zoomY();
-	// With a translucent info panel the animating notes also reach the left edge of the screen
-	const leftClip = roll.trackPanelAlpha < 0.999 ? 0 : pw;
+	// Animating notes never paint over the opaque track panel.
+	const leftClip = pw;
 	// Vertical clip: the notes stop at the timeline bar.
 	const topClip = cfg.timelineHeight;
 	const now = performance.now();
@@ -619,7 +545,7 @@ function paintAnimatedNotes(
 		const animKey = typeof anim.key === 'number' && anim.key >= 0 ? anim.key : KEY_CENTER;
 		const register = registerFrom(roll.registers, anim.instrument ?? 0);
 		const animRow = register.row(keyOf(animKey));
-		const pitchLabel = pitchClassLabel(animRow, pitchOptions(state));
+		const pitchLabel = pitchClassLabel(animRow);
 		const animOutOfRange = !register.playable(keyOf(animKey));
 
 		if (anim.type === 'place') {
@@ -651,7 +577,7 @@ function easeOutBack(t: number): number {
 	return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-/** Paints an animating note block: a fixed small pitch label, unaffected by the note display settings. */
+/** Paints an animating note block with a fixed small pitch label. */
 function drawAnimatedNoteBlock(
 	ctx: CanvasRenderingContext2D,
 	art: NoteSprites,
@@ -727,7 +653,7 @@ function drawAnimatedNoteBlock(
 }
 
 // ============ Sustain preview / find highlight ============
-/** Paints the sustain placement preview: translucent blocks, multiplied by the volume opacity. */
+/** Paints the sustain placement preview: translucent blocks, multiplied by the note-volume opacity. */
 function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRenderingContext2D): void {
 	const cells = roll._hoverSustainCells;
 	if (!cells || cells.length === 0) return;
@@ -743,7 +669,7 @@ function paintSustainPreview(roll: Roll, state: RollPaintState, ctx: CanvasRende
 		const sx = roll._tickToScreen(cell.tick);
 		const sy = roll._layerToScreen(cell.layer);
 		if (sx + cellW < pw || sx > w || sy + cellH < cfg.timelineHeight || sy > h) continue;
-		const alpha = 0.35 * velocityToOpacity(roll, cell.velocity);
+		const alpha = 0.35 * noteGainToOpacity(cell.gain);
 		ctx.fillStyle = 'rgba(153,198,255,' + alpha.toFixed(3) + ')';
 		ctx.fillRect(sx + 1, sy + 1, Math.max(1, cellW - 2), Math.max(1, cellH - 2));
 	}
@@ -782,19 +708,17 @@ function playheadDrawX(roll: Roll, tick: number): number {
 	const real = tick * cellW - roll.scrollX + pw;
 	if (!(cellW > 0) || !roll.isPlaying) return real;
 	if (roll._playbackViewHold || roll._playbackReturnRAF) return real;
-	const follow = roll._followState();
-	if (!follow.centered) return real;
-	// Same quantisation and clamping rules as _followScrollTarget
-	const target = (follow.mode === 'tick' ? Math.floor(tick) : tick) * cellW - (w - pw) / 3;
+	// Same clamping rules as _followScrollTarget
+	const target = tick * cellW - (w - pw) / 3;
 	if (target < roll._getMinScrollX() || target > roll._getMaxScrollX()) return real;
 	return pw + (w - pw) / 3;
 }
 
-/** Playhead line + triangle (shared by the main canvas and the overlay, mirrored for the top/bottom layouts). */
+/** Playhead line and upward triangle on the edit area below the top timeline bar. */
 function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number): void {
 	if (!Number.isFinite(x)) return;
-	const top = roll.timelineAtBottom ? roll._editAreaTop() : roll._baseTimelineHeight;
-	const bottom = roll.timelineAtBottom ? roll._editAreaBottom() : roll.displayHeight;
+	const top = roll._cfg.timelineHeight;
+	const bottom = roll.displayHeight;
 	ctx.save();
 	ctx.strokeStyle = '#4772b3';
 	ctx.lineWidth = 2;
@@ -809,17 +733,12 @@ function paintPlayheadLine(roll: Roll, ctx: CanvasRenderingContext2D, x: number)
 	ctx.moveTo(x - 1, top);
 	ctx.lineTo(x - 1, bottom);
 	ctx.stroke();
-	// Triangle: it points down in the bottom layout and up in the top layout (mirrored)
+	// Triangle pointing up into the timeline edge
 	ctx.fillStyle = '#4772b3';
 	ctx.beginPath();
 	ctx.moveTo(x, top);
-	if (roll.timelineAtBottom) {
-		ctx.lineTo(x - 6, top + 8);
-		ctx.lineTo(x + 6, top + 8);
-	} else {
-		ctx.lineTo(x - 6, top - 8);
-		ctx.lineTo(x + 6, top - 8);
-	}
+	ctx.lineTo(x - 6, top - 8);
+	ctx.lineTo(x + 6, top - 8);
 	ctx.closePath();
 	ctx.fill();
 	ctx.restore();

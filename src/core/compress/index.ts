@@ -7,12 +7,13 @@
  * the apply commits.
  *
  * The transform only removes notes; layers are derived, so the layer-packing reorder is retired. A
- * surviving note keeps its pitch, instrument, pan, detune and velocity exactly. See `rules.ts` for
+ * surviving note keeps its pitch, instrument, pan, detune and gain exactly. See `rules.ts` for
  * the rule table and `tables.ts` for every threshold it decides by.
  */
 
 import type { EditOp } from '../edit/ops';
-import { VELOCITY_MAX, type Song } from '../song/types';
+import { volumeLevelFromGain } from '../music/gain';
+import type { Song } from '../song/types';
 import { viewSong, type ViewNote, type ViewSong } from '../tracks/view';
 import {
 	anchorIds,
@@ -27,7 +28,7 @@ import {
 } from './analyse';
 import { deriveCandidates, type RuleContext } from './rules';
 import { selectRemovals } from './select';
-import { DEFAULT_COMPRESS_MODEL, INAUDIBLE_VELOCITY } from './tables';
+import { DEFAULT_COMPRESS_MODEL, INAUDIBLE_VOLUME_LEVEL } from './tables';
 import type { CompressEstimate, CompressModel, CompressOptions, CompressReport, CompressResult } from './types';
 
 export { COMPRESS_LEVELS, DEFAULT_COMPRESS_MODEL, DEFAULT_COMPRESS_QUALITY } from './tables';
@@ -107,7 +108,7 @@ function buildContext(view: ViewSong, grid: Grid, model: CompressModel, options:
 /**
  * Share of the song's audible weight the pass takes away, `0`-`1`.
  *
- * A note weighs its share of full velocity, discounted to nothing when it sits under the hearing
+ * A note weighs its sensory volume level, discounted to nothing when it sits under the hearing
  * floor or a louder neighbour masks it, so removing a shadowed duplicate or a silent note barely
  * moves the number while removing a lone downbeat costs its full weight.
  */
@@ -124,8 +125,9 @@ function audibleLoss(notes: readonly ViewNote[], removedIds: ReadonlySet<number>
 }
 
 function audibleWeight(masking: ReadonlyMap<string, MaskEntry>, note: ViewNote): number {
-	if (note.velocity < INAUDIBLE_VELOCITY || isMasked(masking, note)) return 0;
-	return note.velocity / VELOCITY_MAX;
+	const volumeLevel = volumeLevelFromGain(note.gain);
+	if (volumeLevel < INAUDIBLE_VOLUME_LEVEL || isMasked(masking, note)) return 0;
+	return volumeLevel;
 }
 
 function clamp(value: number, min: number, max: number): number {

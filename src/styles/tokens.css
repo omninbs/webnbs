@@ -33,6 +33,7 @@
 	--b-widget: #545454;
 	--b-widget-hover: #626262;
 	--b-field: #1d1d1d;
+	--b-field-hover: #262626;
 	--b-menu: #181818;
 	--b-border: #242424;
 	--b-border-soft: #3d3d3d;
@@ -40,9 +41,17 @@
 	--b-text-strong: #ffffff;
 	--b-text-dim: #b3b3b3;
 	--b-text-muted: #848484;
+	--b-widget-disabled: #3d3d3d;
+	--b-hairline: rgba(255, 255, 255, 0.07);
+	--b-backdrop: rgba(0, 0, 0, 0.45);
+	--b-ok: #4f9d4f;
+	--b-danger: #c94a4a;
+	--b-danger-hover: #ff6b6b;
+	--b-danger-text: #ff6b6b;
 	--b-accent: #4772b3;
 	--b-accent-hover: #5b86c9;
 	--b-accent-pressed: #3a5f96;
+	--b-accent-soft: rgba(71, 114, 179, 0.35);
 
 	--bg-window: var(--b-topbar);
 	--bg-editor: var(--b-editor);
@@ -56,7 +65,7 @@
 	--bg-widget: var(--b-widget);
 	--bg-widget-hover: var(--b-widget-hover);
 	--bg-widget-active: var(--b-accent);
-	--bg-widget-disabled: #3d3d3d;
+	--bg-widget-disabled: var(--b-widget-disabled);
 	--bg-primary: var(--b-editor);
 	--bg-secondary: var(--b-browser);
 	--bg-tertiary: var(--b-panel-header);
@@ -80,7 +89,7 @@
 	--accent-hover: var(--b-accent-hover);
 	--accent-pressed: var(--b-accent-pressed);
 	--accent-line: var(--b-accent);
-	--accent-soft: rgba(71, 114, 179, 0.35);
+	--accent-soft: var(--b-accent-soft);
 	--accent-orange: #e87d0d;
 	--accent-teal: #6fa9e6;
 	--ok: #4f9d4f;
@@ -147,6 +156,11 @@
 	--shadow-flyout: 0 2px 6px rgba(0, 0, 0, 0.35);
 	--shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.5);
 	--shadow-tooltip: 0 2px 6px rgba(0, 0, 0, 0.35);
+	--z-menu: 10000;
+	--z-toast: 100300;
+	--z-dialog: 100400;
+	--z-popover: 100500;
+	--z-hint: 100600;
 	--anim-fast: 80ms linear;
 	--anim-normal: 100ms ease;
 	--anim-slow: 140ms ease;

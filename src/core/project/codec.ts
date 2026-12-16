@@ -81,7 +81,7 @@ function writeTrack(track: Track): unknown {
 	return {
 		id: track.id,
 		name: track.name,
-		volume: track.volume,
+		gain: track.gain,
 		pan: track.pan,
 		muted: track.muted,
 		exposed: track.exposed,
@@ -96,7 +96,7 @@ function writeNote(note: Note): unknown {
 		tick: note.tick,
 		instrument: note.instrument,
 		key: note.key,
-		velocity: note.velocity,
+		gain: note.gain,
 		pan: note.pan,
 		detune: note.detune,
 	};

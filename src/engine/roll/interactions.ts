@@ -12,18 +12,19 @@
  * stays in this layer: the note cells actually painted, the selection overlay and the camera. Menus
  * are drawn into the HTML overlays the shell owns — `#context-menu` for every menu whose contents
  * the application decides, `#track-more-menu` for the touch-width track menu — and the method names
- * stay attached to the roll (`_hitTestTrackPanel`, `_commitTrackVolume`, `_eraseAt`,
+ * stay attached to the roll (`_hitTestTrackPanel`, `_commitTrackVolumeLevel`, `_eraseAt`,
  * `_placeBrushNote`, `_snapDragPositions`, ...) so the wheel, touch and note lanes reach the same
  * entry points instead of growing their own copies.
  */
 
+import { GAIN_UNITY, volumeLevelFromGain, type Gain, type VolumeLevel } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
 import type { Roll, RollNote, TrackInfo } from './roll';
 import type { HintSource, HintSpot, RollHint } from './hints';
 import { reportReject } from './hints';
 import type { NoteMove, NewNote, PanelHover, TrackDragKind, TrackPanelHit } from './interaction-notes';
 import type { MarqueeRect } from './marquee';
 import {
-	capturePlacementTemplate,
 	clearSelection,
 	closeRollOverlays,
 	eraseAt,
@@ -50,20 +51,20 @@ import {
 import {
 	clearTrackPanelTooltip,
 	commitTrackReorderIfPending,
-	commitTrackVolume,
+	commitTrackVolumeLevel,
 	dragRowOfHit,
-	finishKnobDrag,
+	finishTrackVolumeKnobDrag,
 	handleTrackPanelHit,
 	hitTestTrackPanel,
 	lockKnobPointer,
 	openNameEditor,
-	previewTrackVolume,
+	previewTrackVolumeLevel,
 	settleTrackDrag,
 	showTrackMoreMenu,
 	startTrackAnim,
 	stopTrackAnim,
 	toggleTrackSolo,
-	tryVolumeKnobDoubleClick,
+	tryTrackVolumeKnobDoubleClick,
 	unlockKnobPointer,
 	updateTrackDrag,
 } from './interaction-panel';
@@ -121,12 +122,12 @@ export interface RollIntents {
 	/** This layer already wrote the notes into its own state, so the app layer can sync. */
 	onNotesChanged?(notes: RollNote[]): void;
 	/** Stereo positions a pan gesture wrote; one call carries every changed selected note. */
-	onSetPan?(changes: readonly { id: string; pan: number }[]): void;
+	onSetPan?(changes: readonly { id: string; pan: PanAngle }[]): void;
 	onSelectionChanged?(notes: RollNote[]): void;
 	/** Previews one note (clicking an existing note / the placement cue), with its full voice when known. */
-	onNotePreview?(instrument: number, key: number, source?: { velocity?: number; pan?: number; detune?: number }): void;
-	/** Volume envelope of a sustaining instrument; without it the sustain run is placed at a constant volume. */
-	sustainVelocity?(instrument: number, startVel: number, elapsedMs: number): number;
+	onNotePreview?(instrument: number, key: number, source?: { gain?: Gain; pan?: PanAngle; detune?: number }): void;
+	/** Sensory volume-level envelope of a sustaining instrument, in percent 0..100; without it the sustain run stays constant. */
+	sustainVolumePercent?(instrument: number, startVolumePercent: number, elapsedMs: number): number;
 	/** Current tempo (ticks/second), used by the sustain envelope to convert time. */
 	ticksPerSecond?(): number;
 
@@ -134,6 +135,8 @@ export interface RollIntents {
 	onContextMenu?(x: number, y: number, ids: string[], isLongPress: boolean): void;
 	/** A pure track label was clicked in Global view: enter that track's Track view. */
 	onOpenTrack?(layer: number): void;
+	/** The trailing new-track slot was clicked in Global view. */
+	onNewTrack?(layer: number): void;
 	onTimelineContextMenu?(clientX: number, clientY: number, tick: number): void;
 	onTrackContextMenu?(layer: number, clientX: number, clientY: number): void;
 	onAddTrackMenu?(clientX: number, clientY: number): void;
@@ -142,8 +145,8 @@ export interface RollIntents {
 
 	// ---- Track info panel ----
 	onTrackChanged?(layer: number, info: TrackInfo): void;
-	onSetTrackVolume?(layer: number, volume: number): void;
-	onVolumeChangeStart?(layer: number): void;
+	onSetTrackGain?(layer: number, gain: Gain): void;
+	onTrackGainChangeStart?(layer: number): void;
 	onTrackRename?(layer: number, name: string): void;
 	onToggleSolo?(layer: number): void;
 	onDeleteTrack?(layer: number): void;
@@ -272,7 +275,7 @@ export function bindRollEvents(roll: Roll): void {
 			reportReject(roll._intents, 'readOnly');
 			return;
 		}
-		if (tryVolumeKnobDoubleClick(roll, e)) return;
+		if (tryTrackVolumeKnobDoubleClick(roll, e)) return;
 		roll._intents?.onLaneDoubleClick?.(e.clientX, e.clientY);
 	});
 	// Space+left-button pan: `_spaceHeld` is maintained only here, which is what lets the pan branch run
@@ -341,7 +344,7 @@ function initInteractionState(roll: Roll): void {
 /**
  * The mouse layer's methods, attached to one roll.
  *
- * Siblings reach them by their method names — the wheel nudges a knob through `_commitTrackVolume`,
+ * Siblings reach them by their method names — the wheel nudges a knob through `_commitTrackVolumeLevel`,
  * the touch stroke paints through `_placeBrushNote`, the note lane snapshots a drag through
  * `_snapDragPositions` — so they are installed on the instance rather than mixed onto the
  * prototype: this file must not be evaluated before `roll.ts` defines the class.
@@ -367,9 +370,9 @@ const rollInteractionMethods = {
 	_showTrackMoreMenu(this: Roll, layer: number, clientX: number, clientY: number): void {
 		showTrackMoreMenu(this, layer, clientX, clientY);
 	},
-	_previewTrackVolume(this: Roll, layer: number, value: number): number { return previewTrackVolume(this, layer, value); },
-	_commitTrackVolume(this: Roll, layer: number, value: number): void { commitTrackVolume(this, layer, value); },
-	_tryVolumeKnobDoubleClick(this: Roll, e: MouseEvent): boolean { return tryVolumeKnobDoubleClick(this, e); },
+	_previewTrackVolumeLevel(this: Roll, layer: number, volumeLevel: number): VolumeLevel { return previewTrackVolumeLevel(this, layer, volumeLevel); },
+	_commitTrackVolumeLevel(this: Roll, layer: number, volumeLevel: number): void { commitTrackVolumeLevel(this, layer, volumeLevel); },
+	_tryTrackVolumeKnobDoubleClick(this: Roll, e: MouseEvent): boolean { return tryTrackVolumeKnobDoubleClick(this, e); },
 	_showTrackNameEditor(this: Roll, hit: TrackPanelHit): void { openNameEditor(this, hit); },
 	_showContextMenu(this: Roll): void { showRollContextMenu(this); },
 
@@ -409,7 +412,7 @@ const rollInteractionMethods = {
 	seekToTick(this: Roll, tick: number, immediate?: boolean): void { seekToTick(this, tick, immediate); },
 	_beginPlaybackViewHold(this: Roll): void { beginPlaybackViewHold(this); },
 	_endPlaybackViewHold(this: Roll): void { endPlaybackViewHold(this); },
-	_finishKnobDrag(this: Roll): void { finishKnobDrag(this); },
+	_finishTrackVolumeKnobDrag(this: Roll): void { finishTrackVolumeKnobDrag(this); },
 	_updateEdgeAutoScroll(this: Roll, x: number, y: number): void {
 		updateEdgeAutoScroll(this, x, y);
 	},
@@ -437,7 +440,6 @@ function mouseDown(roll: Roll, e: MouseEvent): void {
 	const { x, y } = pointOf(roll, e);
 	roll._lastMouseX = x;
 	roll._lastMouseY = y;
-	roll._pendingTemplate = null;
 	const pw = roll._currentPanelWidth;
 
 	// Right button only goes through contextmenu: no _mouseDown, no seek, no starting/stopping the playback view hold
@@ -610,7 +612,7 @@ function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, mode: Se
 	snapDragPositions(roll);
 	beginDragPreview(roll, x, y, clicked.id ?? null);
 	roll._intents?.onNotePreview?.(clicked.instrument, clicked.key, {
-		velocity: clicked.velocity,
+		gain: clicked.gain,
 		pan: clicked.pan,
 		detune: clicked.detune,
 	});
@@ -627,7 +629,6 @@ function pressNote(roll: Roll, clicked: RollNote, x: number, y: number, mode: Se
  */
 function pressEmpty(roll: Roll, x: number, y: number, mode: SelectionMode, allowPlace = true): void {
 	const hadSelection = selectionCount(roll) > 0;
-	if (allowPlace) capturePlacementTemplate(roll);
 	roll._isSelecting = true;
 	beginMarqueeSelection(roll, x, y, mode);
 	roll._pendingPlace = allowPlace && mode === 'replace';
@@ -682,16 +683,16 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 		roll.render();
 		return true;
 	}
-	// Volume knob: a press starts a vertical drag immediately
-	if (hit.type === 'volume') {
+	// Volume knob: a press starts a vertical drag immediately in sensory level
+	if (hit.type === 'volumeKnob') {
 		const info = roll.getTrackInfo(hit.layer);
-		roll._volumeKnobDrag = {
+		roll._trackVolumeKnobDrag = {
 			layer: hit.layer,
 			startY: y,
-			startVal: info.volume !== undefined ? info.volume : 100,
+			startVolumeLevel: volumeLevelFromGain(info.gain ?? GAIN_UNITY),
 			lockAccum: 0,
 		};
-		roll._intents?.onVolumeChangeStart?.(hit.layer);
+		roll._intents?.onTrackGainChangeStart?.(hit.layer);
 		roll._mouseDown = true;
 		roll._dragStartX = x;
 		roll._dragStartY = y;
@@ -699,8 +700,8 @@ function pressTrackPanel(roll: Roll, e: MouseEvent, x: number, y: number): boole
 		roll.canvas.style.cursor = 'ns-resize';
 		return true;
 	}
-	// Labels open their track view at once and have no press glow.
-	if (hit.type !== 'label' && hit.type !== 'name' && hit.type !== 'lyric-name' && hit.type !== 'audio-name') {
+	// Labels open their track view and the new-track slot creates at once; neither has a press glow.
+	if (hit.type !== 'label' && hit.type !== 'newtrack' && hit.type !== 'name' && hit.type !== 'lyric-name' && hit.type !== 'audio-name') {
 		roll._trackPanelPressed = { layer: hit.layer, type: hit.type };
 		roll._fullRedrawNeeded = true;
 		roll.render();

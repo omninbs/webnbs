@@ -42,7 +42,7 @@ export interface AudioImportRequest {
 	duration: number;
 }
 
-/** Decodes one picked file, then lets the placement dialog choose the lane, gain and mute. */
+/** Decodes one picked file, then lets the placement dialog choose the lane, volume level and mute. */
 async function importAudio(): Promise<void> {
 	const picked = await pickFile(AUDIO_ACCEPT);
 	if (!picked) return;

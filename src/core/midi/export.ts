@@ -4,19 +4,25 @@
  * The model stores onsets where the file stores durations, so this pass writes the conductor track
  * a workstation expects and then one MIDI track per exposed top-level track: its name, its pan, the
  * program its dominant instrument maps to, and a short stub after each note so the note is audible.
+ * Track pan is converted here from the document psychological angle to CC10's 0..127 stereo
+ * position; the controller range is wire data and never enters the model. Each resolved note
+ * already carries its effective linear gain in 0..1, written as MIDI velocity in 1..127; track
+ * gain therefore folds into note velocity because the format carries no track volume here.
  * Resolved clips are folded into the top-level track; a drum-only track travels on the drum channel.
  *
  * One song tick is written as a sixteenth note and the tempo meta is derived from `song.tempo`, so
- * the file lasts as long as the song does in the editor. Note pan, detune and resolved gain have no
- * place in this mapping; a re-import recovers ticks, keys, velocities and instruments.
+ * the file lasts as long as the song does in the editor. Note pan and detune have no place in this
+ * mapping; a re-import recovers ticks, keys, gains and instruments.
  *
  * A song a file cannot describe — an event farther from the previous one than a variable-length
  * quantity reaches — raises `MidiExportError` rather than writing a file that plays wrong.
  */
 
-import { VELOCITY_MAX, type Note, type Song, type Track } from '@/core/song/types';
+import { clampGain } from '@/core/music/gain';
+import type { Note, Song, Track } from '@/core/song/types';
 import { resolveSong } from '@/core/tracks/resolve';
 import { PERCUSSION_CHANNEL, isPercussionLayer, programForInstrument } from './import';
+import { midiControllerFromPan } from './pan';
 
 /** Raised for a song whose timing or text no variable-length quantity can describe. */
 export class MidiExportError extends Error {
@@ -51,7 +57,6 @@ const CONTROLLER_PAN = 10;
 const MIDI_KEY_OFFSET = 21;
 const MIDI_KEY_MAX = 127;
 const MIDI_VALUE_MAX = 127;
-const PAN_MODEL_MAX = 200;
 const INITIAL_CAPACITY = 512;
 /** Channels a melodic track may take; the drum channel is never handed out here. */
 const MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
@@ -88,7 +93,7 @@ function conductorChunk(song: Song): Uint8Array {
 function trackChunk(track: Track, notes: readonly Note[], index: number, channel: number): Uint8Array {
 	const writer = createTrackWriter();
 	writer.event(0, metaEvent(META_TRACK_NAME, track.name || `Track ${index + 1}`));
-	writer.event(0, channelEvent(0xb0 | channel, CONTROLLER_PAN, scale(track.pan, PAN_MODEL_MAX, MIDI_VALUE_MAX)));
+	writer.event(0, channelEvent(0xb0 | channel, CONTROLLER_PAN, midiControllerFromPan(track.pan)));
 	writer.event(0, channelEvent(0xc0 | channel, programForInstrument(dominantInstrument(notes))));
 	writeNotes(writer, notes, channel);
 	writer.event(0, metaEvent(META_END_OF_TRACK, []));
@@ -100,7 +105,7 @@ function writeNotes(track: TrackWriter, notes: readonly Note[], channel: number)
 	const events: { tick: number; rank: number; bytes: number[] }[] = [];
 	for (const note of notes) {
 		const key = clamp(note.key + MIDI_KEY_OFFSET, 0, MIDI_KEY_MAX);
-		const velocity = Math.max(1, scale(note.velocity, VELOCITY_MAX, MIDI_VALUE_MAX));
+		const velocity = Math.max(1, Math.round(clampGain(note.gain) * MIDI_VALUE_MAX));
 		const tick = Math.round(note.tick) * TICKS_PER_SONG_TICK;
 		if (tick < 0) continue;
 		events.push({ tick, rank: 1, bytes: channelEvent(0x90 | channel, key, velocity) });
@@ -157,9 +162,6 @@ function channelEvent(status: number, ...data: number[]): number[] {
 	return [status, ...data];
 }
 
-function scale(value: number, from: number, to: number): number {
-	return clamp(Math.round((value / from) * to), 0, to);
-}
 
 function clamp(value: number, min: number, max: number): number {
 	const rounded = Math.round(value);

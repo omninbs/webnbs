@@ -1,7 +1,7 @@
 /**
  * The functions popup: the global tool actions grouped behind one toolbar button.
  *
- * Entries are data — icon, label, command id — so the list can grow without touching the popup, and
+ * Entries are data (icon, label, command id) so the list can grow without touching the popup, and
  * a row with no command yet still renders and is reported instead of vanishing. The popup is the
  * standard Blender menu primitive, closing on any pick and on a press outside itself.
  */
@@ -11,7 +11,7 @@ import { runCommand } from '@/app/commands';
 import type { IconName } from '@/app/icons';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
-import { Icon, Menu, MenuItem } from '@/ui/primitives';
+import { Menu, MenuItem } from '@/ui/primitives';
 
 interface Entry {
 	action: string;
@@ -45,13 +45,13 @@ export function FunctionsMenu(props: { onClose: () => void }) {
 	}, []);
 
 	return (
-		<Menu id="functions-menu" class="functions-menu" hostRef={host}>
+		<Menu id="functions-menu" class="functions-menu" hostRef={host} onClose={props.onClose}>
 			{ENTRIES.map((entry) => (
 				<MenuItem
 					key={entry.action}
 					class="functions-menu-item"
-					dataAction={entry.action}
-					icon={<Icon name={entry.icon} />}
+					attrs={{ 'data-action': entry.action }}
+					icon={entry.icon}
 					label={t(entry.label)}
 					onSelect={() => {
 						if (entry.command) runCommand(entry.command);

@@ -1,62 +1,94 @@
 /**
- * Single-line text entry.
+ * Single-line text entry drawn as a dark Blender field.
  *
- * The field is controlled: the caller owns the value and receives it on every input, so a search
- * box, a rename field and a dialog input share one appearance and one focus treatment.
- *
- * `mono` switches to the code font for values where character alignment matters, such as file
- * paths, hex codes and numeric ids.
+ * The field is controlled on every keystroke; labels and hints live in `FieldRow`. `invalid` marks
+ * a failed check, `readOnly` keeps the text selectable without edits, and `mono` selects the
+ * monospaced face for numeric or aligned values.
  */
 
-import type { ControlSize } from './types';
+import { useEffect, useRef } from 'preact/hooks';
+import type { ControlSize, HtmlAttrs } from './types';
 import { cx } from './util';
 
 export interface TextFieldProps {
+	id?: string;
 	value: string;
 	onChange: (value: string) => void;
-	label?: string;
 	placeholder?: string;
+	inputMode?: 'text' | 'decimal' | 'numeric';
 	mono?: boolean;
 	size?: ControlSize;
 	disabled?: boolean;
+	readOnly?: boolean;
+	invalid?: boolean;
 	autoFocus?: boolean;
-	/** Use when there is no visible label. */
 	ariaLabel?: string;
+	title?: string;
 	onKeyDown?: (event: KeyboardEvent) => void;
 	/** Use for a field whose value is not committed on every keystroke. */
 	onBlur?: () => void;
+	onFocus?: () => void;
 	class?: string;
+	attrs?: HtmlAttrs;
 }
 
 export function TextField({
+	id,
 	value,
 	onChange,
-	label,
 	placeholder,
+	inputMode,
 	mono = false,
-	size = 'default',
+	size = 'md',
 	disabled = false,
+	readOnly = false,
+	invalid = false,
 	autoFocus = false,
 	ariaLabel,
+	title,
 	onKeyDown,
 	onBlur,
+	onFocus,
 	class: extra,
+	attrs,
 }: TextFieldProps) {
+	const input = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		if (!autoFocus || !input.current) return;
+		input.current.focus({ preventScroll: true });
+		input.current.select();
+	}, [autoFocus]);
+
 	return (
-		<div class={cx('p-field', size === 'sm' && 'p-control--sm', extra)}>
-			{label ? <span class="p-field-label p-field-label--static">{label}</span> : null}
-			<input
-				type="text"
-				class={cx('p-input', mono && 'p-input--mono')}
-				value={value}
-				placeholder={placeholder}
-				disabled={disabled}
-				autoFocus={autoFocus}
-				aria-label={ariaLabel ?? label}
-				onInput={(event) => onChange(event.currentTarget.value)}
-				onKeyDown={onKeyDown}
-				onBlur={onBlur}
-			/>
-		</div>
+		<input
+			{...attrs}
+			ref={input}
+			id={id}
+			type="text"
+			inputMode={inputMode}
+			class={cx(
+				'p-input',
+				mono && 'p-input--mono',
+				size === 'sm' && 'p-control--sm',
+				invalid && 'is-invalid',
+				extra,
+			)}
+			value={value}
+			placeholder={placeholder}
+			disabled={disabled}
+			readOnly={readOnly}
+			autoFocus={autoFocus}
+			title={title}
+			aria-label={ariaLabel}
+			aria-invalid={invalid || undefined}
+			onInput={(event) => onChange(event.currentTarget.value)}
+			onKeyDown={onKeyDown}
+			onBlur={onBlur}
+			onFocus={(event) => {
+				if (autoFocus) event.currentTarget.select();
+				onFocus?.();
+			}}
+		/>
 	);
 }

@@ -14,13 +14,15 @@ import { computed, signal } from '@preact/signals';
 import type { EditOp } from '@/core/edit/ops';
 import { createNote } from '@/core/song/song';
 import { TICKS_PER_BEAT, beatsPerBar } from '@/core/music';
+import { clampGain, gainFromVolumeLevel, GAIN_UNITY, type Gain } from '@/core/music/gain';
+import { PAN_FRONT } from '@/core/music/pan';
 import {
 	DEFAULT_TEMPO,
 	KEY_CENTER,
 	KEY_MAX,
 	KEY_MIN,
-	PAN_CENTER,
-	VELOCITY_MAX,
+	TEMPO_MAX,
+	TEMPO_MIN,
 	type Note,
 } from '@/core/song/types';
 import { t } from './i18n';
@@ -186,7 +188,7 @@ export function stopPerformance(): void {
  * down is one note and a second press on the same key does not stack copies. A pass started at a
  * negative position records there, so the capture keeps the tick the playhead reports.
  */
-export function capturePress(key: number, velocity = 100): void {
+export function capturePress(key: number, gain: Gain = GAIN_UNITY): void {
 	if (performancePhase.value !== 'recording') return;
 	const pianoKey = clampKey(key);
 	if (heldNotes.has(pianoKey)) return;
@@ -200,7 +202,7 @@ export function capturePress(key: number, velocity = 100): void {
 		tick,
 		instrument: currentInstrument.value,
 		key: pianoKey,
-		velocity: clampVelocity(velocity),
+		gain: clampGain(gain),
 	});
 	heldNotes.set(pianoKey, { track, note, startTick: tick, gridStep });
 	recordedNotes.value = [
@@ -225,7 +227,7 @@ export function captureRelease(key: number): void {
 				tick,
 				instrument: held.note.instrument,
 				key: held.note.key,
-				velocity: held.note.velocity,
+				gain: held.note.gain,
 			}),
 		});
 	}
@@ -355,8 +357,8 @@ function playClick(accent: boolean): void {
 	audition({
 		instrument: METRONOME_INSTRUMENT,
 		key: KEY_CENTER,
-		velocity: accent ? VELOCITY_MAX : Math.round(VELOCITY_MAX / 2),
-		pan: PAN_CENTER,
+		gain: accent ? GAIN_UNITY : gainFromVolumeLevel(0.5),
+		pan: PAN_FRONT,
 		detune: 0,
 	});
 }
@@ -376,7 +378,7 @@ function clampSignature(value: number): number {
 /** Clamps a passing tempo to the range the model can schedule, or `0` to follow the song. */
 function clampTempo(value: number): number {
 	if (!Number.isFinite(value) || value <= 0) return 0;
-	return Math.min(655.35, Math.max(0.01, value));
+	return Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, value));
 }
 
 /** Clamps a snap division to the legacy picker's values. */
@@ -422,11 +424,6 @@ function uniqueSlots(entries: readonly RecordedNote[]): RecordedNote[] {
 function clampKey(key: number): number {
 	if (!Number.isFinite(key)) return KEY_CENTER;
 	return Math.min(KEY_MAX, Math.max(KEY_MIN, Math.round(key)));
-}
-
-function clampVelocity(velocity: number): number {
-	if (!Number.isFinite(velocity)) return VELOCITY_MAX;
-	return Math.min(VELOCITY_MAX, Math.max(1, Math.round(velocity)));
 }
 
 function clearTimers(): void {

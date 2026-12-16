@@ -55,8 +55,7 @@ export function setGlobalView(): void {
 	nbsView.value = { mode: 'global' };
 	pruneSelection((trackId) => song.value.tracks.some((track) => track.id === trackId && track.exposed));
 	if (!song.value.tracks.some((track) => track.id === activeTrack.value && track.exposed)) {
-		const first = song.value.tracks.find((track) => track.exposed);
-		if (first) setActiveTrack(first.id);
+		setActiveTrack(song.value.tracks.find((track) => track.exposed)?.id ?? 0);
 	}
 }
 

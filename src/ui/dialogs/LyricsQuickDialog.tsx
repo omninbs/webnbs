@@ -11,8 +11,7 @@
 
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { activeTrack, selectedNotes } from '@/app/store/selection';
-import { flatNotes } from '@/core/song/song';
-import { contentLength } from '@/core/song/song';
+import { contentLength, flatNotes } from '@/core/song/song';
 import { barTicks } from '@/core/music';
 import { song } from '@/app/store/document';
 import {
@@ -25,7 +24,15 @@ import {
 import { position } from '@/app/store/transport';
 import { toast } from '@/app/store/ui';
 import { t } from '@/app/i18n';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import {
+	Button,
+	Dialog,
+	FieldRow,
+	SegmentedControl,
+	Select,
+	TextArea,
+	TextField,
+} from '@/ui/primitives';
 import { LYRIC_DEFAULT_DURATION } from '@/core/lyrics/clips';
 import type { DialogViewProps } from './DialogHost';
 
@@ -113,7 +120,7 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 			closeLabel={t('common.close')}
 			footer={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button onClick={onClose}>
 						{t('common.cancel')}
 					</Button>
 					<Button variant="primary" disabled={!hasText} onClick={write}>
@@ -123,84 +130,64 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 			}
 		>
 			<div class="lq-panel">
-				<div class="lq-tabs">
-					<button
-						type="button"
-						class={`lq-tab${granularity === 'note' ? ' is-active' : ''}`}
-						onClick={() => setGranularity('note')}
-					>
-						{t('dialog.lyrics.byNote')}
-					</button>
-					<button
-						type="button"
-						class={`lq-tab${granularity === 'bar' ? ' is-active' : ''}`}
-						onClick={() => setGranularity('bar')}
-					>
-						{t('dialog.lyrics.byBar')}
-					</button>
-				</div>
+				<SegmentedControl
+					class="lq-tabs"
+					fill
+					ariaLabel={t('lyrics.quickAddLyrics')}
+					value={granularity}
+					onChange={(value) => setGranularity(value as Granularity)}
+					options={[
+						{ value: 'note', label: t('dialog.lyrics.byNote') },
+						{ value: 'bar', label: t('dialog.lyrics.byBar') },
+					]}
+				/>
 
 				<div class="lq-row">
-					<label class="lq-field">
-						{t('dialog.lyricLane')}
-						<span class="settings-control">
-							<select
-								value={String(lane)}
-								aria-label={t('dialog.lyricLane')}
-								onChange={(event) => setLane(Number(event.currentTarget.value))}
-							>
-								{laneOptions.length === 0 ? (
-									<option value={String(lane)} disabled>
-										—
-									</option>
-								) : (
-									laneOptions.map((option) => (
-										<option key={option.value} value={option.value}>
-											{option.label}
-										</option>
-									))
-								)}
-							</select>
-						</span>
-					</label>
-					<button type="button" class="lq-btn" onClick={addLane}>
-						<Icon name="Plus" />
+					<FieldRow class="lq-field" label={t('dialog.lyricLane')}>
+						<Select
+							value={String(lane)}
+							ariaLabel={t('dialog.lyricLane')}
+							options={
+								laneOptions.length === 0
+									? [{ value: String(lane), label: '-', disabled: true }]
+									: laneOptions
+							}
+							onChange={(value) => setLane(Number(value))}
+						/>
+					</FieldRow>
+					<Button icon="Plus" onClick={addLane}>
 						{t('lyrics.addLyricLane')}
-					</button>
+					</Button>
 					<span class="lq-spacer" />
-					<label class="lq-field">
-						{t('dialog.writeLyrics')}
-						<span class="settings-control">
-							<select
-								value={writeMode}
-								aria-label={t('dialog.writeLyrics')}
-								onChange={(event) =>
-									setWriteMode(event.currentTarget.value === 'replace' ? 'replace' : 'append')
-								}
-							>
-								<option value="append">{t('dialog.append')}</option>
-								<option value="replace">{t('dialog.lyrics.replaceMode')}</option>
-							</select>
-						</span>
-					</label>
+					<FieldRow class="lq-field" label={t('dialog.writeLyrics')}>
+						<Select
+							value={writeMode}
+							ariaLabel={t('dialog.writeLyrics')}
+							options={[
+								{ value: 'append', label: t('dialog.append') },
+								{ value: 'replace', label: t('dialog.lyrics.replaceMode') },
+							]}
+							onChange={(value) =>
+								setWriteMode(value === 'replace' ? 'replace' : 'append')
+							}
+						/>
+					</FieldRow>
 				</div>
 
-				<div class="lq-hint">
-					{t('dialog.lyrics.modeHint')}
-				</div>
+				<p class="lq-hint">{t('dialog.lyrics.modeHint')}</p>
 
-				<textarea
+				<TextArea
 					class="lq-textarea"
-					style="min-height:76px;max-height:120px;white-space:pre-wrap;"
 					value={bulk}
+					rows={3}
 					placeholder={t('dialog.lyrics.orderHint')}
-					onInput={(event) => setBulk(event.currentTarget.value)}
+					ariaLabel={t('dialog.lyrics.orderHint')}
+					onChange={setBulk}
 				/>
 				<div class="lq-row">
-					<button type="button" class="lq-btn" onClick={fillFromBulk}>
-						<Icon name="ArrowDown" />
+					<Button icon="ArrowDown" onClick={fillFromBulk}>
 						{t('dialog.lyrics.fill')}
-					</button>
+					</Button>
 					<span class="lq-stat-inline">
 						{t('dialog.lyrics.lineCount', { count: noteCount })}
 					</span>
@@ -214,19 +201,18 @@ export function LyricsQuickDialog({ entry, onClose }: DialogViewProps) {
 							<div class="lq-item" key={target.key}>
 								<span class="lq-item-idx">{index + 1}</span>
 								<span class="lq-item-note">{target.label}</span>
-								<input
-									class="lq-line-input"
-									style="flex:1;min-width:0;"
-									value={texts[index] ?? ''}
-									placeholder={t('dialog.lyricText')}
-									aria-label={t('dialog.lyricText')}
-									onInput={(event) => {
-										const value = event.currentTarget.value;
-										setTexts((current) =>
-											current.map((text, at) => (at === index ? value : text)),
-										);
-									}}
-								/>
+								<span class="lq-line-input">
+									<TextField
+										value={texts[index] ?? ''}
+										placeholder={t('dialog.lyricText')}
+										ariaLabel={t('dialog.lyricText')}
+										onChange={(value) => {
+											setTexts((current) =>
+												current.map((text, at) => (at === index ? value : text)),
+											);
+										}}
+									/>
+								</span>
 							</div>
 						))
 					)}
@@ -243,7 +229,6 @@ function initialLane(payload: unknown): number {
 		? Math.max(0, Math.round(asked))
 		: selectedLyricLane.value;
 }
-
 
 /** The rows the dialog edits, in tick order. */
 function quickTargets(granularity: Granularity): QuickTarget[] {
@@ -268,7 +253,7 @@ function noteTargets(): QuickTarget[] {
 			key: `note-${note.tick}`,
 			tick: note.tick,
 			duration: next ? Math.max(1, next.tick - note.tick) : LYRIC_DEFAULT_DURATION,
-			label: `tick ${note.tick} · key ${note.key}`,
+			label: `${t('hint.tickUnit')} ${note.tick} | ${t('hint.keyUnit')} ${note.key}`,
 		};
 	});
 }
@@ -288,7 +273,7 @@ function barTargets(): QuickTarget[] {
 			key: `bar-${bar}`,
 			tick,
 			duration: barLength,
-			label: `#${bar + 1} · tick ${tick}`,
+			label: `#${bar + 1} | ${t('hint.tickUnit')} ${tick}`,
 		});
 	}
 	return rows;

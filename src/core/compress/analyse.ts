@@ -9,6 +9,7 @@
  * Every function here derives from the notes and the grid and mutates nothing.
  */
 
+import type { Gain } from '../music/gain';
 import { TICKS_PER_BEAT, barTicks } from '../music';
 import type { ViewNote as Note, ViewSong as Song } from '../tracks/view';
 import {
@@ -58,10 +59,10 @@ export interface ChordGroup {
 	members: readonly Note[];
 }
 
-/** The loudest velocity reached at one tick and pitch class. */
+/** The loudest gain reached at one tick and pitch class. */
 export interface MaskEntry {
-	velocity: number;
-	/** How many notes reach that velocity; a twin masks its equal. */
+	gain: Gain;
+	/** How many notes reach that gain; a twin masks its equal. */
 	count: number;
 	/** The note the entry was taken from. */
 	id: number;
@@ -177,14 +178,14 @@ export function isChordTone(chords: ReadonlyMap<string, ChordGroup>, note: Note)
 	return isChordInterval(pitchClass(note.key - group.root.key));
 }
 
-/** The loudest velocity reached at one tick and key, keyed `tick:key`. */
+/** The loudest gain reached at one tick and key, keyed `tick:key`. */
 export function maskingIndex(notes: readonly Note[]): Map<string, MaskEntry> {
 	const index = new Map<string, MaskEntry>();
 	for (const note of notes) {
 		const key = `${note.tick}:${note.key}`;
 		const entry = index.get(key);
-		if (!entry || note.velocity > entry.velocity) index.set(key, { velocity: note.velocity, count: 1, id: note.id });
-		else if (note.velocity === entry.velocity) entry.count++;
+		if (!entry || note.gain > entry.gain) index.set(key, { gain: note.gain, count: 1, id: note.id });
+		else if (note.gain === entry.gain) entry.count++;
 	}
 	return index;
 }
@@ -205,8 +206,8 @@ export function isMasked(index: ReadonlyMap<string, MaskEntry>, note: Note): boo
 	for (let key = note.key - MASK_SPAN; key <= note.key + MASK_SPAN; key++) {
 		const entry = index.get(`${note.tick}:${key}`);
 		if (!entry) continue;
-		if (entry.velocity > note.velocity) return true;
-		if (entry.velocity === note.velocity && entry.count > 1) return true;
+		if (entry.gain > note.gain) return true;
+		if (entry.gain === note.gain && entry.count > 1) return true;
 	}
 	return false;
 }
@@ -216,7 +217,7 @@ export function isMasked(index: ReadonlyMap<string, MaskEntry>, note: Note): boo
  *
  * A retrigger is only redundant while the first hit still rings, so a run breaks at a gap longer
  * than the instrument's approximate decay — a click that is gone in a tenth of a second cannot be
- * folded into the note before it. The survivor keeps its own velocity; nothing is merged into it.
+ * folded into the note before it. The survivor keeps its own gain; nothing is merged into it.
  */
 export function retriggerRuns(notes: readonly Note[], tempo: number): Note[][] {
 	const runs: Note[][] = [];

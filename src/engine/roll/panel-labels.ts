@@ -4,8 +4,9 @@
  * A label is presentation data for one track group: its identity, the group's first display row,
  * span and name. The model owns the one label geometry rule: the label is exactly one layer row
  * tall, starts at the group top, sticks to the viewport top while the group scrolls beneath it and
- * is clamped to the group bottom so it never overflows its group. Painter and hit test both read
- * this layout, so what is drawn and what is clickable can never disagree.
+ * is clamped to the group bottom so it never overflows its group. The group span it carries makes
+ * the whole sidebar of a track open that track; painter and hit test read the same layout so what
+ * is drawn and what is clickable can never disagree.
  */
 
 /** One group's panel label. */
@@ -69,7 +70,7 @@ export function visibleLabelSpan(
 	return bottom > top ? { top, bottom } : null;
 }
 
-/** Label under the pointer, or null; the pointer only hits the visible one-row label, never the empty group body below it. */
+/** Label rect under the pointer, or null; the caller expands it to the group span for full-sidebar hits. */
 export function panelLabelAt(
 	labels: readonly PanelLabel[],
 	geometry: PanelLabelGeometry,

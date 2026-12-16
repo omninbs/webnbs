@@ -10,14 +10,16 @@
  * unrecognised key in the extras bag survives a load untouched.
  *
  * A document written before a feature existed simply lacks its extras: no `extras` reads as an empty
- * lyric list, and a lyric line without a `duration` runs to the next one.
+ * lyric list, and a lyric line without a `duration` runs to the next one. Song fields, including
+ * the pan angle in radians and linear gains in 0..1, are stored directly with no wire conversion.
  */
 
+import { clampGain, GAIN_MAX, GAIN_MIN, GAIN_UNITY, type Gain } from '@/core/music/gain';
+import { clampPan, PAN_FRONT, PAN_MAX, PAN_MIN, type PanAngle } from '@/core/music/pan';
 import { reseedIds, takeId } from '@/core/song/song';
 import {
 	DEFAULT_TEMPO,
 	KEY_CENTER,
-	PAN_CENTER,
 	type Clip,
 	type Instrument,
 	type Loop,
@@ -28,7 +30,7 @@ import {
 import { assertValidClipGraph, ClipDependencyError } from '@/core/tracks/dependency';
 
 export const PROJECT_FORMAT = 'webnbs-project';
-export const PROJECT_VERSION = 2;
+export const PROJECT_VERSION = 3;
 
 /** One lyric line, sounding from `tick`; `duration` is `0` when the line runs to the next one. */
 export interface LyricLine {
@@ -209,7 +211,6 @@ function readLoop(value: unknown, path: string): Loop {
 
 function readTracks(value: unknown, path: string, warnings: string[]): Track[] {
 	const entries = readArray(value, path);
-	if (entries.length === 0) fail(path, 'must hold at least one track');
 	return entries.map((entry, index) => readTrack(entry, `${path}[${index}]`, warnings));
 }
 
@@ -218,8 +219,8 @@ function readTrack(value: unknown, path: string, warnings: string[]): Track {
 	return {
 		id: readId(raw['id'], `${path}.id`, warnings),
 		name: readOptionalString(raw['name'], '', `${path}.name`),
-		volume: readOptionalNumber(raw['volume'], 100, `${path}.volume`),
-		pan: readOptionalNumber(raw['pan'], PAN_CENTER, `${path}.pan`),
+		gain: readGain(raw['gain'], `${path}.gain`),
+		pan: readPan(raw['pan'], `${path}.pan`),
 		muted: readOptionalBoolean(raw['muted'], false, `${path}.muted`),
 		exposed: readOptionalBoolean(raw['exposed'], true, `${path}.exposed`),
 		notes: readNotes(raw['notes'], `${path}.notes`, warnings),
@@ -239,8 +240,8 @@ function readNote(value: unknown, path: string, warnings: string[]): Note {
 		tick: readNumber(raw['tick'], `${path}.tick`),
 		instrument: readOptionalWhole(raw['instrument'], 0, `${path}.instrument`),
 		key: readOptionalWhole(raw['key'], KEY_CENTER, `${path}.key`),
-		velocity: readOptionalWhole(raw['velocity'], 100, `${path}.velocity`),
-		pan: readOptionalWhole(raw['pan'], PAN_CENTER, `${path}.pan`),
+		gain: readGain(raw['gain'], `${path}.gain`),
+		pan: readPan(raw['pan'], `${path}.pan`),
 		detune: readOptionalNumber(raw['detune'], 0, `${path}.detune`),
 	};
 }
@@ -363,4 +364,18 @@ function readOptionalNumber(value: unknown, fallback: number, path: string): num
 
 function readOptionalWhole(value: unknown, fallback: number, path: string): number {
 	return value === undefined ? fallback : readWhole(value, path);
+}
+
+/** Reads a persisted linear gain, rejecting values outside the closed 0..1 domain. */
+function readGain(value: unknown, path: string): Gain {
+	const gain = readOptionalNumber(value, GAIN_UNITY, path);
+	if (gain < GAIN_MIN || gain > GAIN_MAX) fail(path, 'must be between 0 and 1');
+	return clampGain(gain);
+}
+
+/** Reads a persisted psychological pan angle in radians, rejecting values outside the closed domain. */
+function readPan(value: unknown, path: string): PanAngle {
+	const pan = readOptionalNumber(value, PAN_FRONT, path);
+	if (pan < PAN_MIN || pan > PAN_MAX) fail(path, 'must be between -pi and pi radians');
+	return clampPan(pan);
 }

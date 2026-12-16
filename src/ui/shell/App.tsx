@@ -29,6 +29,7 @@ import { page } from '@/app/store/page';
 import { closeMenu } from '@/app/store/menu';
 import { openDroppedFile } from '@/app/commands/actions';
 import { song, dirty } from '@/app/store/document';
+import { t } from '@/app/i18n';
 import { createDraftWriter } from '@/engine/io/storage';
 import { fps, installFpsMeter, showFps } from '@/app/store/fps';
 import { installVoiceMeter } from '@/app/store/voices';
@@ -92,10 +93,10 @@ export function App() {
 			<LyricsOverlay />
 			<CountdownOverlay />
 			<ContextMenu />
-			{showFps.value && <div id="fps-indicator">FPS: {fps.value || '--'}</div>}
+			{showFps.value && <div id="fps-indicator">{t('shell.fps')}: {fps.value || '--'}</div>}
 			<div id="track-more-menu" class="context-menu" style="display:none" />
 			<DialogHost />
-			<ToastHost toasts={toasts.value} />
+			<ToastHost toasts={toasts.value} dismissLabel={t('toast.dismiss')} />
 			<HintBubble />
 		</div>
 	);

@@ -1,7 +1,7 @@
 /**
  * Find and replace surface over the open song.
  *
- * The dialog lays out the instrument, pitch, track, time and velocity filters on the dialog row
+ * The dialog lays out the instrument, pitch, track, time and volume filters on the dialog row
  * ladder, followed by a result bar that steps the transport and an optional replacement half.
  * Every condition reads and writes the shared query in `app/commands/find.ts`, so the panel and
  * `find.next` never keep two different cursors.
@@ -29,10 +29,21 @@ import {
 import { t } from '@/app/i18n';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { song } from '@/app/store/document';
+import { showHint } from '@/app/store/hint';
 import { flatNotes } from '@/core/song/song';
 import { instrumentColor } from '@/core/song/palette';
 import { KEY_MAX, KEY_MIN, VANILLA_INSTRUMENTS, type Song } from '@/core/song/types';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import {
+	Button,
+	Dialog,
+	FieldRow,
+	Icon,
+	IconButton,
+	Section,
+	SegmentedControl,
+	Select,
+	TextField,
+} from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
 type Mode = 'find' | 'replace';
@@ -103,11 +114,15 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 
 	const count = results.length > 0 ? `${index + 1}/${results.length}` : '0/0';
 	const canReplace =
-		replacement.instrument !== null || replacement.key !== null || replacement.velocity !== null;
+		replacement.instrument !== null || replacement.key !== null || replacement.volumePercent !== null;
 
 	function close(): void {
 		clearFindHighlight();
 		onClose();
+	}
+
+	function refuse(label: string): void {
+		showHint({ key: 'find.blocked', icon: 'Ban', label, value: t('hint.blocked'), tone: 'error' }, 'pointer');
 	}
 
 	function togglePicker(kind: PickerKind): void {
@@ -160,17 +175,17 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					? query.instruments.includes(choice.id)
 					: replacement.instrument === choice.id;
 			return (
-				<button
+				<Button
 					key={choice.id}
-					type="button"
-					class={`find-pick-cell${active ? ' active' : ''}`}
-					data-v={String(choice.id)}
+					class="find-pick-cell"
+					pressed={active}
 					title={choice.label}
+					attrs={{ 'data-v': String(choice.id) }}
 					onClick={() => chooseInstrument(choice.id)}
 				>
 					<span class="find-pick-ic" style={`background:${choice.color}`} />
 					<span class="find-pick-name">{choice.label}</span>
-				</button>
+				</Button>
 			);
 		});
 	}
@@ -187,17 +202,17 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							? query.keyTo === key
 							: replacement.key === key;
 			cells.push(
-				<button
+				<Button
 					key={key}
-					type="button"
-					class={`find-pick-cell${active ? ' active' : ''}`}
-					data-v={String(key)}
+					class="find-pick-cell"
+					pressed={active}
 					title={`${keyLabel(key)} (${key})`}
+					attrs={{ 'data-v': String(key) }}
 					onClick={() => chooseKey(key)}
 				>
 					<span class="find-pick-name">{keyLabel(key)}</span>
 					<span class="find-pick-sub">{key}</span>
-				</button>,
+				</Button>,
 			);
 		}
 		return cells;
@@ -209,49 +224,46 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 		const multi = picker === 'instrument';
 		return (
 			<>
-				<div
-					style="position:fixed;inset:0;z-index:9"
-					onClick={() => setPicker(null)}
-				/>
-				<div
-					class="find-pick-pop"
-					id="find-pick-pop"
-					style="position:absolute;left:0;top:calc(100% + 4px);z-index:10;min-width:240px;max-width:320px"
-				>
+				<div class="find-picker-backdrop" onClick={() => setPicker(null)} />
+				<div class="find-pick-pop" id="find-pick-pop">
 					<div class="find-pick-pop-head">
 						<span class="find-pick-pop-title">
 							{instrumentPicker ? t('dialog.selectTimbre') : t('dialog.selectPitch')}
 						</span>
 						{multi ? (
-							<button
-								type="button"
-								class="find-pick-pop-tool"
+							<Button
+								size="sm"
+								variant="ghost"
 								onClick={() => setFindQuery({ instruments: choices.map((choice) => choice.id) })}
 							>
 								{t('dialog.find.selectAll')}
-							</button>
+							</Button>
 						) : null}
 						{multi ? (
-							<button
-								type="button"
-								class="find-pick-pop-tool"
+							<Button
+								size="sm"
+								variant="ghost"
 								onClick={() => setFindQuery({ instruments: [] })}
 							>
 								{t('dialog.find.clearFields')}
-							</button>
+							</Button>
 						) : null}
-						<button type="button" class="find-pick-pop-close" onClick={() => setPicker(null)}>
-							×
-						</button>
+						<IconButton
+							size="sm"
+							variant="ghost"
+							icon="X"
+							title={t('common.close')}
+							onClick={() => setPicker(null)}
+						/>
 					</div>
 					<div class={`find-pick-pop-grid${instrumentPicker ? '' : ' is-key'}`}>
-						<button
-							type="button"
-							class={`find-pick-cell find-pick-cell-empty${pickerEmptyActive(picker) ? ' active' : ''}`}
+						<Button
+							class="find-pick-cell find-pick-cell-empty"
+							pressed={pickerEmptyActive(picker)}
 							onClick={() => (instrumentPicker ? chooseInstrument(null) : chooseKey(null))}
 						>
 							{emptyLabel(picker)}
-						</button>
+						</Button>
 						{instrumentPicker ? instrumentCells(picker) : keyCells()}
 					</div>
 				</div>
@@ -272,15 +284,15 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 		else setFindQuery({ tickTo: parsed });
 	}
 
-	function setVelocity(field: 'velocity' | 'velocityFrom' | 'velocityTo', input: string): void {
+	function setVolumePercent(field: 'volumePercent' | 'volumeFromPercent' | 'volumeToPercent', input: string): void {
 		const parsed = parseNumber(input);
-		if (field === 'velocity') {
-			setFindQuery({ velocity: parsed === null ? null : clamp(parsed, 0, 100) });
+		if (field === 'volumePercent') {
+			setFindQuery({ volumePercent: parsed === null ? null : clamp(parsed, 0, 100) });
 			return;
 		}
-		const value = parsed === null ? (field === 'velocityFrom' ? 0 : 100) : clamp(parsed, 0, 100);
-		if (field === 'velocityFrom') setFindQuery({ velocityFrom: value });
-		else setFindQuery({ velocityTo: value });
+		const percent = parsed === null ? (field === 'volumeFromPercent' ? 0 : 100) : clamp(parsed, 0, 100);
+		if (field === 'volumeFromPercent') setFindQuery({ volumeFromPercent: percent });
+		else setFindQuery({ volumeToPercent: percent });
 	}
 
 	return (
@@ -288,50 +300,35 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 			title={t('dialog.find.title')}
 			icon="Search"
 			width={560}
+			bodyClass="find-dialog"
 			onClose={close}
 			closeLabel={t('common.close')}
-			footer={<Button onClick={close}>{t('common.close')}</Button>}
+			footer={<Button variant="primary" onClick={close}>{t('common.close')}</Button>}
 		>
-			<div class="find-modes" role="tablist" aria-label={t('dialog.find.title')}>
-				<button
-					type="button"
-					class={`find-mode${mode === 'find' ? ' active' : ''}`}
-					data-find-mode="find"
-					role="tab"
-					aria-selected={mode === 'find'}
-					onClick={() => {
-						setMode('find');
-						setPicker(null);
-					}}
-				>
-					{t('dialog.find')}
-				</button>
-				<button
-					type="button"
-					class={`find-mode${mode === 'replace' ? ' active' : ''}`}
-					data-find-mode="replace"
-					role="tab"
-					aria-selected={mode === 'replace'}
-					onClick={() => {
-						setMode('replace');
-						setPicker(null);
-					}}
-				>
-					{t('dialog.replace')}
-				</button>
-			</div>
+			<SegmentedControl
+				class="find-modes"
+				fill
+				ariaLabel={t('dialog.find.title')}
+				value={mode}
+				onChange={(value) => {
+					setMode(value as Mode);
+					setPicker(null);
+				}}
+				options={[
+					{ value: 'find', label: t('dialog.find'), attrs: { 'data-find-mode': 'find' } },
+					{ value: 'replace', label: t('dialog.replace'), attrs: { 'data-find-mode': 'replace' } },
+				]}
+			/>
 
-			<div class="find-row" style="position:relative">
-				<span class="find-row-label">{t('dialog.timbre')}</span>
-				<button
-					type="button"
+			<FieldRow class="find-row" label={t('dialog.timbre')}>
+				<Button
 					class="find-pick-btn"
 					id="find-inst-btn"
+					icon="Sliders"
 					onClick={() => togglePicker('instrument')}
 				>
-					<Icon name="Sliders" />
-					<span>{t('dialog.selectTimbre')}</span>
-				</button>
+					{t('dialog.selectTimbre')}
+				</Button>
 				<span
 					class={`find-pick-sum${query.instruments.length === 0 ? ' is-default' : ''}`}
 					id="find-inst-sum"
@@ -340,40 +337,31 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 					{instrumentSummary()}
 				</span>
 				{picker === 'instrument' ? renderPicker() : null}
-			</div>
+			</FieldRow>
 
-			<div class="find-row">
-				<span class="find-row-label">{t('dialog.pitch')}</span>
-				<div class="find-seg find-key-mode-seg">
-					<button
-						type="button"
-						class={`find-seg-btn${query.keyMode === 'single' ? ' active' : ''}`}
-						data-key-mode="single"
-						onClick={() => setFindQuery({ keyMode: 'single' })}
-					>
-						{t('dialog.single')}
-					</button>
-					<button
-						type="button"
-						class={`find-seg-btn${query.keyMode === 'range' ? ' active' : ''}`}
-						data-key-mode="range"
-						onClick={() => setFindQuery({ keyMode: 'range' })}
-					>
-						{t('dialog.range')}
-					</button>
-				</div>
-			</div>
+			<FieldRow class="find-row" label={t('dialog.pitch')}>
+				<SegmentedControl
+					class="find-key-mode-seg"
+					size="sm"
+					ariaLabel={t('dialog.pitch')}
+					value={query.keyMode}
+					onChange={(value) => setFindQuery({ keyMode: value as typeof query.keyMode })}
+					options={[
+						{ value: 'single', label: t('dialog.single'), attrs: { 'data-key-mode': 'single' } },
+						{ value: 'range', label: t('dialog.range'), attrs: { 'data-key-mode': 'range' } },
+					]}
+				/>
+			</FieldRow>
 
 			{query.keyMode === 'single' ? (
-				<div class="find-row find-row-sub find-key-single" id="find-key-single" style="position:relative">
-					<button
-						type="button"
+				<FieldRow class="find-row find-row-sub find-key-single" id="find-key-single">
+					<Button
 						class="find-pick-btn"
 						id="find-key-single-btn"
 						onClick={() => togglePicker('key')}
 					>
-						<span>{t('dialog.selectPitch')}</span>
-					</button>
+						{t('dialog.selectPitch')}
+					</Button>
 					<span
 						class={`find-pick-sum${query.key === null ? ' is-default' : ''}`}
 						id="find-key-single-sum"
@@ -381,32 +369,32 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						{query.key === null ? t('dialog.noLimit') : keyLabel(query.key)}
 					</span>
 					{picker === 'key' ? renderPicker() : null}
-				</div>
+				</FieldRow>
 			) : (
-				<div class="find-row find-row-sub find-key-range" id="find-key-range" style="position:relative">
-					<button
-						type="button"
-						class="find-pick-btn find-pick-btn-sm"
+				<FieldRow class="find-row find-row-sub find-key-range" id="find-key-range">
+					<Button
+						size="sm"
+						class="find-pick-btn-sm"
 						id="find-key-range-start-btn"
 						onClick={() => togglePicker('keyFrom')}
 					>
-						<span>{t('dialog.from')}</span>
-					</button>
+						{t('dialog.from')}
+					</Button>
 					<span
 						class={`find-pick-sum find-pick-sum-sm${query.keyFrom === null ? ' is-default' : ''}`}
 						id="find-key-range-start-sum"
 					>
 						{query.keyFrom === null ? t('dialog.noLimit') : keyLabel(query.keyFrom)}
 					</span>
-					<span class="find-range-tilde">~</span>
-					<button
-						type="button"
-						class="find-pick-btn find-pick-btn-sm"
+					<Icon name="ArrowRight" size={11} class="find-range-sep" />
+					<Button
+						size="sm"
+						class="find-pick-btn-sm"
 						id="find-key-range-end-btn"
 						onClick={() => togglePicker('keyTo')}
 					>
-						<span>{t('dialog.to')}</span>
-					</button>
+						{t('dialog.to')}
+					</Button>
 					<span
 						class={`find-pick-sum find-pick-sum-sm${query.keyTo === null ? ' is-default' : ''}`}
 						id="find-key-range-end-sum"
@@ -414,182 +402,159 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 						{query.keyTo === null ? t('dialog.noLimit') : keyLabel(query.keyTo)}
 					</span>
 					{picker === 'keyFrom' || picker === 'keyTo' ? renderPicker() : null}
-				</div>
+				</FieldRow>
 			)}
 
-			<div class="find-row">
-				<span class="find-row-label">{t('dialog.find.track')}</span>
-				<select
-					class="find-num"
+			<FieldRow class="find-row" label={t('dialog.find.track')}>
+				<Select
 					id="find-track"
-					style="flex:1 1 auto;width:auto"
-					aria-label={t('dialog.find.track')}
+					class="find-track-select"
+					ariaLabel={t('dialog.find.track')}
 					value={query.track === null ? '' : String(query.track)}
-					onChange={(event) => {
-						const value = event.currentTarget.value;
-						setFindQuery({ track: value === '' ? null : Number(value) });
-					}}
-				>
-					<option value="">{t('dialog.all')}</option>
-					{song.value.tracks.map((track, trackIndex) => (
-						<option key={track.id} value={String(track.id)}>
-							{track.name || `${t('dialog.find.track')} ${trackIndex + 1}`}
-						</option>
-					))}
-				</select>
-			</div>
+					options={[
+						{ value: '', label: t('dialog.all') },
+						...song.value.tracks.map((track, trackIndex) => ({
+							value: String(track.id),
+							label: track.name || `${t('dialog.find.track')} ${trackIndex + 1}`,
+						})),
+					]}
+					onChange={(value) => setFindQuery({ track: value === '' ? null : Number(value) })}
+				/>
+			</FieldRow>
 
-			<div class="find-row">
-				<span class="find-row-label">{t('dialog.time')}</span>
-				<input
+			<FieldRow class="find-row" label={t('dialog.time')}>
+				<TextField
 					class="find-num"
-					type="number"
+					mono
+					inputMode="numeric"
 					id="find-tick-min"
-					step="1"
 					placeholder={t('dialog.noLimit')}
-					aria-label={`${t('dialog.time')} ${t('dialog.from')}`}
+					ariaLabel={`${t('dialog.time')} ${t('dialog.from')}`}
 					value={query.tickFrom === null ? '' : String(query.tickFrom)}
-					onInput={(event) => setTickBound('tickFrom', event.currentTarget.value)}
+					onChange={(value) => setTickBound('tickFrom', value)}
 				/>
-				<span class="find-range-tilde">~</span>
-				<input
+				<Icon name="ArrowRight" size={11} class="find-range-sep" />
+				<TextField
 					class="find-num"
-					type="number"
+					mono
+					inputMode="numeric"
 					id="find-tick-max"
-					step="1"
 					placeholder={t('dialog.noLimit')}
-					aria-label={`${t('dialog.time')} ${t('dialog.to')}`}
+					ariaLabel={`${t('dialog.time')} ${t('dialog.to')}`}
 					value={query.tickTo === null ? '' : String(query.tickTo)}
-					onInput={(event) => setTickBound('tickTo', event.currentTarget.value)}
+					onChange={(value) => setTickBound('tickTo', value)}
 				/>
-			</div>
+			</FieldRow>
 
-			<div class="find-row">
-				<span class="find-row-label">{t('dialog.volume')}</span>
-				<div class="find-seg find-vel-mode-seg">
-					<button
-						type="button"
-						class={`find-seg-btn${query.velocityMode === 'single' ? ' active' : ''}`}
-						data-vel-mode="single"
-						onClick={() => setFindQuery({ velocityMode: 'single' })}
-					>
-						{t('dialog.value')}
-					</button>
-					<button
-						type="button"
-						class={`find-seg-btn${query.velocityMode === 'range' ? ' active' : ''}`}
-						data-vel-mode="range"
-						onClick={() => setFindQuery({ velocityMode: 'range' })}
-					>
-						{t('dialog.range')}
-					</button>
-				</div>
-			</div>
+			<FieldRow class="find-row" label={t('dialog.volume')}>
+				<SegmentedControl
+					class="find-vel-mode-seg"
+					size="sm"
+					ariaLabel={t('dialog.volume')}
+					value={query.volumeMode}
+					onChange={(value) => setFindQuery({ volumeMode: value as typeof query.volumeMode })}
+					options={[
+						{ value: 'single', label: t('dialog.value'), attrs: { 'data-vel-mode': 'single' } },
+						{ value: 'range', label: t('dialog.range'), attrs: { 'data-vel-mode': 'range' } },
+					]}
+				/>
+			</FieldRow>
 
-			{query.velocityMode === 'single' ? (
-				<div class="find-row find-row-sub find-vel-single" id="find-vel-single">
-					<input
+			{query.volumeMode === 'single' ? (
+				<FieldRow class="find-row find-row-sub find-vel-single" id="find-vel-single">
+					<TextField
 						class="find-num"
-						type="number"
+						mono
+						inputMode="numeric"
 						id="find-vel-eq"
-						min="0"
-						max="100"
-						step="1"
 						placeholder={t('dialog.noLimit')}
-						aria-label={t('dialog.volume')}
-						value={query.velocity === null ? '' : String(query.velocity)}
-						onInput={(event) => setVelocity('velocity', event.currentTarget.value)}
+						ariaLabel={t('dialog.volume')}
+						value={query.volumePercent === null ? '' : String(query.volumePercent)}
+						onChange={(value) => setVolumePercent('volumePercent', value)}
 					/>
-				</div>
+				</FieldRow>
 			) : (
-				<div class="find-row find-row-sub find-vel-range" id="find-vel-range">
-					<input
+				<FieldRow class="find-row find-row-sub find-vel-range" id="find-vel-range">
+					<TextField
 						class="find-num"
-						type="number"
+						mono
+						inputMode="numeric"
 						id="find-vel-min"
-						min="0"
-						max="100"
-						step="1"
-						aria-label={`${t('dialog.volume')} ${t('dialog.from')}`}
-						value={String(query.velocityFrom)}
-						onInput={(event) => setVelocity('velocityFrom', event.currentTarget.value)}
+						ariaLabel={`${t('dialog.volume')} ${t('dialog.from')}`}
+						value={String(query.volumeFromPercent)}
+						onChange={(value) => setVolumePercent('volumeFromPercent', value)}
 					/>
-					<span class="find-range-tilde">~</span>
-					<input
+					<Icon name="ArrowRight" size={11} class="find-range-sep" />
+					<TextField
 						class="find-num"
-						type="number"
+						mono
+						inputMode="numeric"
 						id="find-vel-max"
-						min="0"
-						max="100"
-						step="1"
-						aria-label={`${t('dialog.volume')} ${t('dialog.to')}`}
-						value={String(query.velocityTo)}
-						onInput={(event) => setVelocity('velocityTo', event.currentTarget.value)}
+						ariaLabel={`${t('dialog.volume')} ${t('dialog.to')}`}
+						value={String(query.volumeToPercent)}
+						onChange={(value) => setVolumePercent('volumeToPercent', value)}
 					/>
-				</div>
+				</FieldRow>
 			)}
 
 			<div class="find-result-bar">
-				<button
-					type="button"
-					class="find-nav-btn"
+				<IconButton
 					id="find-prev"
+					size="sm"
+					variant="default"
+					icon="ArrowUp"
 					title={t('find.previous')}
-					aria-disabled={results.length < 2 || undefined}
+					softDisabled={results.length < 2}
 					onClick={() => {
 						if (results.length >= 2) stepFind(-1);
+						else refuse(t('find.previous'));
 					}}
-				>
-					↑
-				</button>
+				/>
 				<span class="find-count" id="find-result-count">
 					{count}
 				</span>
-				<button
-					type="button"
-					class="find-nav-btn"
+				<IconButton
 					id="find-next"
+					size="sm"
+					variant="default"
+					icon="ArrowDown"
 					title={t('find.next')}
-					aria-disabled={results.length < 2 || undefined}
+					softDisabled={results.length < 2}
 					onClick={() => {
 						if (results.length >= 2) stepFind(1);
+						else refuse(t('find.next'));
 					}}
-				>
-					↓
-				</button>
-				<button
-					type="button"
-					class="find-mini-btn find-select-all"
+				/>
+				<Button
+					class="find-select-all"
 					id="find-select-all"
-					aria-disabled={results.length === 0 || undefined}
+					size="sm"
+					softDisabled={results.length === 0}
 					onClick={() => {
 						if (results.length > 0) selectAllMatches();
+						else refuse(t('dialog.find.scopeAll'));
 					}}
 				>
 					{t('dialog.find.scopeAll')}
-				</button>
-				<button type="button" class="find-mini-btn" id="find-reset" onClick={() => resetFind()}>
+				</Button>
+				<Button size="sm" id="find-reset" onClick={() => resetFind()}>
 					{t('dialog.reset')}
-				</button>
-				<button type="button" class="find-mini-btn" id="find-clear-all" onClick={() => clearFindCriteria()}>
+				</Button>
+				<Button size="sm" id="find-clear-all" onClick={() => clearFindCriteria()}>
 					{t('dialog.find.clearResults')}
-				</button>
+				</Button>
 			</div>
 
 			{mode === 'replace' ? (
-				<div class="find-replace-area" id="find-replace-area">
-					<div class="find-sec-title">{t('dialog.replaceWith')}</div>
-
-					<div class="find-row" style="position:relative">
-						<span class="find-row-label">{t('dialog.timbre')}</span>
-						<button
-							type="button"
+				<Section class="find-replace-area" id="find-replace-area" title={t('dialog.replaceWith')}>
+					<FieldRow class="find-row" label={t('dialog.timbre')}>
+						<Button
 							class="find-pick-btn"
 							id="find-replace-inst-btn"
 							onClick={() => togglePicker('replaceInstrument')}
 						>
-							<span>{t('dialog.selectTimbre')}</span>
-						</button>
+							{t('dialog.selectTimbre')}
+						</Button>
 						<span
 							class={`find-pick-sum${replacement.instrument === null ? ' is-default' : ''}`}
 							id="find-replace-inst-sum"
@@ -599,18 +564,16 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 								: choiceById.get(replacement.instrument)?.label ?? `${t('dialog.timbre')} ${replacement.instrument}`}
 						</span>
 						{picker === 'replaceInstrument' ? renderPicker() : null}
-					</div>
+					</FieldRow>
 
-					<div class="find-row" style="position:relative">
-						<span class="find-row-label">{t('dialog.pitch')}</span>
-						<button
-							type="button"
+					<FieldRow class="find-row" label={t('dialog.pitch')}>
+						<Button
 							class="find-pick-btn"
 							id="find-replace-key-btn"
 							onClick={() => togglePicker('replaceKey')}
 						>
-							<span>{t('dialog.selectPitch')}</span>
-						</button>
+							{t('dialog.selectPitch')}
+						</Button>
 						<span
 							class={`find-pick-sum${replacement.key === null ? ' is-default' : ''}`}
 							id="find-replace-key-sum"
@@ -618,52 +581,53 @@ export function FindDialog({ entry, onClose }: DialogViewProps) {
 							{replacement.key === null ? t('dialog.unchanged') : keyLabel(replacement.key)}
 						</span>
 						{picker === 'replaceKey' ? renderPicker() : null}
-					</div>
+					</FieldRow>
 
-					<div class="find-row">
-						<span class="find-row-label">{t('dialog.volume')}</span>
-						<input
+					<FieldRow class="find-row" label={t('dialog.volume')}>
+						<TextField
 							class="find-num"
-							type="number"
+							mono
+							inputMode="numeric"
 							id="find-replace-velocity"
-							min="1"
-							max="100"
-							step="1"
 							placeholder={t('dialog.unchanged')}
-							aria-label={t('dialog.volume')}
-							value={replacement.velocity === null ? '' : String(replacement.velocity)}
-							onInput={(event) => {
-								const value = parseNumber(event.currentTarget.value);
-								setReplaceValues({ velocity: value === null ? null : clamp(value, 1, 100) });
+							ariaLabel={t('dialog.volume')}
+							value={replacement.volumePercent === null ? '' : String(replacement.volumePercent)}
+							onChange={(input) => {
+								const value = parseNumber(input);
+								setReplaceValues({ volumePercent: value === null ? null : clamp(value, 0, 100) });
 							}}
 						/>
-					</div>
+					</FieldRow>
 
 					<div class="find-actions">
-						<button
-							type="button"
-							class="find-mini-btn"
+						<Button
+							size="sm"
 							id="find-replace-current"
-							aria-disabled={results.length === 0 || !canReplace || undefined}
+							softDisabled={results.length === 0 || !canReplace}
 							onClick={() => {
-								if (results.length > 0 && canReplace) replaceCurrentMatch();
+								if (results.length === 0 || !canReplace) return refuse(t('dialog.replaceCurrent'));
+								if (!replaceCurrentMatch()) refuse(t('dialog.replaceCurrent'));
 							}}
 						>
 							{t('dialog.replaceCurrent')}
-						</button>
-						<button
-							type="button"
-							class="find-mini-btn find-primary"
+						</Button>
+						<Button
+							size="sm"
+							variant="primary"
 							id="find-replace-all"
-							aria-disabled={results.length === 0 || !canReplace || undefined}
+							softDisabled={results.length === 0 || !canReplace}
 							onClick={() => {
-								if (results.length > 0 && canReplace) replaceAllMatches();
+								if (results.length === 0 || !canReplace) return refuse(t('dialog.replaceAll'));
+								const changed = replaceAllMatches();
+								if (changed === 0) {
+									showHint({ key: 'find.replace', icon: 'ArrowLeftRight', label: t('dialog.replaceAll'), value: t('hint.noChange'), tone: 'warning' }, 'pointer');
+								}
 							}}
 						>
 							{t('dialog.replaceAll')}
-						</button>
+						</Button>
 					</div>
-				</div>
+				</Section>
 			) : null}
 		</Dialog>
 	);

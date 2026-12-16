@@ -14,10 +14,12 @@ import { assistOpen } from '@/app/store/assist';
 import { nbsView, nbsViewTracks, setGlobalView, setTrackView } from '@/app/store/nbsView';
 import { showHint } from '@/app/store/hint';
 import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
+import { trackDisplayName } from '@/app/track-label';
+import { TEMPO_MAX, TEMPO_MIN } from '@/core/song/types';
 import { t } from '@/app/i18n';
 import { FunctionsMenu } from '@/ui/shell/FunctionsMenu';
 import { AssistPanel } from '@/ui/shell/AssistPanel';
-import { Button, Icon, IconButton, NumberField, Select } from '@/ui/primitives';
+import { Button, IconButton, NumberField, Select } from '@/ui/primitives';
 
 export function Toolbar() {
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -28,7 +30,7 @@ export function Toolbar() {
 		{ value: 'global', label: t('nbs.viewGlobal') },
 		...nbsViewTracks.value.map((track) => ({
 			value: `track:${track.id}`,
-			label: track.name || `Track ${track.id}`,
+			label: trackDisplayName(track),
 		})),
 	];
 
@@ -66,7 +68,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('toolbar.save')}
-					icon={<Icon name="Save" />}
+					icon="Save"
 					onClick={() => runCommand('file.save')}
 				/>
 				<span class="toolbar-title" id="toolbar-title">
@@ -80,7 +82,6 @@ export function Toolbar() {
 				<Select
 					id="nbs-view-select"
 					class="toolbar-view-select"
-					size="sm"
 					ariaLabel={t('nbs.view')}
 					value={viewValue}
 					options={viewOptions}
@@ -98,8 +99,7 @@ export function Toolbar() {
 					id="btn-add-track"
 					class="toolbar-add-track"
 					variant="primary"
-					size="sm"
-					icon={<Icon name="Plus" />}
+					icon="Plus"
 					title={`${t('roll.addTrackHint')} (${formatBinding(COMMAND_BINDINGS['layer.add']?.[0] ?? 'shift+a')})`}
 					onClick={() => runCommand('layer.add')}
 				>
@@ -115,7 +115,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('nbs.undoCtrlZ')}
-					icon={<Icon name="RotateCcw" />}
+					icon="RotateCcw"
 					disabled={!isEnabled('edit.undo')}
 					onClick={() => runCommand('edit.undo')}
 				/>
@@ -124,7 +124,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('nbs.redoCtrlY')}
-					icon={<Icon name="RotateCw" />}
+					icon="RotateCw"
 					disabled={!isEnabled('edit.redo')}
 					onClick={() => runCommand('edit.redo')}
 				/>
@@ -138,8 +138,8 @@ export function Toolbar() {
 					id="tempo-value"
 					class="toolbar-tempo-field"
 					value={tempo}
-					min={0.01}
-					max={512}
+					min={TEMPO_MIN}
+					max={TEMPO_MAX}
 					step={0.01}
 					title={t('dialog.tempoTicksSec')}
 					ariaLabel={t('dialog.tempo')}
@@ -154,7 +154,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('cmd.creationHelper')}
-					icon={<Icon name="Sparkles" />}
+					icon="Sparkles"
 					pressed={assistOpen.value}
 					onClick={() => runCommand(assistOpen.value ? 'assist.close' : 'assist.open')}
 				/>
@@ -163,7 +163,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('dialog.customInstrument')}
-					icon={<Icon name="AudioWaveform" />}
+					icon="AudioWaveform"
 					onClick={() => runCommand('app.instruments')}
 				/>
 				<IconButton
@@ -171,7 +171,7 @@ export function Toolbar() {
 					class="toolbar-btn"
 					variant="ghost"
 					title={t('nbs.tools')}
-					icon={<Icon name="Table2" />}
+					icon="Table2"
 					pressed={menuOpen}
 					onClick={() => {
 						const open = !menuOpen;

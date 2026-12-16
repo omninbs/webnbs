@@ -1,54 +1,119 @@
 /**
- * The settings editor: a category directory beside the active group's rows.
+ * The settings editor: three stacked sections for interface, playback and performance.
  *
- * The directory selects one of the four groups and the right side mounts the same `SettingsBody`
- * the preferences dialog uses, so a value reads and writes identically everywhere. Reset writes
- * the defaults through the preference store that owns them.
+ * There are no tabs: every remaining preference is visible in one scrollable column and writes
+ * through the store that owns it. Restore defaults resets those stores and returns the interface
+ * language to English.
  */
 
-import { useState } from 'preact/hooks';
-import { t } from '@/app/i18n';
-import { updatePreferences } from '@/app/store/ui';
-import { Button, Icon } from '@/ui/primitives';
-import { SETTINGS_TABS, SettingsBody, type SettingsTabId } from '@/ui/dialogs/settings-body';
-import { DEFAULTS } from '@/ui/dialogs/PreferencesDialog';
+import { LOCALES, locale, setLocale, t, type LocaleId, type TextKey } from '@/app/i18n';
+import { preferences, resetPreferences, updatePreferences } from '@/app/store/preferences';
+import { gainFromVolumeLevel, volumeLevelFromGain } from '@/core/music/gain';
+import { Button, Checkbox, FieldRow, Icon, NumberField, Section, Select } from '@/ui/primitives';
 import './settings-page.css';
 
+const LANGUAGE_LABEL_KEYS: Record<LocaleId, TextKey> = {
+	'zh-CN': 'perf.language.zhCn',
+	'en-US': 'perf.language.enUs',
+	'es-ES': 'perf.language.esEs',
+	'pt-BR': 'perf.language.ptBr',
+	'ru-RU': 'perf.language.ruRu',
+	'de-DE': 'perf.language.deDe',
+	'fr-FR': 'perf.language.frFr',
+	'ja-JP': 'perf.language.jaJp',
+	'ko-KR': 'perf.language.koKr',
+	'id-ID': 'perf.language.idId',
+};
+
+function languageLabel(id: LocaleId): string {
+	return t(LANGUAGE_LABEL_KEYS[id]);
+}
+
+function parseFrameLimit(value: string): 0 | 30 | 60 {
+	if (value === '30') return 30;
+	if (value === '0') return 0;
+	return 60;
+}
+
+function restoreDefaults(): void {
+	resetPreferences();
+	setLocale('en-US');
+}
+
 export function SettingsPage() {
-	const [tab, setTab] = useState<SettingsTabId>('general');
-	const current = SETTINGS_TABS.find((entry) => entry.id === tab) ?? SETTINGS_TABS[0];
+	const current = preferences.value;
 
 	return (
 		<div class="page page-settings settings-page" data-page="settings">
 			<header class="editor-header">
 				<Icon name="Settings" class="editor-header-icon" />
 				<h2 class="editor-header-title">{t('common.settings')}</h2>
-				<span class="editor-header-sub">{t(current.label)}</span>
 				<div class="editor-header-actions">
-					<Button variant="ghost" size="sm" onClick={() => updatePreferences(DEFAULTS)}>
+					<Button variant="ghost" size="sm" onClick={restoreDefaults}>
 						{t('dialog.restoreDefaults')}
 					</Button>
 				</div>
 			</header>
-			<div class="settings-page-layout">
-				<nav class="settings-page-nav" aria-label={t('common.settings')}>
-					{SETTINGS_TABS.map((entry) => (
-						<button
-							key={entry.id}
-							class={`settings-page-nav-btn${tab === entry.id ? ' active' : ''}`}
-							type="button"
-							aria-current={tab === entry.id ? 'page' : undefined}
-							onClick={() => setTab(entry.id)}
+			<main class="settings-page-main">
+				<div class="settings-body">
+					<Section title={t('settings.interface')}>
+						<FieldRow htmlFor="settings-language" label={t('dialog.language')}>
+							<Select
+								id="settings-language"
+								ariaLabel={t('dialog.language')}
+								value={locale.value}
+								onChange={(value) => setLocale(value as LocaleId)}
+								options={LOCALES.map((id) => ({ value: id, label: languageLabel(id) }))}
+							/>
+						</FieldRow>
+					</Section>
+
+					<Section title={t('settings.playback')}>
+						<FieldRow htmlFor="settings-volume" label={t('dialog.volume')}>
+							<NumberField
+								id="settings-volume"
+								variant="slider"
+								value={Math.round(volumeLevelFromGain(current.masterGain) * 100)}
+								min={0}
+								max={100}
+								step={1}
+								suffix="%"
+								ariaLabel={t('dialog.volume')}
+								onChange={(volumePercent) =>
+									updatePreferences({ masterGain: gainFromVolumeLevel(volumePercent / 100) })}
+							/>
+						</FieldRow>
+						<FieldRow
+							htmlFor="settings-track-highlight"
+							label={t('settings.trackHighlightOnNote')}
+							controlClass="p-row-control--narrow"
 						>
-							<Icon name={entry.icon} />
-							<span>{t(entry.label)}</span>
-						</button>
-					))}
-				</nav>
-				<main class="settings-page-main">
-					<SettingsBody tab={tab} />
-				</main>
-			</div>
+							<Checkbox
+								id="settings-track-highlight"
+								checked={current.trackHighlight}
+								ariaLabel={t('settings.trackHighlightOnNote')}
+								onChange={(trackHighlight) => updatePreferences({ trackHighlight })}
+							/>
+						</FieldRow>
+					</Section>
+
+					<Section title={t('settings.performance')}>
+						<FieldRow htmlFor="settings-render-fps" label={t('settings.frameRate')}>
+							<Select
+								id="settings-render-fps"
+								ariaLabel={t('settings.frameRate')}
+								value={String(current.frameLimit)}
+								onChange={(value) => updatePreferences({ frameLimit: parseFrameLimit(value) })}
+								options={[
+									{ value: '30', label: `30 ${t('shell.fps')}` },
+									{ value: '60', label: `60 ${t('shell.fps')}` },
+									{ value: '0', label: t('settings.vsync') },
+								]}
+							/>
+						</FieldRow>
+					</Section>
+				</div>
+			</main>
 		</div>
 	);
 }

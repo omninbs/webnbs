@@ -5,71 +5,45 @@
  * every pixel figure here scales with the desktop/mobile cell size and with zoom. The numbers line
  * up with the CSS chrome around the canvas.
  *
- * Display settings are plain functions of their input: the caller resolves a stored preference and
- * passes it in, so nothing here reads a store, a global object or localStorage.
+ * All geometry and visual rules are fixed design constants; nothing here reads a store, a global
+ * object or localStorage.
  */
 
-import { KEY_WINDOW } from '@/core/music/register';
 import type { Row } from '@/core/music/register';
 
-// ============ Timeline bar height levels ============
-// "Timeline bar view height" setting: small (current size, default) / medium / large
-export const TIMELINE_BAR_HEIGHTS = { small: 28, medium: 48, large: 72 } as const;
-export type TimelineBarLevel = keyof typeof TIMELINE_BAR_HEIGHTS;
+// ============ Timeline bar geometry ============
 
-/** Height of the ruler that shows tick numbers; fixed. */
+/** Height of the progress strip that carries the note minimap. */
+export const TIMELINE_BAR_HEIGHT = 28;
+
+/** Height of the ruler that shows tick numbers. */
 export const RULER_BAR_HEIGHT = 28;
 
-/** Everything left of tick 0 lies outside the song; grid, ruler and velocity lane dim it alike. */
+/** Total top height of the timeline bar (progress strip plus ruler). */
+export const TIMELINE_TOTAL_HEIGHT = TIMELINE_BAR_HEIGHT + RULER_BAR_HEIGHT;
+
+/** Everything left of tick 0 lies outside the song; grid, ruler and note-volume lane dim it alike. */
 export const ORIGIN_SHADE = 'rgba(0, 0, 0, 0.35)';
 
-/** Device pixel budget of the main canvas: above it the render scale drops by √(budget / display area). */
+/** Device pixel budget of the main canvas: above it the render scale drops by sqrt(budget / display area). */
 export const RENDER_PIXEL_BUDGET = 3200000;
-
-/** Current timeline bar level (process-wide, shared by every roll). */
-let timelineBarLevel: TimelineBarLevel = 'small';
-/** Current timeline bar height (px), derived from the level. */
-let timelineBarHeight: number = TIMELINE_BAR_HEIGHTS.small;
-
-/** The current "timeline bar view height" level. */
-export function getTimelineBarLevel(): TimelineBarLevel {
-	return timelineBarLevel;
-}
-
-/** Current timeline bar height (px): the height of the progress/navigation strip. */
-export function getTimelineBarHeight(): number {
-	return timelineBarHeight;
-}
-
-/**
- * Sets the "timeline bar view height": 'small' (default) / 'medium' / 'large'.
- *
- * An invalid level falls back to 'small'; the normalised level is returned so the caller can update
- * its own configuration.
- */
-export function setTimelineBarLevel(level: TimelineBarLevel): TimelineBarLevel {
-	const next: TimelineBarLevel = TIMELINE_BAR_HEIGHTS[level] ? level : 'small';
-	timelineBarLevel = next;
-	timelineBarHeight = TIMELINE_BAR_HEIGHTS[next];
-	return next;
-}
 
 /** Input capability check: a narrow viewport or a touch screen gets the mobile cell size. */
 export function isMobileViewport(): boolean {
 	return window.innerWidth < 768 || 'ontouchstart' in window;
 }
 
-/** Canvas geometry; `timelineHeight` and `progressBarHeight` follow the timeline level and position. */
+/** Canvas geometry at the current viewport and the fixed timeline geometry. */
 export interface RollConfig {
 	/** Width of one grid cell (tick direction): 32px on desktop, 24px on mobile. */
 	cellW: number;
 	/** Height of one grid cell (layer direction): 32px on desktop, 24px on mobile. */
 	cellH: number;
-	/** Width of the left track panel (Layer / M / S / ☒); widens with the longest name. */
+	/** Width of the left track panel; widens with the longest name. */
 	sidePanelWidth: number;
-	/** Total top height (navigation bar + ruler); 0 while the timeline sits at the bottom. */
+	/** Fixed height of the timeline bar (progress strip plus ruler). */
 	timelineHeight: number;
-	/** Navigation bar height (holds the note minimap; adjustable in settings). */
+	/** Height of the progress strip that holds the note minimap. */
 	progressBarHeight: number;
 	/** Long-press delay: 0.6s. */
 	longPressDelay: number;
@@ -81,15 +55,15 @@ export interface RollConfig {
 	selectionBorder: string;
 }
 
-/** Builds a fresh config for the current viewport and timeline level; the caller owns it, nothing is cached here. */
+/** Builds a fresh config for the current viewport; the caller owns it, nothing is cached here. */
 export function getConfig(): RollConfig {
 	const isMobile = isMobileViewport();
 	return {
 		cellW: isMobile ? 24 : 32,
 		cellH: isMobile ? 24 : 32,
 		sidePanelWidth: isMobile ? 168 : 260,
-		timelineHeight: timelineBarHeight + RULER_BAR_HEIGHT,
-		progressBarHeight: timelineBarHeight,
+		timelineHeight: TIMELINE_TOTAL_HEIGHT,
+		progressBarHeight: TIMELINE_BAR_HEIGHT,
 		longPressDelay: 600,
 		doubleTapDelay: 300,
 		defaultZoom: isMobile ? 1.2 : 1.0,
@@ -104,129 +78,14 @@ export function getConfig(): RollConfig {
 // NBS key 0 is MIDI A0; labels must use the MIDI pitch class, not key % 12.
 /** Sharp note names. */
 export const PITCH_LABELS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
-/** Flat note names. */
-export const PITCH_LABELS_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
 
-/** Display options of the pitch label; defaults to sharps plus the octave number, matching the editor defaults. */
-export interface PitchLabelOptions {
-	/** Use flat spellings (Db/Eb/...). */
-	readonly flat?: boolean;
-	/** Append the octave number (e.g. A4/C5). */
-	readonly octave?: boolean;
-}
-
-/** Row → note name (+ octave number): the row is the sounding pitch, so key 0 is MIDI A0. */
-export function pitchClassLabel(row: Row, options: PitchLabelOptions = {}): string {
+/** Row to note name with octave number: the row is the sounding pitch, so key 0 is MIDI A0. */
+export function pitchClassLabel(row: Row): string {
 	const index = (((row + 9) % 12) + 12) % 12;
-	const names = options.flat ? PITCH_LABELS_FLAT : PITCH_LABELS;
-	const octave = options.octave === undefined ? true : options.octave;
-	return names[index] + (octave ? String(Math.floor((row + 21) / 12) - 1) : '');
+	return PITCH_LABELS[index] + String(Math.floor((row + 21) / 12) - 1);
 }
 
-// ============ Note display config (settings → display → note display) ============
-/** Level semantics: "small" is the base size; medium/large both shift one level up. */
-export type NoteSizeLevel = 'small' | 'medium' | 'large';
-/** Corner anchors of the text/icons drawn on a note. */
-export type NoteCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
-
-/** Size, corner and colour of a note's icon/text; `v` is the migration version. */
-export interface NoteDisplayConfig {
-	v: number;
-	iconSize: NoteSizeLevel;
-	iconPos: NoteCorner;
-	pitchSize: NoteSizeLevel;
-	pitchColor: string;
-	pitchPos: NoteCorner;
-	blockSize: NoteSizeLevel;
-	blockColor: string;
-	blockPos: NoteCorner;
-	indexSize: NoteSizeLevel;
-	indexColor: string;
-	indexPos: NoteCorner;
-	markOutOfRange: boolean;
-}
-
-/** Version of the current note display config; older files are migrated once on load by shifting the levels. */
-export const NOTE_DISPLAY_VERSION = 3;
-
-/** Factory values of the note display config. */
-export const DEFAULT_NOTE_DISPLAY_CFG: Readonly<NoteDisplayConfig> = {
-	v: NOTE_DISPLAY_VERSION,
-	iconSize: 'small', iconPos: 'bottom-right',
-	pitchSize: 'small', pitchColor: '#ffffff', pitchPos: 'top-left',
-	blockSize: 'small', blockColor: '#ffffff', blockPos: 'bottom-left',
-	indexSize: 'small', indexColor: '#ffffff', indexPos: 'top-right',
-	markOutOfRange: true,
-};
-
-/** A writable copy of the factory note display config. */
-export function createNoteDisplayConfig(): NoteDisplayConfig {
-	return { ...DEFAULT_NOTE_DISPLAY_CFG };
-}
-
-/**
- * Merges a stored note display config.
- *
- * Only known fields are read; when the stored version is not the current one, the levels are
- * migrated (v1/v2 → v3: the old "medium" counts as "small", every *Size level shifts down one) so
- * an old file keeps its visual sizes. The result carries the current version.
- */
-export function mergeNoteDisplayConfig(stored: unknown): NoteDisplayConfig {
-	const next = createNoteDisplayConfig();
-	if (!stored || typeof stored !== 'object') return next;
-	const patch = stored as Partial<NoteDisplayConfig> & Record<string, unknown>;
-	const writable = next as unknown as Record<string, unknown>;
-	for (const key of Object.keys(next) as (keyof NoteDisplayConfig)[]) {
-		const value = patch[key];
-		if (value !== undefined && value !== null) writable[key] = value;
-	}
-	if (patch.v !== NOTE_DISPLAY_VERSION) {
-		const shift: Record<string, NoteSizeLevel> = { large: 'medium', medium: 'small', small: 'small' };
-		next.iconSize = shift[next.iconSize] ?? next.iconSize;
-		next.pitchSize = shift[next.pitchSize] ?? next.pitchSize;
-		next.blockSize = shift[next.blockSize] ?? next.blockSize;
-		next.indexSize = shift[next.indexSize] ?? next.indexSize;
-		next.v = NOTE_DISPLAY_VERSION;
-	}
-	return next;
-}
-
-/** Corner anchor → [right-aligned?, bottom-aligned?]; the painter switches textAlign / textBaseline on it. */
-export function noteCornerFlags(corner: NoteCorner): [boolean, boolean] {
-	return [
-		corner === 'top-right' || corner === 'bottom-right',
-		corner === 'bottom-left' || corner === 'bottom-right',
-	];
-}
-
-/** Text size for a level: scaled with the note block width, small = 0.30×/12px cap, medium = 0.40×/16px, large = 0.52×/22px. */
-export function noteTextSize(mode: NoteSizeLevel, blockWidth: number): number {
-	const factor = mode === 'large' ? 0.52 : (mode === 'small' ? 0.30 : 0.40);
-	const max = mode === 'large' ? 22 : (mode === 'small' ? 12 : 16);
-	return Math.max(6, Math.min(blockWidth * factor, max));
-}
-
-/** Instrument icon edge length for a level: same level semantics as the text, floored at 5px. */
-export function noteIconSize(mode: NoteSizeLevel, blockWidth: number): number {
-	const factor = mode === 'large' ? 0.50 : (mode === 'small' ? 0.28 : 0.38);
-	const max = mode === 'large' ? 24 : (mode === 'small' ? 12 : 18);
-	return Math.max(5, Math.min(blockWidth * factor, max));
-}
-
-// ============ Minecraft blocks and keyboard mapping ============
-/** Standard Minecraft note block names (NBS instrument 0~19) as block ids, translated where they are drawn; the order must match the instrument index exactly. */
-export const NOTE_BLOCK_NAMES = [
-	'block.dirt', 'block.oakPlanks', 'block.stone', 'block.sand', 'block.glass', 'block.wool', 'block.clay', 'block.gold', 'block.packedIce', 'block.boneBlock',
-	'block.iron', 'block.soulSand', 'block.pumpkin', 'block.emerald', 'block.hayBale', 'block.glowstone',
-	'block.copper', 'block.exposedCopper', 'block.weatheredCopper', 'block.oxidizedCopper',
-] as const;
-
-/** Note block right-click count (0~23): one level per semitone from the base key, wrapping. */
-export function noteBlockClicks(pitchKey: number): number {
-	if (typeof pitchKey !== 'number' || !Number.isFinite(pitchKey)) return 0;
-	return ((pitchKey - KEY_WINDOW.low) % 24 + 24) % 24;
-}
-
+// ============ Keyboard mapping ============
 /** Keyboard piano mapping: NBS key → keyboard key name. */
 export const KEY_LABELS: Readonly<Record<number, string>> = {
 	36: 'Z', 37: 'S', 38: 'X', 39: 'D', 40: 'C', 41: 'V', 42: 'G', 43: 'B', 44: 'H', 45: 'N', 46: 'J', 47: 'M',

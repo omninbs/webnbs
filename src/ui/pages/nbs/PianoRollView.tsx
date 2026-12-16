@@ -10,19 +10,20 @@
  * its host invalidates it, and the host invalidates on the signals the surface reads.
  */
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '@/app/i18n';
 import { song } from '@/app/store/document';
 import { nbsView } from '@/app/store/nbsView';
 import { activeTrack, selectedNotes } from '@/app/store/selection';
 import { playing, position } from '@/app/store/transport';
 import { tool } from '@/app/store/tool';
-import { Icon } from '@/ui/primitives';
+import { IconButton } from '@/ui/primitives';
 import { mountRoll, type RollHandle } from './roll-mount';
 
 export function PianoRollView() {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const handle = useRef<RollHandle | null>(null);
+	const [collapsed, setCollapsed] = useState(false);
 
 	useEffect(() => {
 		if (!canvas.current) return;
@@ -60,17 +61,19 @@ export function PianoRollView() {
 	return (
 		<>
 			{nbsView.value.mode === 'global' && (
-				<button
-					class="track-panel-toggle"
+				<IconButton
+					class={`track-panel-toggle${collapsed ? ' collapsed' : ''}`}
 					id="track-panel-toggle"
+					icon="ChevronLeft"
 					title={t('perf.toggleTrackPanel')}
-					aria-label={t('perf.toggleTrackPanel')}
-					onClick={() => handle.current?.toggleTrackPanel()}
-				>
-					<Icon name="ChevronLeft" />
-				</button>
+					attrs={{ 'aria-expanded': !collapsed }}
+					onClick={() => {
+						const next = handle.current?.toggleTrackPanel();
+						if (next !== undefined) setCollapsed(next);
+					}}
+				/>
 			)}
-			<canvas id="piano-roll" ref={canvas} style="display:block;width:100%;height:100%" />
+			<canvas id="piano-roll" ref={canvas} />
 		</>
 	);
 }

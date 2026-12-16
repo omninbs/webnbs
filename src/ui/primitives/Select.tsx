@@ -1,59 +1,60 @@
 /**
- * In-place dropdown: a field-shaped button over a listbox, with no native popup.
+ * Blender dropdown field: a widget trigger over a root-mounted option list.
  *
- * The list is mounted at the document root with fixed coordinates, so an overflow container or a
- * dialog body never clips it and it scrolls independently of the panel; focus never leaves the
- * trigger, where arrows move the active option and Enter commits it. Escape, Tab and clicks
- * outside close without changing value.
+ * The list portals to the document root with fixed coordinates, so no scrolling container clips
+ * it; the trigger keeps focus while arrows move the active option and Enter commits. Options may
+ * carry icons, and the selected option shows a check marker. Escape, Tab and outside presses close
+ * without changing the value. Placement and disabled-option stepping are shared utilities.
  */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { ChevronDown } from 'lucide-preact';
-import type { ControlSize } from './types';
-import { cx } from './util';
+import type { IconName } from '@/app/icons';
+import { Icon } from './Icon';
+import { placePopup, type PopupPlacement } from './placement';
+import type { ControlSize, HtmlAttrs } from './types';
+import { cx, nextEnabledIndex } from './util';
 
 export interface SelectOption {
 	value: string;
 	label: string;
+	icon?: IconName;
 	disabled?: boolean;
 }
 
 export interface SelectProps {
+	id?: string;
 	value: string;
 	options: readonly SelectOption[];
 	onChange: (value: string) => void;
-	id?: string;
 	disabled?: boolean;
 	size?: ControlSize;
 	/** Use when there is no visible label beside the control. */
 	ariaLabel?: string;
+	title?: string;
 	/** Shown when the value matches no option. */
 	placeholder?: string;
 	class?: string;
 	style?: string;
+	attrs?: HtmlAttrs;
 }
 
-interface ListPlacement {
-	left: number;
-	top?: number;
-	bottom?: number;
-	minWidth: number;
-}
+type ListPlacement = PopupPlacement & { minWidth: number };
 
-export function Select(props: SelectProps) {
-	const {
-		value,
-		options,
-		onChange,
-		id,
-		disabled = false,
-		size,
-		ariaLabel,
-		placeholder = '-',
-		class: extra,
-		style,
-	} = props;
+export function Select({
+	id,
+	value,
+	options,
+	onChange,
+	disabled = false,
+	size = 'md',
+	ariaLabel,
+	title,
+	placeholder = '-',
+	class: extra,
+	style,
+	attrs,
+}: SelectProps) {
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const [placement, setPlacement] = useState<ListPlacement | null>(null);
@@ -63,6 +64,7 @@ export function Select(props: SelectProps) {
 	const listId = useId();
 	const selectedIndex = options.findIndex((option) => option.value === value);
 	const selected = options[selectedIndex] as SelectOption | undefined;
+	const hasIcons = options.some((option) => option.icon !== undefined);
 
 	useEffect(() => {
 		if (!open) return;
@@ -75,9 +77,22 @@ export function Select(props: SelectProps) {
 		return () => document.removeEventListener('pointerdown', onOutside);
 	}, [open]);
 
+	const place = (): ListPlacement | null => {
+		const next = placePopup(trigger.current, {
+			matchTrigger: true,
+			height: 240,
+			flipBelow: 180,
+			gap: 2,
+		});
+		return next ? { ...next, minWidth: next.minWidth ?? 0 } : null;
+	};
+
 	useLayoutEffect(() => {
 		if (!open) return;
-		const update = () => setPlacement(measure(trigger.current));
+		const update = () => {
+			const next = place();
+			if (next) setPlacement(next);
+		};
 		update();
 		window.addEventListener('resize', update);
 		window.addEventListener('scroll', update, true);
@@ -95,8 +110,13 @@ export function Select(props: SelectProps) {
 
 	function openList(): void {
 		if (disabled) return;
-		setActive(selectedIndex >= 0 ? selectedIndex : enabledIndex(options, -1, 1));
-		setPlacement(measure(trigger.current));
+		setActive(
+			selectedIndex >= 0
+				? selectedIndex
+				: nextEnabledIndex(options, -1, 1, (option) => option.disabled === true),
+		);
+		const next = place();
+		if (next) setPlacement(next);
 		setOpen(true);
 	}
 
@@ -125,19 +145,34 @@ export function Select(props: SelectProps) {
 		if (key === 'Escape') {
 			event.stopPropagation();
 			setOpen(false);
-		} else if (key === 'Enter' || key === ' ') choose(active);
-		else if (movement !== 0) setActive((current) => enabledIndex(options, current, movement));
-		else setActive(enabledIndex(options, key === 'Home' ? -1 : options.length, key === 'Home' ? 1 : -1));
+		} else if (key === 'Enter' || key === ' ') {
+			choose(active);
+		} else if (movement !== 0) {
+			setActive((current) =>
+				nextEnabledIndex(options, current, movement, (option) => option.disabled === true),
+			);
+		} else {
+			const from = key === 'Home' ? -1 : options.length;
+			const direction = key === 'Home' ? 1 : -1;
+			setActive(nextEnabledIndex(options, from, direction, (option) => option.disabled === true));
+		}
 	}
 
 	return (
-		<div ref={root} class={cx('p-select', size === 'sm' && 'p-control--sm', extra)} style={style} onKeyDown={onKeyDown}>
+		<div
+			{...attrs}
+			ref={root}
+			class={cx('p-select', size === 'sm' && 'p-control--sm', extra)}
+			style={style}
+			onKeyDown={onKeyDown}
+		>
 			<button
 				ref={trigger}
 				id={id}
 				type="button"
-				class="p-select-trigger"
-				disabled={disabled}
+				class="p-widget p-select-trigger"
+				title={title}
+				disabled={disabled || undefined}
 				aria-label={ariaLabel}
 				aria-haspopup="listbox"
 				aria-expanded={open}
@@ -146,9 +181,10 @@ export function Select(props: SelectProps) {
 				onClick={() => (open ? setOpen(false) : openList())}
 			>
 				<span class={cx('p-select-label', !selected && 'p-select-label--empty')}>
-					{selected ? selected.label : placeholder}
+					{selected?.icon ? <Icon name={selected.icon} size={14} class="p-select-icon" /> : null}
+					<span class="p-select-text">{selected ? selected.label : placeholder}</span>
 				</span>
-				<ChevronDown class="p-select-arrow" size={12} aria-hidden="true" />
+				<Icon name="ChevronDown" size={12} class="p-select-arrow" />
 			</button>
 			{open && placement
 				? createPortal(
@@ -170,16 +206,26 @@ export function Select(props: SelectProps) {
 									key={option.value}
 									id={`${listId}-${index}`}
 									role="option"
-									class={cx('p-select-option', index === active && 'is-active')}
+									class={cx(
+										'p-select-option',
+										index === active && 'is-active',
+										option.value === value && 'is-selected',
+									)}
 									aria-selected={option.value === value}
 									aria-disabled={option.disabled || undefined}
-									onPointerDown={(event) => {
-										event.preventDefault();
-										choose(index);
-									}}
+									onPointerDown={(event) => event.preventDefault()}
+									onClick={() => choose(index)}
 									onPointerEnter={() => setActive(index)}
 								>
-									{option.label}
+									{hasIcons ? (
+										<span class="p-select-option-icon">
+											{option.icon ? <Icon name={option.icon} size={14} /> : null}
+										</span>
+									) : null}
+									<span class="p-select-option-label">{option.label}</span>
+									{option.value === value ? (
+										<Icon name="Check" size={12} class="p-select-check" />
+									) : null}
 								</div>
 							))}
 						</div>,
@@ -188,27 +234,4 @@ export function Select(props: SelectProps) {
 				: null}
 		</div>
 	);
-}
-
-/** Places the list below the trigger unless the space above is the larger one. */
-function measure(trigger: HTMLButtonElement | null): ListPlacement | null {
-	if (!trigger) return null;
-	const rect = trigger.getBoundingClientRect();
-	const margin = 8;
-	const gap = 2;
-	const maxHeight = 240;
-	const below = window.innerHeight - rect.bottom;
-	const above = rect.top;
-	const flip = below < Math.min(maxHeight, 180) && above > below;
-	const minWidth = Math.min(rect.width, window.innerWidth - margin * 2);
-	const left = Math.min(Math.max(margin, rect.left), window.innerWidth - minWidth - margin);
-	if (flip) return { left, bottom: window.innerHeight - rect.top + gap, minWidth };
-	return { left, top: rect.bottom + gap, minWidth };
-}
-
-function enabledIndex(options: readonly SelectOption[], from: number, direction: number): number {
-	for (let index = from + direction; index >= 0 && index < options.length; index += direction) {
-		if (!options[index]?.disabled) return index;
-	}
-	return Math.min(Math.max(from, 0), options.length - 1);
 }

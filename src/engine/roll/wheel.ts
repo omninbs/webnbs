@@ -13,14 +13,13 @@
 
 import type { Roll, RollNote } from './roll';
 import { reportReject } from './hints';
-import { placementKey, placementRow } from './interaction-notes';
-import { KEY_CENTER, PAN_CENTER, PAN_MAX } from '@/core/song/types';
+import { isPlacementLayer, placementKey, placementRow } from './interaction-notes';
+import { clampVolumeLevel, GAIN_UNITY, volumeLevelFromGain, VOLUME_LEVEL_STEP } from '@/core/music/gain';
+import { clampPan, PAN_FRONT, PAN_ANGLE_STEP, type PanAngle } from '@/core/music/pan';
+import { KEY_CENTER } from '@/core/song/types';
 
 /** Merge window (ms) for one wheel pitch gesture; past it the scroll counts as a new gesture and records a fresh undo point. */
 const WHEEL_PITCH_UNDO_WINDOW = 700;
-
-/** Stereo step of one wheel notch while Alt and Shift are held. */
-const PAN_STEP = 5;
 
 /** Wheel delta that counts as one zoom stop; smaller trackpad deltas accumulate. */
 const WHEEL_ZOOM_NOTCH = 100;
@@ -93,8 +92,8 @@ export function _tryWheelPitchAdjust(
  * Shifts the pan of the selected notes under the pointer with Alt+Shift+wheel; returns whether the
  * scroll was consumed.
  *
- * The hovered note must already be selected, like the pitch wheel above. One notch is five steps of
- * the 0–200 stereo field, and the report names the hovered note's new position so the bubble shows
+ * The hovered note must already be selected, like the pitch wheel above. One notch moves PAN_ANGLE_STEP
+ * radians within -pi..pi, and the report names the hovered note's new psychological angle so the bubble shows
  * the value the user is listening to.
  */
 export function _tryWheelPanAdjust(
@@ -110,15 +109,15 @@ export function _tryWheelPanAdjust(
 		return true;
 	}
 	const dir = dy < 0 ? 1 : -1;
-	const changes: { id: string; pan: number }[] = [];
+	const changes: { id: string; pan: PanAngle }[] = [];
 	let hoveredPan = hover.pan;
 	let hoveredDelta = 0;
 	for (const id of Object.keys(roll.selectedNotes)) {
 		const idx = roll._findNoteById(id);
 		if (idx < 0) continue;
 		const note = roll.notes[idx];
-		const current = typeof note.pan === 'number' ? note.pan : PAN_CENTER;
-		const next = Math.max(0, Math.min(PAN_MAX, current + dir * PAN_STEP));
+		const current = typeof note.pan === 'number' ? note.pan : PAN_FRONT;
+		const next = clampPan(Math.round(clampPan(current + dir * PAN_ANGLE_STEP) * 100) / 100);
 		if (id === hover.id) hoveredPan = next;
 		if (next === current) continue;
 		note.pan = next;
@@ -127,7 +126,7 @@ export function _tryWheelPanAdjust(
 	}
 	if (changes.length > 0) {
 		roll._intents?.onSetPan?.(changes);
-		roll._intents?.onHint?.({ kind: 'pan', pan: hoveredPan, delta: hoveredDelta }, 'pointer');
+		roll._intents?.onHint?.({ kind: 'pan', panAngle: hoveredPan, deltaAngle: hoveredDelta }, 'pointer');
 		roll._fullRedrawNeeded = true;
 		roll.requestRender();
 	} else {
@@ -160,19 +159,19 @@ export function _onWheel(roll: Roll, e: WheelEvent): void {
 		reportReject(roll._intents, 'readOnly', 'pointer');
 		return;
 	}
-	// Track info bar volume knob: the wheel nudges it by ±2
+	// Track volume knob: the wheel nudges the sensory volume level by a fixed step
 	if (!readOnly) {
 		const hit = roll._hitTestTrackPanel?.(e.offsetX, e.offsetY);
-		if (hit && hit.type === 'volume') {
+		if (hit && hit.type === 'volumeKnob') {
 			const info = roll.getTrackInfo(hit.layer);
-			const current = info.volume !== undefined ? info.volume : 100;
-			const val = Math.max(0, Math.min(100, current + (dy > 0 ? -2 : 2)));
-			if (val === current) {
+			const current = volumeLevelFromGain(info.gain ?? GAIN_UNITY);
+			const next = clampVolumeLevel(current + (dy > 0 ? -2 * VOLUME_LEVEL_STEP : 2 * VOLUME_LEVEL_STEP));
+			if (next === current) {
 				reportReject(roll._intents, 'limit', 'pointer');
 				return;
 			}
-			roll._intents?.onVolumeChangeStart?.(hit.layer);
-			roll._commitTrackVolume?.(hit.layer, val);
+			roll._intents?.onTrackGainChangeStart?.(hit.layer);
+			roll._commitTrackVolumeLevel?.(hit.layer, next);
 			return;
 		}
 	}
@@ -241,7 +240,7 @@ export function _paintStroke(roll: Roll, x: number, y: number, isStart: boolean)
 	const brushTick = roll._screenToTickNearest(x);
 	const brushLayer = placementRow(roll, y);
 	const brushKey = placementKey(roll);
-	if (brushLayer < 0 || brushLayer >= roll.trackCount) {
+	if (!isPlacementLayer(roll, brushLayer)) {
 		reportReject(roll._intents, 'outOfRange', 'pointer');
 		return;
 	}

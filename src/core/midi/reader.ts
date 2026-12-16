@@ -40,6 +40,8 @@ export interface MidiTrack {
 	notes: MidiNote[];
 	/** Program in force per channel, `-1` where the track never changed it. */
 	programs: number[];
+	/** First CC10 pan value per channel, `-1` where the track sent none. */
+	pans: number[];
 }
 
 /** A tempo meta event, in microseconds per quarter note. */
@@ -81,6 +83,7 @@ const SYSEX_STATUS = 0xf0;
 const SYSEX_ESCAPE_STATUS = 0xf7;
 const META_TRACK_NAME = 0x03;
 const META_END_OF_TRACK = 0x2f;
+const CONTROLLER_PAN = 10;
 const META_TEMPO = 0x51;
 const META_TIME_SIGNATURE = 0x58;
 const TEMPO_META_BYTES = 3;
@@ -159,6 +162,7 @@ interface TrackState {
 	name: string;
 	notes: MidiNote[];
 	programs: number[];
+	pans: number[];
 	sounding: Map<number, SoundingNote>;
 	collected: Collected;
 	ended: boolean;
@@ -180,7 +184,7 @@ function readTrack(cursor: MidiCursor, end: number, collected: Collected): MidiT
 	cursor.skip(end - cursor.position());
 	flushSounding(state);
 	state.notes.sort((left, right) => left.tick - right.tick || left.note - right.note || left.channel - right.channel);
-	return { name: state.name, notes: state.notes, programs: state.programs };
+	return { name: state.name, notes: state.notes, programs: state.programs, pans: state.pans };
 }
 
 function createTrackState(collected: Collected): TrackState {
@@ -190,6 +194,7 @@ function createTrackState(collected: Collected): TrackState {
 		name: '',
 		notes: [],
 		programs: new Array<number>(CHANNEL_COUNT).fill(-1),
+		pans: new Array<number>(CHANNEL_COUNT).fill(-1),
 		sounding: new Map(),
 		collected,
 		ended: false,
@@ -234,11 +239,18 @@ function readChannelEvent(
 			return;
 		}
 		case 0xa0:
-		case 0xb0:
 		case 0xe0:
 			next();
 			next();
 			return;
+		case 0xb0: {
+			const controller = next();
+			const value = next();
+			if (controller === CONTROLLER_PAN && state.pans[channel] < 0) {
+				state.pans[channel] = Math.min(value, DATA_BYTE_MAX);
+			}
+			return;
+		}
 		case 0xc0:
 			setProgram(state, channel, next());
 			return;

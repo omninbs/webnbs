@@ -11,7 +11,9 @@
  */
 
 import type { Timebase } from '@/core/music';
-import { RULER_BAR_HEIGHT, getConfig, getTimelineBarHeight, type RollConfig } from './config';
+import { GAIN_UNITY, type Gain } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
+import { getConfig, type RollConfig } from './config';
 import { type Register, vanillaRegisters } from '@/core/music/register';
 import type { MarqueeRect, SelectionMode } from './marquee';
 import type { PanelLabel } from './panel-labels';
@@ -30,11 +32,25 @@ import {
 	type LyricLane,
 	type RollViewMethods,
 	type RowLayout,
-	type TimelineMapMode,
 	type TrackAnimState,
 } from './view';
 
 // ============ Data model ============
+/** One placed clip block on its derived display row; its span is derived from the source track extent. */
+export interface RollClip {
+	id: string;
+	/** Track-local tick where the source track's tick 0 lands. */
+	tick: number;
+	/** Derived extent length in ticks. */
+	length: number;
+	/** Derived display row. */
+	layer: number;
+	/** Source track id. */
+	source: number;
+	/** Source track display name. */
+	name: string;
+}
+
 /** One note on the canvas: `layer` is its current display row, not a persisted layer; `id` ties it to the document. */
 export interface RollNote {
 	id?: string;
@@ -42,8 +58,8 @@ export interface RollNote {
 	layer: number;
 	instrument: number;
 	key: number;
-	velocity: number;
-	pan: number;
+	gain: Gain;
+	pan: PanAngle;
 	pitch: number;
 	/** Detune in cents; optional so a surface that has no detune keeps the default voice. */
 	detune?: number;
@@ -53,7 +69,7 @@ export interface RollNote {
  * One display row as the app last pushed it.
  *
  * A track group's first row carries the track's identity and spans all its derived rows;
- * continuation rows only carry shared mix state for masks and soloing. Names, mute and volume are
+ * continuation rows only carry shared mix state for masks and soloing. Names, mute and gain are
  * document state; `solo` is the session's solo set mirrored onto rows, and only the app writes it,
  * so the roll never owns a solo of its own.
  */
@@ -61,7 +77,7 @@ export interface TrackInfo {
 	name: string;
 	muted: boolean;
 	solo: boolean;
-	volume: number;
+	gain: Gain;
 	/** A separator or non-editable row: painted blank and never hit-tested. */
 	readOnly?: boolean;
 	/** Number of consecutive rows covered by this track group's panel; one by default. */
@@ -97,16 +113,6 @@ export interface PlayHighlight {
 	duration: number;
 }
 
-/** Follow mode: by page / by tick / by frame. */
-export type FollowMode = 'page' | 'tick' | 'frame';
-
-/** Follow state: whether it is on, the mode, and whether the playhead is centre-locked. */
-export interface FollowState {
-	enabled: boolean;
-	mode: FollowMode;
-	centered: boolean;
-}
-
 // ============ Construction ============
 /** The piano roll canvas. */
 export class Roll {
@@ -116,6 +122,8 @@ export class Roll {
 
 	// ---- Data ----
 	notes: RollNote[] = [];
+	/** Placed track clips on their derived display rows; painted behind notes. */
+	clips: RollClip[] = [];
 	/** Registers of the song's instruments, pushed by the app with the notes, so paint asks the note's own instrument. */
 	registers: ReadonlyMap<number, Register> = vanillaRegisters();
 	selectedNotes: Record<string, boolean> = {};
@@ -161,6 +169,7 @@ export class Roll {
 	_staticLayerZoom = -1;
 	_staticLayerZoomY = -1;
 	_staticLayerTrackCount = -1;
+	_staticLayerNewTrackStart = -2;
 	_staticLayerTotalTicks = -1;
 	_staticLayerWidth = -1;
 	_staticLayerHeight = -1;
@@ -179,7 +188,6 @@ export class Roll {
 	/** Selection at the moment the marquee started; add/subtract are applied against this snapshot. */
 	_selectBase: Record<string, boolean> = {};
 	/** Template voice captured when an empty click clears the selection, so the click still places with the selected note's voice. */
-	_pendingTemplate: { key: number; instrument: number } | null = null;
 
 	// ---- Mouse/touch gesture state (read by the drag tests) ----
 	_mouseDown = false;
@@ -202,7 +210,7 @@ export class Roll {
 	_isDraggingProgressBar = false;
 	_isTimelineDrag = false;
 	_isDraggingTrack = false;
-	_volumeKnobDrag: Record<string, unknown> | null = null;
+	_trackVolumeKnobDrag: Record<string, unknown> | null = null;
 	_lyricDrag: Record<string, unknown> | null = null;
 	_audioDrag: Record<string, unknown> | null = null;
 	_segDrag: Record<string, unknown> | null = null;
@@ -242,7 +250,7 @@ export class Roll {
 
 	// ---- Authoring aids / hover preview ----
 	assistConfig: unknown = null;
-	_hoverSustainCells: { tick: number; layer: number; velocity: number }[] | null = null;
+	_hoverSustainCells: { tick: number; layer: number; gain: Gain }[] | null = null;
 	_findHighlightId: string | null = null;
 
 	// ---- Playhead / region ----
@@ -266,10 +274,6 @@ export class Roll {
 	regionStart = -1;
 	regionEnd = -1;
 
-	// ---- Playback follow (set by the app layer) ----
-	followProgress = true;
-	followMode: FollowMode = 'frame';
-
 	// ---- Lyric annotations ----
 	lyricTicks: LyricClip[] = [];
 	lyricLanes: LyricLane[] = [];
@@ -277,16 +281,7 @@ export class Roll {
 	lyricSelectedIds: string[] = [];
 	DEFAULT_LYRIC_DURATION = 4;
 
-	// ---- Timeline bar / track group annotations ----
-	/** Note minimap vertical mapping: 'pitch' by pitch / 'track' by track position. */
-	timelineMapMode: TimelineMapMode = 'track';
-	/** Timeline bar position: false = top (default) / true = bottom. */
-	timelineAtBottom = false;
-	_tlHeight: number;
-	/** Bottom reserve height (px): with the piano keyboard expanded, the bottom timeline bar gives way to the area above the keyboard. */
-	_kbReserve = 0;
-	_baseTimelineHeight: number;
-	_lyricLaneBase: number | null = null;
+	// ---- Timeline minimap ----
 	_miniMapDirty = true;
 
 	// ---- Audio lanes ----
@@ -318,18 +313,13 @@ export class Roll {
 	_currentPanelWidth: number;
 	_trackNameInput: { remove(): void } | null = null;
 
-	// ---- Panel opacity (0-1, 1 = opaque) ----
-	panelAlpha = 1;
-	trackPanelAlpha = 1;
-	/** Grid opacity (0 = opaque, 1 = fully transparent). */
-	gridOpacity = 0;
-	volumeOpacityEnabled = false;
+	// ---- Panel display options ----
 	trackHighlightEnabled = false;
-	trackHighlightColorEnabled = true;
-	trackHighlightPositionMode: 'pitch' | 'volume' = 'pitch';
 
-	// ---- Dynamic row count (derived layers + separators) / full-redraw flag ----
+	// ---- Dynamic row count (derived layers, growth rows, extra new-track row) / full-redraw flag ----
 	trackCount = 1;
+	/** Row index of Global view's extra new-track row (and open tail), or -1 when there is none. */
+	newTrackStart = -1;
 
 	/** Currently selected pitch (piano keyboard); -1 means none. */
 	_selectedKey = -1;
@@ -341,14 +331,11 @@ export class Roll {
 
 	constructor(canvas: HTMLCanvasElement) {
 		this.canvas = canvas;
-		const ctx = canvas.getContext('2d', { alpha: true });
+		const ctx = canvas.getContext('2d', { alpha: false });
 		if (!ctx) throw new Error('Roll: 2D context unavailable');
 		this.ctx = ctx;
 		this._cfg = getConfig();
 		this.zoom = this._cfg.defaultZoom;
-
-		this._tlHeight = getTimelineBarHeight() + RULER_BAR_HEIGHT;
-		this._baseTimelineHeight = this._cfg.timelineHeight;
 
 		const isDesktop = detectDesktop();
 		const defaultPanelW = this._cfg.sidePanelWidth;
@@ -390,36 +377,15 @@ export class Roll {
 		return this.playheadTick != null ? this.playheadTick : 0;
 	}
 
-	/**
-	 * Follow state: whether it is on, which mode follows, and whether the playhead is centre-locked.
-	 *
-	 * The app layer writes the fields; the engine does not read app state.
-	 */
-	_followState(): FollowState {
-		const enabled = this.followProgress !== false;
-		const mode = this.followMode;
-		return { enabled: enabled, mode: mode, centered: enabled && mode !== 'page' };
-	}
-
 	/** Centred follow target scrollX: the playhead is pinned at the left third of the visible area. */
-	_followScrollTarget(tick: number, w: number, pw: number, cellW: number, mode: FollowMode): number {
+	_followScrollTarget(tick: number, w: number, pw: number, cellW: number): number {
 		const visible = w - pw;
 		const playheadX = pw + visible / 3;
-		// Tick mode quantises to whole ticks, frame mode stays continuous
-		const t = mode === 'tick' ? Math.floor(tick) : tick;
-		const target = t * cellW + pw - playheadX;
+		const target = tick * cellW + pw - playheadX;
 		return Math.max(this._getMinScrollX(), Math.min(target, this._getMaxScrollX()));
 	}
 
-	/** Page follow target scrollX: the visible content width is one page, aligned page-wise (like turning pages). */
-	_pageScrollTarget(tick: number, w: number, pw: number, cellW: number): number {
-		const pageW = Math.max(1, w - pw);
-		const x = tick * cellW;
-		const target = pageW * Math.floor(x / pageW);
-		return Math.max(this._getMinScrollX(), Math.min(target, this._getMaxScrollX()));
-	}
-
-	/** Called every frame: sets scrollX from the follow switch and follow mode. */
+	/** Called every frame while playing: keeps the playhead centre-locked unless the user is looking around. */
 	_applyPlaybackAutoScroll(): void {
 		if (!this.isPlaying) return;
 		// The user is dragging to look around during playback (pan / progress bar): pause the auto-scroll
@@ -428,22 +394,9 @@ export class Roll {
 		const pw = this._editOriginX();
 		const cellW = this._cfg.cellW * this._zoomX();
 		if (!(w > 0) || !(cellW > 0)) return;
-		const fs = this._followState();
 		const tick = this._getDisplayTick();
 		if (!Number.isFinite(tick)) return;
-		// Follow off: turn a page only when the playhead leaves the visible area, bringing it back into view
-		if (!fs.enabled) {
-			const screenX = tick * cellW - this.scrollX + pw;
-			if (screenX < pw || screenX > w) {
-				this.scrollX = this._pageScrollTarget(tick, w, pw, cellW);
-				this._fullRedrawNeeded = true;
-			}
-			return;
-		}
-		// Follow on: centred follow pins the playhead, page follow turns pages like a book
-		const target = fs.centered
-			? this._followScrollTarget(tick, w, pw, cellW, fs.mode)
-			: this._pageScrollTarget(tick, w, pw, cellW);
+		const target = this._followScrollTarget(tick, w, pw, cellW);
 		if (Math.abs(target - this.scrollX) > 0.01) {
 			this.scrollX = target;
 			this._fullRedrawNeeded = true;
@@ -549,6 +502,18 @@ export class Roll {
 		this.render();
 	}
 
+	/** Replaces the placed clip blocks (derived view snapshot; ids stay stable for labels). */
+	setClipsData(clips: RollClip[] | null | undefined): void {
+		const next: RollClip[] = [];
+		for (const clip of clips || []) {
+			if (!clip || !Number.isFinite(clip.tick) || !Number.isFinite(clip.length) || !Number.isFinite(clip.layer)) continue;
+			next.push({ ...clip });
+		}
+		this.clips = next;
+		this._fullRedrawNeeded = true;
+		this.render();
+	}
+
 	/** Current note list (callers copy it if they need a read-only view). */
 	getNotes(): RollNote[] {
 		return this.notes;
@@ -569,7 +534,7 @@ export class Roll {
 	/** Gets track info, falling back to default row info when unset. */
 	getTrackInfo(layer: number): TrackInfo {
 		return this.trackInfo[layer]
-			|| { name: 'Track ' + (layer + 1), muted: false, solo: false, volume: 100 };
+			|| { name: 'Track ' + (layer + 1), muted: false, solo: false, gain: GAIN_UNITY };
 	}
 
 	/** Switches the tool mode; leaving performance mode clears the performance track selection. */

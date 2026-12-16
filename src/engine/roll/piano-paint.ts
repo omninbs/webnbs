@@ -1,10 +1,10 @@
 /**
- * The piano view painter: one pass from the live scene to the grid, the gutter and the velocity lane.
+ * The piano view painter: one pass from the live scene to the grid, the gutter and the note-volume lane.
  *
  * The scene is the only thing the painter reads — the snapshot the shell pushed, the camera, the
  * surface extents and the feedback the gesture machine publishes — so a frame never depends on when
  * it runs. Nothing is written back except the expired entries of the flash map and the painter's own
- * mark for the velocity lane, which leaves the view the only writer of the state it owns.
+ * mark for the note-volume lane, which leaves the view the only writer of the state it owns.
  *
  * Painting and hit testing share one mapping, so the cell a press falls in is always the cell the
  * grid drew.
@@ -12,6 +12,7 @@
 
 import { instrumentColor } from '@/core/song/palette';
 import { contentLength, contentStart } from '@/core/song/song';
+import { volumeLevelFromGain, type VolumeLevel } from '@/core/music/gain';
 import { TICKS_PER_BEAT } from '@/core/music';
 import type { Timebase } from '@/core/music';
 import { registerOf, rowOf } from '@/core/music/register';
@@ -33,7 +34,7 @@ import {
 	octaveBottomY,
 	pitchClass,
 	tickToX,
-	velocityAlpha,
+	volumeLevelAlpha,
 	visibleTicks,
 	whiteKeyHeight,
 	xToTick,
@@ -90,13 +91,13 @@ const BLACK_LIT_ALPHA = 0.6;
 const BLACK_LIT = '168, 85, 247';
 const PLAYHEAD = '#4772b3';
 const ACCENT = '#5b86c9';
-const VEL_BG = '#222222';
-const VEL_GRID = 'rgba(255, 255, 255, 0.055)';
-const VEL_LINE = 'rgba(242,242,242, 0.85)';
-const VEL_HANDLE = '#f2f2f2';
-const VEL_LINE_SELECTED = '#5b86c9';
-const VEL_HANDLE_SELECTED = '#99c6ff';
-const VEL_LABEL = 'rgba(242,242,242, 0.5)';
+const VOLUME_LANE_BG = '#222222';
+const VOLUME_LANE_GRID = 'rgba(255, 255, 255, 0.055)';
+const VOLUME_LANE_LINE = 'rgba(242,242,242, 0.85)';
+const VOLUME_LANE_HANDLE = '#f2f2f2';
+const VOLUME_LANE_LINE_SELECTED = '#5b86c9';
+const VOLUME_LANE_HANDLE_SELECTED = '#99c6ff';
+const VOLUME_LANE_LABEL = 'rgba(242,242,242, 0.5)';
 
 /** Transient feedback the gesture machine publishes and the painter draws over the notes. */
 export interface PianoPreview {
@@ -136,7 +137,7 @@ export interface PianoScene {
 	readOnly: boolean;
 	camera: PianoCamera;
 	size: SurfaceSize;
-	velocitySize: SurfaceSize;
+	volumeLaneSize: SurfaceSize;
 	/** The rows the song's registers cover; the keyboard draws them and dims the rest. */
 	span: AxisSpan;
 	index: NoteIndex;
@@ -146,8 +147,8 @@ export interface PianoScene {
 	/** Rows whose note is sounding, with the moment it started and the length of its sample. */
 	flashes: Map<number, PianoLight>;
 	preview: PianoPreview;
-	/** Velocity the lane previews while a drag runs, by note id. */
-	velocity: Map<number, number>;
+	/** Sensory volume level the lane previews while a drag runs, by note id. */
+	volumePreview: Map<number, VolumeLevel>;
 }
 
 /** One frame's worth of tiny blocks sharing a fill tone, accumulated into a single path. */
@@ -157,33 +158,33 @@ interface BlockBatch {
 	alpha: number;
 }
 
-/** The painter: one frame per call, plus the mark that keeps the velocity lane honest. */
+/** The painter: one frame per call, plus the mark that keeps the note-volume lane honest. */
 export interface PianoPainter {
 	/** Draws the scene and reports whether a lit row still needs the next frame. */
 	paint(now: number): boolean;
-	/** Marks the velocity lane stale, so the next frame redraws it. */
-	invalidateVelocity(): void;
+	/** Marks the note-volume lane stale, so the next frame redraws it. */
+	invalidateVolumeLane(): void;
 }
 
 export function createPianoPainter(
 	canvas: HTMLCanvasElement,
-	velocityCanvas: HTMLCanvasElement,
+	volumeCanvas: HTMLCanvasElement,
 	scene: PianoScene,
 ): PianoPainter {
 	const context = canvas.getContext('2d');
-	const velocityContext = velocityCanvas.getContext('2d');
+	const volumeContext = volumeCanvas.getContext('2d');
 	if (!context) throw new Error('piano view requires a 2d canvas context');
-	if (!velocityContext) throw new Error('piano view requires a 2d velocity context');
+	if (!volumeContext) throw new Error('piano view requires a 2d note-volume context');
 	const ctx: CanvasRenderingContext2D = context;
-	const velCtx: CanvasRenderingContext2D = velocityContext;
-	let velocityDirty = true;
+	const volumeCtx: CanvasRenderingContext2D = volumeContext;
+	let volumeLaneDirty = true;
 
 	const inFocus = (note: Note): boolean => focuses(scopeOf(scene), note);
 
 	return {
 		paint,
-		invalidateVelocity() {
-			velocityDirty = true;
+		invalidateVolumeLane() {
+			volumeLaneDirty = true;
 		},
 	};
 
@@ -213,7 +214,7 @@ export function createPianoPainter(
 		paintKeyboard(lights);
 		paintRuler();
 		paintRegisterDim();
-		paintVelocity();
+		paintVolumeLane();
 		return flashes.size > 0;
 	}
 
@@ -244,7 +245,7 @@ export function createPianoPainter(
 		ctx.restore();
 	}
 
-	/** Dims the lead-in left of tick 0: grid, ruler and velocity lane mark it the same way, under the notes. */
+	/** Dims the lead-in left of tick 0: grid, ruler and note-volume lane mark it the same way, under the notes. */
 	function paintOriginShade(): void {
 		const { camera, size } = scene;
 		const x = tickToX(camera, 0);
@@ -377,14 +378,17 @@ export function createPianoPainter(
 		return { x, y, width, count, alpha: inFocus(note) ? 1 : 0.35 };
 	}
 
-	/** Draws a count pill over a cell holding more than one note. */
+	/** Draws a count pill with a stacked-note icon over a cell holding more than one note. */
 	function paintMultiplicity(marker: { x: number; y: number; width: number; count: number; alpha: number }): void {
 		const { size } = scene;
-		const text = `x${marker.count}`;
+		const label = String(marker.count);
 		ctx.save();
 		ctx.globalAlpha = marker.alpha;
 		ctx.font = 'bold 9px "Segoe UI", system-ui, sans-serif';
-		const width = Math.max(14, ctx.measureText(text).width + 6);
+		const iconW = 7;
+		const gap = 3;
+		const textW = ctx.measureText(label).width;
+		const width = Math.max(16, iconW + gap + textW + 5);
 		const height = 12;
 		const x = clamp(marker.x + marker.width - width, KEYBOARD_WIDTH + 1, size.width - width - 1);
 		const y = clamp(marker.y + 1, RULER_HEIGHT + 1, size.height - height - 1);
@@ -393,10 +397,18 @@ export function createPianoPainter(
 		ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
 		ctx.lineWidth = 1;
 		ctx.strokeRect(x + 0.5, y + 0.5, Math.max(0, width - 1), height - 1);
+		const ix = x + 4;
+		const iy = y + Math.round((height - 7) / 2);
+		ctx.strokeStyle = '#f2f2f2';
+		ctx.strokeRect(ix + 2.5, iy + 0.5, 4, 4);
+		ctx.fillStyle = 'rgba(12, 12, 12, 1)';
+		ctx.fillRect(ix + 0.5, iy + 2.5, 4, 4);
+		ctx.strokeStyle = '#f2f2f2';
+		ctx.strokeRect(ix + 0.5, iy + 2.5, 4, 4);
 		ctx.fillStyle = '#f2f2f2';
-		ctx.textAlign = 'center';
+		ctx.textAlign = 'left';
 		ctx.textBaseline = 'middle';
-		ctx.fillText(text, x + width / 2, y + height / 2 + 0.5);
+		ctx.fillText(label, ix + iconW + gap, y + height / 2 + 0.5);
 		ctx.restore();
 	}
 
@@ -412,7 +424,7 @@ export function createPianoPainter(
 		const width = Math.max(camera.pxPerTick, 4);
 		if (x + width < KEYBOARD_WIDTH || x > size.width) return;
 		if (y + camera.pxPerKey < RULER_HEIGHT || y > size.height) return;
-		const alpha = velocityAlpha(note.velocity) * (inFocus(note) ? 1 : 0.24);
+		const alpha = volumeLevelAlpha(volumeLevelFromGain(note.gain)) * (inFocus(note) ? 1 : 0.24);
 		const blockWidth = Math.max(3, width - 2);
 		const blockHeight = Math.max(4, camera.pxPerKey - 2);
 		// A note outside its own register keeps its block and goes red even as a sliver, so a
@@ -464,7 +476,7 @@ export function createPianoPainter(
 		ctx.fillRect(bx + 1, by + 1, Math.max(0, bw - 2), 1);
 		ctx.globalAlpha = alpha;
 		if (bw >= 22 && bh >= 12) {
-			const text = pitchClassLabel(rowOf(key), { octave: true });
+			const text = pitchClassLabel(rowOf(key));
 			ctx.fillStyle = illegal ? ILLEGAL_TEXT : readableOn(instrumentColor(instrument));
 			ctx.textAlign = 'left';
 			ctx.textBaseline = 'middle';
@@ -584,7 +596,7 @@ export function createPianoPainter(
 			if (level > 0.01) paintKeyLight(0, face.y, KEYBOARD_WIDTH, face.h, level * WHITE_LIT_ALPHA, KEY_LIT);
 			// Beyond the song's key range the row is still a key, but it has no pitch to name.
 			if (key < KEY_MIN || key > KEY_MAX) continue;
-			const text = pitchClassLabel(rowOf(key), { octave: true });
+			const text = pitchClassLabel(rowOf(key));
 			ctx.font = `${isCKey(key) ? 'bold ' : ''}9px "Segoe UI", system-ui, sans-serif`;
 			ctx.fillStyle = KEY_TEXT;
 			ctx.fillText(text, KEYBOARD_WIDTH - 5, Math.round(face.y + face.h / 2) + 0.5);
@@ -602,7 +614,7 @@ export function createPianoPainter(
 			ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
 			ctx.fillRect(0, face.y, Math.max(0, blackWidth - 1), 1);
 			if (face.h >= 11 && key >= KEY_MIN && key <= KEY_MAX) {
-				const text = pitchClassLabel(rowOf(key), { octave: true });
+				const text = pitchClassLabel(rowOf(key));
 				ctx.font = '9px "Segoe UI", system-ui, sans-serif';
 				ctx.fillStyle = KEY_TEXT_LIGHT;
 				ctx.fillText(text, blackWidth - 4, Math.round(face.y + face.h / 2) + 0.5);
@@ -699,58 +711,58 @@ export function createPianoPainter(
 		return 8;
 	}
 
-	/** Velocity lane: a fine stem with a square handle per note. */
-	function paintVelocity(): void {
-		if (!velocityDirty) return;
-		velocityDirty = false;
-		const { camera, dpr, labels, selection, velocitySize, song, velocity } = scene;
-		if (velocitySize.width <= 0 || velocitySize.height <= 0) return;
-		velCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-		velCtx.clearRect(0, 0, velocitySize.width, velocitySize.height);
-		velCtx.fillStyle = VEL_BG;
-		velCtx.fillRect(0, 0, velocitySize.width, velocitySize.height);
+	/** Note-volume lane: a fine stem with a square handle per note. */
+	function paintVolumeLane(): void {
+		if (!volumeLaneDirty) return;
+		volumeLaneDirty = false;
+		const { camera, dpr, labels, selection, volumeLaneSize, song, volumePreview } = scene;
+		if (volumeLaneSize.width <= 0 || volumeLaneSize.height <= 0) return;
+		volumeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		volumeCtx.clearRect(0, 0, volumeLaneSize.width, volumeLaneSize.height);
+		volumeCtx.fillStyle = VOLUME_LANE_BG;
+		volumeCtx.fillRect(0, 0, volumeLaneSize.width, volumeLaneSize.height);
 		const originX = tickToX(camera, 0);
 		if (originX > KEYBOARD_WIDTH) {
-			velCtx.fillStyle = ORIGIN_SHADE;
-			velCtx.fillRect(KEYBOARD_WIDTH, 0, Math.min(originX, velocitySize.width) - KEYBOARD_WIDTH, velocitySize.height);
+			volumeCtx.fillStyle = ORIGIN_SHADE;
+			volumeCtx.fillRect(KEYBOARD_WIDTH, 0, Math.min(originX, volumeLaneSize.width) - KEYBOARD_WIDTH, volumeLaneSize.height);
 		}
 
-		velCtx.fillStyle = VEL_LABEL;
-		velCtx.font = '9px "Segoe UI", system-ui, sans-serif';
-		velCtx.textAlign = 'left';
-		velCtx.textBaseline = 'middle';
-		velCtx.fillText(labels.velocity, 6, 12);
+		volumeCtx.fillStyle = VOLUME_LANE_LABEL;
+		volumeCtx.font = '9px "Segoe UI", system-ui, sans-serif';
+		volumeCtx.textAlign = 'left';
+		volumeCtx.textBaseline = 'middle';
+		volumeCtx.fillText(labels.noteVolume, 6, 12);
 
 		const top = 18;
-		const bottom = Math.max(top + 4, velocitySize.height - 6);
-		velCtx.strokeStyle = VEL_GRID;
-		velCtx.beginPath();
-		velCtx.moveTo(KEYBOARD_WIDTH, bottom - (bottom - top) * 0.5 + 0.5);
-		velCtx.lineTo(velocitySize.width, bottom - (bottom - top) * 0.5 + 0.5);
-		velCtx.stroke();
+		const bottom = Math.max(top + 4, volumeLaneSize.height - 6);
+		volumeCtx.strokeStyle = VOLUME_LANE_GRID;
+		volumeCtx.beginPath();
+		volumeCtx.moveTo(KEYBOARD_WIDTH, bottom - (bottom - top) * 0.5 + 0.5);
+		volumeCtx.lineTo(volumeLaneSize.width, bottom - (bottom - top) * 0.5 + 0.5);
+		volumeCtx.stroke();
 
 		for (const note of song.notes) {
 			if (!inFocus(note)) continue;
 			const x = Math.round(tickToX(camera, note.tick)) + 0.5;
-			if (x < KEYBOARD_WIDTH || x > velocitySize.width) continue;
-			const amount = velocity.get(note.id) ?? note.velocity;
-			const y = bottom - (bottom - top) * clamp(amount, 0, 200) / 200;
+			if (x < KEYBOARD_WIDTH || x > volumeLaneSize.width) continue;
+			const volumeLevel = volumePreview.get(note.id) ?? volumeLevelFromGain(note.gain);
+			const y = bottom - (bottom - top) * clamp(volumeLevel, 0, 1);
 			const selected = selection.has(note.id);
-			velCtx.strokeStyle = selected ? VEL_LINE_SELECTED : VEL_LINE;
-			velCtx.lineWidth = 1;
-			velCtx.beginPath();
-			velCtx.moveTo(x, bottom);
-			velCtx.lineTo(x, y);
-			velCtx.stroke();
-			velCtx.fillStyle = selected ? VEL_HANDLE_SELECTED : VEL_HANDLE;
-			velCtx.fillRect(x - 2.5, y - 3, 5, 6);
+			volumeCtx.strokeStyle = selected ? VOLUME_LANE_LINE_SELECTED : VOLUME_LANE_LINE;
+			volumeCtx.lineWidth = 1;
+			volumeCtx.beginPath();
+			volumeCtx.moveTo(x, bottom);
+			volumeCtx.lineTo(x, y);
+			volumeCtx.stroke();
+			volumeCtx.fillStyle = selected ? VOLUME_LANE_HANDLE_SELECTED : VOLUME_LANE_HANDLE;
+			volumeCtx.fillRect(x - 2.5, y - 3, 5, 6);
 		}
 
-		velCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
-		velCtx.beginPath();
-		velCtx.moveTo(KEYBOARD_WIDTH + 0.5, 0);
-		velCtx.lineTo(KEYBOARD_WIDTH + 0.5, velocitySize.height);
-		velCtx.stroke();
+		volumeCtx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+		volumeCtx.beginPath();
+		volumeCtx.moveTo(KEYBOARD_WIDTH + 0.5, 0);
+		volumeCtx.lineTo(KEYBOARD_WIDTH + 0.5, volumeLaneSize.height);
+		volumeCtx.stroke();
 	}
 }
 

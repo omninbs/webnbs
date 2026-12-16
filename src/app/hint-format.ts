@@ -25,33 +25,27 @@ function bodyOf(hint: RollHint): HintBody {
 				key: 'roll.move',
 				icon: 'Move',
 				label: t('hint.move'),
-				value: `${signed(hint.deltaTick)} ${t('hint.tickUnit')} · ${signed(hint.deltaRow)} ${hint.rowKind === 'track' ? t('hint.trackUnit') : t('hint.keyUnit')}`,
+				value: `${signed(hint.deltaTick)} ${t('hint.tickUnit')} | ${signed(hint.deltaRow)} ${hint.rowKind === 'track' ? t('hint.trackUnit') : t('hint.keyUnit')}`,
 				tone: toneOf(hint.deltaTick),
 			};
 		case 'pan':
 			return {
 				key: 'roll.pan',
-				icon: panIcon(hint.delta),
+				icon: panIcon(hint.deltaAngle),
 				label: t('hint.pan'),
-				value: String(hint.pan),
-				tone: toneOf(hint.delta),
+				value: `${hint.panAngle.toFixed(2)} ${t('unit.rad')}`,
+				tone: toneOf(hint.deltaAngle),
 			};
-		case 'volume':
+		case 'volume': {
+			const track = hint.target === 'track';
 			return {
-				key: 'roll.volume',
-				icon: hint.delta < 0 ? 'Volume1' : 'Volume2',
-				label: t('hint.volume'),
-				value: String(hint.volume),
-				tone: toneOf(hint.delta),
+				key: track ? 'roll.trackVolume' : 'roll.noteVolume',
+				icon: track ? (hint.deltaVolumeLevel < 0 ? 'Volume1' : 'Volume2') : 'Gauge',
+				label: t(track ? 'hint.trackVolume' : 'hint.noteVolume'),
+				value: `${Math.round(hint.volumeLevel * 100)}%`,
+				tone: toneOf(hint.deltaVolumeLevel),
 			};
-		case 'velocity':
-			return {
-				key: 'roll.velocity',
-				icon: 'Gauge',
-				label: t('hint.velocity'),
-				value: String(hint.velocity),
-				tone: toneOf(hint.delta),
-			};
+		}
 		case 'pitch':
 			return {
 				key: 'roll.pitch',

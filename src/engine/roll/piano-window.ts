@@ -2,7 +2,7 @@
  * The piano view: a full-area keyboard roll of the whole song.
  *
  * The view is a full-area piano roll in the editor area: a header bar with the track and
- * instrument pickers, a toolbar, a measure ruler, a real piano keyboard gutter and a velocity lane
+ * instrument pickers, a toolbar, a measure ruler, a real piano keyboard gutter and a note-volume lane
  * under the grid. The rows are sounding pitches, not raw NBS keys: every note sits at
  * `key + instrumentOffset`, so instruments whose registers differ (double bass, bell, flute) occupy
  * different rows instead of stacking on one another. The stylesheet imported by the app styles that
@@ -15,6 +15,8 @@
  * here, and the painter and the gestures only read what this module published.
  */
 
+import type { Gain } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
 import type { ViewSong as Song } from '@/core/tracks/view';
 import { KEY_MAX } from '@/core/song/types';
 import type { HintSource, HintSpot, RollHint } from './hints';
@@ -78,7 +80,7 @@ export interface PianoWindowLabels {
 	instrument: string;
 	onlyCurrent: string;
 	allInstruments: string;
-	velocity: string;
+	noteVolume: string;
 	measure: string;
 	draw: string;
 	erase: string;
@@ -92,8 +94,8 @@ export interface PianoWindowLabels {
 export interface PianoAudition {
 	instrument: number;
 	key: number;
-	velocity: number;
-	pan: number;
+	gain: Gain;
+	pan: PanAngle;
 	detune: number;
 }
 
@@ -107,7 +109,7 @@ export interface PianoWindowIntents {
 	/** Structured feedback for the shell's hint bubble; the surface never names a word. */
 	onHint?(hint: RollHint, source: HintSource, spot?: HintSpot | null): void;
 	onPreview(sound: PianoAudition): void;
-	onSetVelocity(ids: readonly number[], velocity: number): void;
+	onSetGain(ids: readonly number[], gain: Gain): void;
 	onToolChange(tool: PianoWindowTool): void;
 	onLayerChange(layer: number): void;
 	onInstrumentChange(instrument: number): void;
@@ -171,7 +173,7 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 
 	const flashes = new Map<number, PianoLight>();
 	const elements = createChromeElements(host, options.labels);
-	const { root, stage, canvas, velCanvas } = elements;
+	const { root, stage, canvas, volumeCanvas } = elements;
 	const scene: PianoScene = {
 		song: options.song,
 		timebase: timebaseOf(options.song.timeSignature),
@@ -184,7 +186,7 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 		readOnly: options.readOnly === true,
 		camera: { leftTick: 0, topKey: KEY_MAX, pxPerTick: 14, pxPerKey: DEFAULT_ROW_HEIGHT },
 		size: { width: 0, height: 0 },
-		velocitySize: { width: 0, height: 0 },
+		volumeLaneSize: { width: 0, height: 0 },
 		span: VANILLA_SPAN,
 		index: buildIndex(options.song),
 		dpr: 1,
@@ -199,21 +201,21 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 			pending: [],
 			erased: new Set(),
 		},
-		velocity: new Map(),
+		volumePreview: new Map(),
 	};
 
-	const painter = createPianoPainter(canvas, velCanvas, scene);
+	const painter = createPianoPainter(canvas, volumeCanvas, scene);
 	const gestures = createPianoGestures({
 		scene,
 		canvas,
-		velocityCanvas: velCanvas,
+		volumeCanvas,
 		step: () => GRID_STEPS[gridIndex] ?? 1,
 		setCamera(next) {
 			scene.camera = next;
 		},
 		refresh: invalidate,
-		refreshVelocity() {
-			painter.invalidateVelocity();
+		refreshVolumeLane() {
+			painter.invalidateVolumeLane();
 			invalidate();
 		},
 		fit,
@@ -238,7 +240,7 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 
 	const observer = new ResizeObserver(() => resizeCanvases());
 	observer.observe(stage);
-	observer.observe(elements.vel);
+	observer.observe(elements.volumeLane);
 	resizeCanvases();
 	fit();
 	requestAnimationFrame(() => invalidate());
@@ -256,10 +258,10 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 	window.addEventListener('blur', gestures.abort);
 	canvas.addEventListener('contextmenu', preventContextMenu);
 	canvas.addEventListener('wheel', gestures.wheel, { passive: false });
-	velCanvas.addEventListener('pointerdown', gestures.velocityPointerDown);
-	velCanvas.addEventListener('pointermove', gestures.velocityPointerMove);
-	velCanvas.addEventListener('pointerup', gestures.velocityPointerUp);
-	velCanvas.addEventListener('pointercancel', gestures.velocityPointerCancel);
+	volumeCanvas.addEventListener('pointerdown', gestures.volumePointerDown);
+	volumeCanvas.addEventListener('pointermove', gestures.volumePointerMove);
+	volumeCanvas.addEventListener('pointerup', gestures.volumePointerUp);
+	volumeCanvas.addEventListener('pointercancel', gestures.volumePointerCancel);
 	root.addEventListener('keydown', gestures.keyDown);
 	root.addEventListener('click', onRootClick);
 
@@ -269,15 +271,15 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 			scene.song = next;
 			scene.timebase = timebaseOf(next.timeSignature);
 			scene.index = buildIndex(next);
-			gestures.forgetVelocity();
-			painter.invalidateVelocity();
+			gestures.forgetVolumePreview();
+			painter.invalidateVolumeLane();
 			scene.span = VANILLA_SPAN;
 			scene.camera = clampCamera(scene.camera, scene.size, scene.song);
 			invalidate();
 		},
 		setSelection(ids) {
 			scene.selection = ids;
-			painter.invalidateVelocity();
+			painter.invalidateVolumeLane();
 			invalidate();
 		},
 		setActiveLayer(layer) {
@@ -393,20 +395,20 @@ export function createPianoWindow(host: HTMLElement, options: PianoWindowOptions
 		const stageHeight = elements.stage.clientHeight;
 		if (stageWidth <= 0 || stageHeight <= 0) return;
 		scene.size = { width: stageWidth, height: stageHeight };
-		scene.velocitySize = {
-			width: Math.max(1, elements.vel.clientWidth),
-			height: Math.max(1, elements.vel.clientHeight),
+		scene.volumeLaneSize = {
+			width: Math.max(1, elements.volumeLane.clientWidth),
+			height: Math.max(1, elements.volumeLane.clientHeight),
 		};
 		scene.dpr = Math.min(window.devicePixelRatio || 1, 2);
 		sizeCanvas(canvas, scene.size, scene.dpr);
-		sizeCanvas(velCanvas, scene.velocitySize, scene.dpr);
+		sizeCanvas(volumeCanvas, scene.volumeLaneSize, scene.dpr);
 		if (needsFit) {
 			scene.camera = fitCamera(scene.size, scene.song, scene.span);
 			needsFit = false;
 		} else {
 			scene.camera = clampCamera(scene.camera, scene.size, scene.song);
 		}
-		painter.invalidateVelocity();
+		painter.invalidateVolumeLane();
 		invalidate();
 	}
 

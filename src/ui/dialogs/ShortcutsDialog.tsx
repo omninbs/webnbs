@@ -5,16 +5,15 @@
  * is looked up in the keymap's command table and left blank when no key reaches it. Groups with
  * no commands are omitted rather than shown empty.
  *
- * The surface mounts the shared `Dialog` primitive over the settings card vocabulary: one group
- * title per area and one `.settings-row` per command, with the combo in the control column. It
- * only reads the registry and the keymap; it never binds, unbinds or remaps a key.
+ * The surface mounts the shared `Dialog`, `Section` and `FieldRow` primitives. It only reads the
+ * registry and the keymap; it never binds, unbinds or remaps a key.
  */
 
 import { allCommands } from '@/app/commands';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
 import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
-import { Button, Dialog } from '@/ui/primitives';
+import { Button, Dialog, FieldRow, Section } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
 interface ShortcutGroup {
@@ -36,7 +35,6 @@ const AREAS: { prefix: string; label: TextKey }[] = [
 	{ prefix: 'note.', label: 'shortcuts.area.notes' },
 ];
 
-
 export function ShortcutsDialog({ onClose }: DialogViewProps) {
 	return (
 		<Dialog
@@ -51,19 +49,21 @@ export function ShortcutsDialog({ onClose }: DialogViewProps) {
 				</Button>
 			}
 		>
-			{shortcutGroups().map((group) => (
-				<section class="settings-group" key={group.label}>
-					<div class="settings-group-title">{group.label}</div>
-					{group.rows.map((row) => (
-						<div class="settings-row settings-inline-row" key={row.id}>
-							<span class="settings-label">{row.label}</span>
-							<span class="settings-control">
+			<div class="dlg-form">
+				{shortcutGroups().map((group) => (
+					<Section class="shortcut-group" key={group.label} title={group.label}>
+						{group.rows.map((row) => (
+							<FieldRow
+								key={row.id}
+								label={row.label}
+								controlClass="p-row-control--narrow"
+							>
 								{row.combo ? <kbd class="settings-kbd">{row.combo}</kbd> : null}
-							</span>
-						</div>
-					))}
-				</section>
-			))}
+							</FieldRow>
+						))}
+					</Section>
+				))}
+			</div>
 		</Dialog>
 	);
 }

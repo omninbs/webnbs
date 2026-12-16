@@ -12,7 +12,8 @@
 import { signal } from '@preact/signals';
 import type { EditOp, NotePatch } from '@/core/edit/ops';
 import { findNote, flatNotes, trackOfNote } from '@/core/song/song';
-import { KEY_MAX, KEY_MIN, VELOCITY_MAX, type Note, type Song } from '@/core/song/types';
+import { gainFromVolumeLevel, volumeLevelFromGain } from '@/core/music/gain';
+import { KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
 import { Roll } from '@/engine/roll/roll';
 import { revealPlayhead } from '../follow';
 import { seekTo } from '../playback';
@@ -25,8 +26,8 @@ import { defineCommands } from './index';
 /** How the key condition reads: one exact pitch, or a closed range of pitches. */
 export type FindKeyMode = 'single' | 'range';
 
-/** How the velocity condition reads: one exact value, or a closed range. */
-export type FindVelocityMode = 'single' | 'range';
+/** How the sensory volume condition reads: one exact percent, or a closed range. */
+export type FindVolumeMode = 'single' | 'range';
 
 /** One complete search. Empty lists and `null` bounds mean "any" on that field. */
 export interface FindQuery {
@@ -41,17 +42,18 @@ export interface FindQuery {
 	/** First and last tick accepted, or `null` for no bound on that side. */
 	tickFrom: number | null;
 	tickTo: number | null;
-	velocityMode: FindVelocityMode;
-	velocity: number | null;
-	velocityFrom: number;
-	velocityTo: number;
+	/** Volume condition in sensory percent, 0..100. */
+	volumeMode: FindVolumeMode;
+	volumePercent: number | null;
+	volumeFromPercent: number;
+	volumeToPercent: number;
 }
 
 /** What a replace writes; `null` leaves that field of every matched note untouched. */
 export interface ReplaceValues {
 	instrument: number | null;
 	key: number | null;
-	velocity: number | null;
+	volumePercent: number | null;
 }
 
 /** The query a fresh session searches with: every note. */
@@ -64,17 +66,17 @@ export const DEFAULT_FIND_QUERY: FindQuery = {
 	track: null,
 	tickFrom: null,
 	tickTo: null,
-	velocityMode: 'single',
-	velocity: null,
-	velocityFrom: 0,
-	velocityTo: VELOCITY_MAX,
+	volumeMode: 'single',
+	volumePercent: null,
+	volumeFromPercent: 0,
+	volumeToPercent: 100,
 };
 
 /** The conditions the panel currently applies; shared so the stepping commands see them. */
 export const findQuery = signal<FindQuery>(DEFAULT_FIND_QUERY);
 
 /** The replacement fields; a `null` field means "unchanged". */
-export const replaceValues = signal<ReplaceValues>({ instrument: null, key: null, velocity: null });
+export const replaceValues = signal<ReplaceValues>({ instrument: null, key: null, volumePercent: null });
 
 /** Note ids the current query matched, in document order. */
 export const findResults = signal<readonly number[]>([]);
@@ -127,8 +129,8 @@ export function matchingNoteIds(source: Song, query: FindQuery): number[] {
 	const lastKey = query.keyTo === null ? null : query.keyTo;
 	const firstTick = query.tickFrom;
 	const lastTick = query.tickTo;
-	const firstVelocity = Math.min(query.velocityFrom, query.velocityTo);
-	const lastVelocity = Math.max(query.velocityFrom, query.velocityTo);
+	const firstVolumePercent = Math.min(query.volumeFromPercent, query.volumeToPercent);
+	const lastVolumePercent = Math.max(query.volumeFromPercent, query.volumeToPercent);
 	const matched: number[] = [];
 	source.tracks.forEach((track) => {
 		if (query.track !== null && track.id !== query.track) return;
@@ -142,9 +144,10 @@ export function matchingNoteIds(source: Song, query: FindQuery): number[] {
 			}
 			if (firstTick !== null && note.tick < firstTick) continue;
 			if (lastTick !== null && note.tick > lastTick) continue;
-			if (query.velocityMode === 'single') {
-				if (query.velocity !== null && note.velocity !== query.velocity) continue;
-			} else if (note.velocity < firstVelocity || note.velocity > lastVelocity) continue;
+			const volumePercent = Math.round(volumeLevelFromGain(note.gain) * 100);
+			if (query.volumeMode === 'single') {
+				if (query.volumePercent !== null && volumePercent !== query.volumePercent) continue;
+			} else if (volumePercent < firstVolumePercent || volumePercent > lastVolumePercent) continue;
 			matched.push(note.id);
 		}
 	});
@@ -230,7 +233,7 @@ export function resetFind(): void {
 	runFind();
 }
 
-/** Clears the conditions but keeps the chosen key and velocity modes. */
+/** Clears the conditions but keeps the chosen key and volume modes. */
 export function clearFindCriteria(): void {
 	const current = findQuery.value;
 	findQuery.value = {
@@ -242,9 +245,9 @@ export function clearFindCriteria(): void {
 		track: null,
 		tickFrom: null,
 		tickTo: null,
-		velocity: null,
-		velocityFrom: 0,
-		velocityTo: VELOCITY_MAX,
+		volumePercent: null,
+		volumeFromPercent: 0,
+		volumeToPercent: 100,
 	};
 	runFind();
 }
@@ -253,7 +256,7 @@ function replacePatch(values: ReplaceValues): NotePatch | null {
 	const patch: NotePatch = {};
 	if (values.instrument !== null) patch.instrument = Math.max(0, Math.round(values.instrument));
 	if (values.key !== null) patch.key = clamp(Math.round(values.key), KEY_MIN, KEY_MAX);
-	if (values.velocity !== null) patch.velocity = clamp(Math.round(values.velocity), 1, VELOCITY_MAX);
+	if (values.volumePercent !== null) patch.gain = gainFromVolumeLevel(clamp(Math.round(values.volumePercent), 0, 100) / 100);
 	return Object.keys(patch).length > 0 ? patch : null;
 }
 

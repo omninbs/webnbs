@@ -33,7 +33,7 @@ export function ConfirmDialog({ entry, onClose }: DialogViewProps) {
 			closeLabel={t('common.close')}
 			footer={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button onClick={onClose}>
 						{t('common.cancel')}
 					</Button>
 					<Button

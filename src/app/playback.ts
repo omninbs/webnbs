@@ -16,10 +16,10 @@ import { contentLength, contentStart, loopWindow } from '@/core/song/song';
 import { song } from './store/document';
 import { audibleNotes } from './store/mixer';
 import { playing, pause, play, position, seek, stop } from './store/transport';
-import { preferences } from './store/ui';
+import { preferences } from './store/preferences';
 
 /** The part of a note the sampler needs; an audition never waits for a document round trip. */
-type Sound = Pick<Note, 'instrument' | 'key' | 'velocity' | 'pan' | 'detune'>;
+type Sound = Pick<Note, 'instrument' | 'key' | 'gain' | 'pan' | 'detune'>;
 
 /** Repeats of the same instrument and key inside this window are one audible click. */
 const PICK_GAP_MS = 60;
@@ -47,9 +47,9 @@ effect(() => {
 	transport.setTempo(song.value.tempo);
 });
 
-// Master volume is a preference, so one effect pushes it into the sampler instead of a signal.
+// Master gain is a preference; its settings control edits sensory level, and one effect pushes the stored gain into the sampler.
 effect(() => {
-	engine.setMasterVolume(preferences.value.volume);
+	engine.setMasterGain(preferences.value.masterGain);
 });
 
 // Loop is document state, so the clock follows the derived view instead of owning a copy.

@@ -12,6 +12,7 @@
  * the pointer sits at the editing edge. Neither decides what a gesture means; that is `touch.ts`.
  */
 
+import { GAIN_UNITY, volumeLevelFromGain, type VolumeLevel } from '@/core/music/gain';
 import type { TrackPanelHit } from './interactions';
 import { applyMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import type { Roll, RollNote } from './roll';
@@ -30,7 +31,7 @@ export type TouchMode =
 	| 'progress-drag'
 	| 'timeline-drag'
 	| 'playhead-drag'
-	| 'volume-knob'
+	| 'track-volume-knob'
 	| 'track-btn'
 	| 'track-drag-pending'
 	| 'track-drag'
@@ -38,12 +39,12 @@ export type TouchMode =
 	| 'audio-blank';
 
 /** Touch drag state of the volume knob. */
-interface VolumeKnobDrag {
+interface TrackVolumeKnobDrag {
 	layer: number;
 	startY: number;
-	startVal: number;
+	startVolumeLevel: VolumeLevel;
 	touch?: boolean;
-	lastVal?: number;
+	lastVolumeLevel?: VolumeLevel;
 }
 
 /**
@@ -144,8 +145,8 @@ export function initTouchState(roll: TouchRoll): void {
 
 // ============ State conversions ============
 /** Reads the touch drag state of the volume knob. */
-export function volumeKnobDrag(roll: Roll): VolumeKnobDrag | null {
-	return roll._volumeKnobDrag as VolumeKnobDrag | null;
+export function trackVolumeKnobDragOf(roll: Roll): TrackVolumeKnobDrag | null {
+	return roll._trackVolumeKnobDrag as TrackVolumeKnobDrag | null;
 }
 
 /** Time follows the pointer: shared by ruler and playhead drags, without rounding. */
@@ -159,17 +160,17 @@ export function scrubTo(roll: TouchRoll, x: number): void {
 	roll._intents?.onHint?.({ kind: 'seek', tick }, 'pointer');
 }
 
-/** Ends a volume knob drag: commits the final volume (touch has no pointer lock). */
-export function finishKnobDrag(roll: Roll): void {
-	const drag = volumeKnobDrag(roll);
+/** Ends a volume knob drag: commits the final sensory level (touch has no pointer lock). */
+export function finishTrackVolumeKnobDrag(roll: Roll): void {
+	const drag = trackVolumeKnobDragOf(roll);
 	if (!drag) return;
-	roll._volumeKnobDrag = null;
+	roll._trackVolumeKnobDrag = null;
 	roll._mouseDown = false;
 	const info = roll.getTrackInfo(drag.layer);
-	const finalValue = drag.lastVal !== undefined
-		? drag.lastVal
-		: (info.volume !== undefined ? info.volume : 100);
-	roll._commitTrackVolume(drag.layer, finalValue);
+	const finalVolumeLevel = drag.lastVolumeLevel !== undefined
+		? drag.lastVolumeLevel
+		: volumeLevelFromGain(info.gain ?? GAIN_UNITY);
+	roll._commitTrackVolumeLevel(drag.layer, finalVolumeLevel);
 }
 
 // ============ Pinch zoom ============

@@ -16,14 +16,14 @@
  * track highlight animations, a display-rate loop redraws while the transport plays. Both exist only
  * for as long as their state does. Rebuilding the backing store is forbidden during a drag, and the
  * scale is only re-evaluated while the transport plays — the idle loop runs at 30fps and would read
- * as a slow frame. Layout is not recomputed here: `_setupCanvas` does that once, then defers to
- * `setTimelinePosition`, which would recurse through `render`.
+ * as a slow frame. Layout is not recomputed here: `_setupCanvas` refreshes the geometry once.
  *
  * The methods are mixed onto `Roll` by `installRenderMethods`, exactly like `rollViewMethods`; one
  * pruner (`_processPlayHighlights`) stays on the class because `notes.ts` replaces it.
  */
 
 import { RENDER_PIXEL_BUDGET, getConfig } from './config';
+import { paintClips } from './paint-clips';
 import { paintGrid, paintProgressBar, paintSelectionRect, paintTimeline } from './paint-grid';
 import { paintNotes, paintPlaybackOverlay, paintPlayhead } from './paint-notes';
 import { paintTrackPanel } from './paint-panel';
@@ -90,9 +90,6 @@ export const rollRenderMethods = {
 
 		this._cfg = getConfig();
 		if (this.zoom < 0.5) this.zoom = this._cfg.defaultZoom;
-		// The height level / timeline position may have changed before this rebuild, so recompute the edit area
-		// geometry as a whole (getConfig resets timelineHeight, so the top/bottom layout must be reapplied)
-		this.setTimelinePosition(this.timelineAtBottom ? 'bottom' : 'top');
 		this._miniMapDirty = true;
 
 		const newIsDesktop = detectDesktop();
@@ -115,9 +112,8 @@ export const rollRenderMethods = {
 	/**
 	 * Rebuilds the main canvas and overlay backing stores at the current `_renderScale` and resets the coordinate scale.
 	 *
-	 * Self-tuning only goes through here and never recomputes the layout, so `setTimelinePosition` inside
-	 * `_setupCanvas` cannot recurse into render; displayWidth/Height must already be valid and the overlay
-	 * must already exist.
+	 * Self-tuning only goes through here and never recomputes the layout; displayWidth/Height must already
+	 * be valid and the overlay must already exist.
 	 */
 	_resizeBackingStore(this: Roll): void {
 		const dpr = this._renderScale > 0 ? this._renderScale : 1;
@@ -132,8 +128,8 @@ export const rollRenderMethods = {
 		this.canvas.style.width = this.displayWidth + 'px';
 		this.canvas.style.height = this.displayHeight + 'px';
 
-		// alpha:true keeps the canvas transparent so the container's CSS background / page background image shows through
-		const newCtx = this.canvas.getContext('2d', { alpha: true });
+		// The main canvas is opaque: every frame repaints the full flat backdrop, so nothing shows through.
+		const newCtx = this.canvas.getContext('2d', { alpha: false });
 		if (newCtx) this.ctx = newCtx;
 		this.ctx.setTransform(1, 0, 0, 1, 0, 0);
 		this.ctx.scale(dpr, dpr);
@@ -166,7 +162,7 @@ export const rollRenderMethods = {
 		return !!(this._mouseDown || this._isDraggingNote || this._isDraggingPlayhead
 			|| this._isDraggingProgressBar || this._isTimelineDrag || this._isSelecting
 			|| this._isPanning || this._isDraggingTrack || this._lyricDrag || this._audioDrag
-			|| this._volumeKnobDrag || this._segDrag || this._segLyricDrag || this._segSeekDrag);
+			|| this._trackVolumeKnobDrag || this._segDrag || this._segLyricDrag || this._segSeekDrag);
 	},
 
 	/**
@@ -225,7 +221,7 @@ export const rollRenderMethods = {
 		const maxScale = this._maxRenderScale > 0 ? this._maxRenderScale : 1;
 		const cooled = now - (this._lastScaleChangeAt || 0) >= 2000;
 		const dragging = this._isDraggingGesture();
-		const fpsLimit = this.renderFpsLimit || 60;
+		const fpsLimit = this.renderFpsLimit > 0 ? this.renderFpsLimit : 60;
 		const budget = 1000 / fpsLimit;
 
 		// Slow frame: past 1.6x the budget, drop one step (0.25) at once, never below 1
@@ -298,13 +294,21 @@ export const rollRenderMethods = {
 	_startPlayLoop(this: Roll): void {
 		if (this._playLoopRunning) return;
 		this._playLoopRunning = true;
-		const step = (): void => {
+		let lastFrame = 0;
+		const step = (timestamp: number): void => {
 			if (!this._playLoopRunning) return;
 			if (!this.isPlaying) {
 				this._playLoopRunning = false;
 				this._playLoopRAF = null;
 				return;
 			}
+			// A zero limit means VSync: follow every animation frame; 30/60 cap the play loop
+			const limit = this.renderFpsLimit;
+			if (limit > 0 && timestamp - lastFrame < 1000 / limit - 1) {
+				this._playLoopRAF = requestAnimationFrame(step);
+				return;
+			}
+			lastFrame = timestamp;
 			if (!this._surfaceCovered()) this.render();
 			this._playLoopRAF = requestAnimationFrame(step);
 		};
@@ -368,15 +372,14 @@ export const rollRenderMethods = {
 		const scale = this._renderScale > 0 ? this._renderScale : 1;
 		const cw = Math.max(1, Math.round(w * scale));
 		const ch = Math.max(1, Math.round(h * scale));
-		// The cache key must cover everything that affects the background layout: edit area origin, timeline height/position, bottom reserve
-		const originSig = this._editOriginX() + '|' + this._editOriginY() + '|' + this._tlHeight
-			+ '|' + this._kbReserve + '|' + (this.timelineAtBottom ? 'bottom' : 'top');
+		const originSig = this._editOriginX() + '|' + this._editOriginY() + '|' + this._cfg.timelineHeight;
 		const clean = !this._staticLayerDirty
 			&& this._staticLayerScrollX === this.scrollX
 			&& this._staticLayerScrollY === this.scrollY
 			&& this._staticLayerZoom === this._zoomX()
 			&& this._staticLayerZoomY === this._zoomY()
 			&& this._staticLayerTrackCount === this.trackCount
+			&& this._staticLayerNewTrackStart === this.newTrackStart
 			&& this._staticLayerTotalTicks === this.totalTicks
 			&& this._staticLayerWidth === cw
 			&& this._staticLayerHeight === ch
@@ -402,6 +405,7 @@ export const rollRenderMethods = {
 		this._staticLayerZoom = this._zoomX();
 		this._staticLayerZoomY = this._zoomY();
 		this._staticLayerTrackCount = this.trackCount;
+		this._staticLayerNewTrackStart = this.newTrackStart;
 		this._staticLayerTotalTicks = this.totalTicks;
 		this._staticLayerWidth = cw;
 		this._staticLayerHeight = ch;
@@ -449,7 +453,8 @@ export const rollRenderMethods = {
 			if (this.isPlaying) this._staticLayerDirty = true;
 		}
 
-		// Dynamic layer: notes → marquee → lyric/audio blocks → timeline bar → track info panel covering the notes
+		// Dynamic layer: clip blocks → notes → marquee → lyric/audio blocks → timeline bar → track info panel
+		paintClips(this, ctx);
 		paintNotes(this, ctx);
 		paintSelectionRect(this, ctx);
 		paintTimeline(this, ctx);

@@ -10,6 +10,7 @@
  * voice already sounding, because that voice holds its own buffer.
  */
 
+import { clampGain, type Gain } from '@/core/music/gain';
 import { CUSTOM_INSTRUMENT_BASE } from '@/core/nbs';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 
@@ -17,8 +18,8 @@ import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 export interface InstrumentTuning {
 	/** Key the recording is tuned to, `0`–`87`. */
 	key: number;
-	/** Playback trim, `0`–`1`. */
-	gain: number;
+	/** Playback linear trim, `0`–`1`. */
+	gain: Gain;
 }
 
 /** One decoded sample with the tuning it was registered at. */
@@ -54,7 +55,7 @@ export function createCustomInstrumentBank(): CustomInstrumentBank {
 	return {
 		register(id, buffer, tuning) {
 			if (!isCustomInstrument(id)) throw new RangeError(`webnbs: ${id} is a vanilla instrument slot`);
-			samples.set(id, { buffer, key: clampKey(tuning.key), gain: clampUnit(tuning.gain) });
+			samples.set(id, { buffer, key: clampKey(tuning.key), gain: clampGain(tuning.gain) });
 		},
 		remove(id) {
 			samples.delete(id);
@@ -67,9 +68,4 @@ export function createCustomInstrumentBank(): CustomInstrumentBank {
 function clampKey(key: number): number {
 	if (!Number.isFinite(key)) return KEY_WINDOW.low;
 	return Math.min(Math.max(Math.round(key), KEY_MIN), KEY_MAX);
-}
-
-function clampUnit(value: number): number {
-	if (!Number.isFinite(value)) return 1;
-	return Math.min(Math.max(value, 0), 1);
 }

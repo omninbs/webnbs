@@ -1,7 +1,7 @@
 /**
  * The listening state of the mixer: which tracks may sound right now.
  *
- * Mute and volume live on the track document; solo is session state that never reaches undo or a
+ * Mute and gain live on the track document while volume controls edit its sensory level; solo is session state that never reaches undo or a
  * project file. Playback reads resolved arrangement notes filtered by the same sets the panel mirrors,
  * and the piano view's instrument and track filters narrow that list once more.
  */

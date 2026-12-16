@@ -3,7 +3,7 @@
  *
  * A gesture is decided once, on press, and then only reports: one drag is one intent carrying the
  * total delta, so the shell can batch it into a single undo step. The feedback the painter needs —
- * the pressed row, the marquee, the pending cells, the drag offset, the velocity preview — is
+ * the pressed row, the marquee, the pending cells, the drag offset, the note-volume preview — is
  * published on the scene instead of kept private, so what is drawn and what will be committed can
  * never drift apart.
  *
@@ -13,8 +13,10 @@
  */
 
 import { TICKS_PER_BEAT } from '@/core/music';
+import { clampVolumeLevel, gainFromVolumeLevel, volumeLevelFromGain, GAIN_UNITY, type VolumeLevel } from '@/core/music/gain';
+import { PAN_FRONT } from '@/core/music/pan';
 import { registerOf, rowOf } from '@/core/music/register';
-import { KEY_MAX, KEY_MIN, PAN_CENTER } from '@/core/song/types';
+import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import type { ViewNote as Note } from '@/core/tracks/view';
 import {
 	KEYBOARD_WIDTH,
@@ -51,16 +53,16 @@ export interface PianoGestureHost {
 	readonly scene: PianoScene;
 	/** The canvas presses land on. */
 	readonly canvas: HTMLCanvasElement;
-	/** The velocity lane's canvas. */
-	readonly velocityCanvas: HTMLCanvasElement;
+	/** The note-volume lane's canvas. */
+	readonly volumeCanvas: HTMLCanvasElement;
 	/** Grid step in ticks the draw tool snaps to. */
 	step(): number;
 	/** The one camera writer, called with a camera the machine already clamped. */
 	setCamera(camera: PianoCamera): void;
 	/** Repaints the transient feedback a gesture changed. */
 	refresh(): void;
-	/** Repaints the view and marks the velocity lane stale. */
-	refreshVelocity(): void;
+	/** Repaints the view and marks the note-volume lane stale. */
+	refreshVolumeLane(): void;
 	/** Fits the scoped content back into the stage. */
 	fit(): void;
 	/** Gives the view focus, so its own keys take over. */
@@ -77,24 +79,24 @@ export interface PianoGestures {
 	pointerCancel(event: PointerEvent): void;
 	/** Ends a gesture with no release of its own: a lost capture or a window blur. */
 	abort(): void;
-	velocityPointerDown(event: PointerEvent): void;
-	velocityPointerMove(event: PointerEvent): void;
-	velocityPointerUp(event: PointerEvent): void;
-	velocityPointerCancel(event: PointerEvent): void;
+	volumePointerDown(event: PointerEvent): void;
+	volumePointerMove(event: PointerEvent): void;
+	volumePointerUp(event: PointerEvent): void;
+	volumePointerCancel(event: PointerEvent): void;
 	/** Row-height zoom, shared with the toolbar's row buttons. */
 	zoomRows(next: number, anchorY: number): void;
 	wheel(event: WheelEvent): void;
 	keyDown(event: KeyboardEvent): void;
 	/** Viewport rectangle of the selected notes, or `null` when nothing selected is on screen. */
 	focusSpot(): HintSpot | null;
-	/** Drops the velocity preview, for a view that is being retargeted at another song. */
-	forgetVelocity(): void;
+	/** Drops the note-volume preview, for a view that is being retargeted at another song. */
+	forgetVolumePreview(): void;
 }
 
 export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	const { scene, intents } = host;
 	const { preview } = scene;
-	const velocityOverride = scene.velocity;
+	const volumePreview = scene.volumePreview;
 	let mode: GestureMode = 'idle';
 	let gesturePointer: number | null = null;
 	let startX = 0;
@@ -109,9 +111,9 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 	let strokeRow = 0;
 	let moveAxis: 'tick' | 'key' | null = null;
 	let moveAnchor: Note | null = null;
-	let velPointer: number | null = null;
-	let velValue = 100;
-	let velTargets: number[] = [];
+	let volumePointer: number | null = null;
+	let volumeLevel: VolumeLevel = clampVolumeLevel(1);
+	let volumeTargets: number[] = [];
 	let marqueeKey: string | null = null;
 	let marqueeBase: ReadonlySet<number> = new Set();
 
@@ -122,7 +124,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		return {
 			instrument: note.instrument,
 			key: note.key,
-			velocity: note.velocity,
+			gain: note.gain,
 			pan: note.pan,
 			detune: note.detune,
 		};
@@ -144,20 +146,20 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			resetGesture();
 			host.refresh();
 		},
-		velocityPointerDown,
-		velocityPointerMove,
-		velocityPointerUp(event) {
-			finishVelocity(event, true);
+		volumePointerDown,
+		volumePointerMove,
+		volumePointerUp(event) {
+			finishVolumeGesture(event, true);
 		},
-		velocityPointerCancel(event) {
-			finishVelocity(event, false);
+		volumePointerCancel(event) {
+			finishVolumeGesture(event, false);
 		},
 		zoomRows,
 		wheel,
 		keyDown,
 		focusSpot,
-		forgetVelocity() {
-			velocityOverride.clear();
+		forgetVolumePreview() {
+			volumePreview.clear();
 		},
 	};
 
@@ -194,7 +196,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 			preview.pressKey = axis;
 			host.refresh();
 			if (key >= KEY_MIN && key <= KEY_MAX) {
-				intents.onPreview({ instrument: scene.activeInstrument, key, velocity: 100, pan: PAN_CENTER, detune: 0 });
+				intents.onPreview({ instrument: scene.activeInstrument, key, gain: GAIN_UNITY, pan: PAN_FRONT, detune: 0 });
 			}
 			else reportReject(intents, 'outOfRange', 'pointer');
 			return;
@@ -471,58 +473,58 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		intents.onHint?.({ kind: 'select', count: next.length }, 'pointer');
 	}
 
-	/** Velocity press: pick the nearest in-scope note and preview its velocity while dragging. */
-	function velocityPointerDown(event: PointerEvent): void {
-		if (velPointer !== null || event.button !== 0) return;
+	/** Note-volume press: pick the nearest in-scope note and preview its level while dragging. */
+	function volumePointerDown(event: PointerEvent): void {
+		if (volumePointer !== null || event.button !== 0) return;
 		if (scene.readOnly) {
 			reportReject(intents, 'readOnly', 'pointer');
 			return;
 		}
-		const point = pointOfElement(event, host.velocityCanvas);
-		const targets = velocityTargetsAt(point.x);
+		const point = pointOfElement(event, host.volumeCanvas);
+		const targets = volumeTargetsAt(point.x);
 		if (targets.length === 0) return;
 		event.preventDefault();
-		velPointer = event.pointerId;
-		host.velocityCanvas.setPointerCapture(event.pointerId);
-		velTargets = targets.map((note) => note.id);
-		velValue = targets[0]?.velocity ?? 100;
-		applyVelocityPoint(point.y);
+		volumePointer = event.pointerId;
+		host.volumeCanvas.setPointerCapture(event.pointerId);
+		volumeTargets = targets.map((note) => note.id);
+		volumeLevel = volumeLevelFromGain(targets[0]?.gain ?? GAIN_UNITY);
+		applyVolumePreviewPoint(point.y);
 	}
 
-	function velocityPointerMove(event: PointerEvent): void {
-		if (velPointer !== event.pointerId) return;
-		const point = pointOfElement(event, host.velocityCanvas);
-		applyVelocityPoint(point.y);
+	function volumePointerMove(event: PointerEvent): void {
+		if (volumePointer !== event.pointerId) return;
+		const point = pointOfElement(event, host.volumeCanvas);
+		applyVolumePreviewPoint(point.y);
 	}
 
-	/** Ends a velocity gesture, reporting one edit for the whole drag. */
-	function finishVelocity(event: PointerEvent, commit: boolean): void {
-		if (velPointer !== event.pointerId) return;
-		const canvas = host.velocityCanvas;
+	/** Ends a note-volume gesture, reporting one edit for the whole drag. */
+	function finishVolumeGesture(event: PointerEvent, commit: boolean): void {
+		if (volumePointer !== event.pointerId) return;
+		const canvas = host.volumeCanvas;
 		if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-		velPointer = null;
-		if (commit && velTargets.length > 0 && !scene.readOnly) {
-			for (const id of velTargets) velocityOverride.set(id, velValue);
-			intents.onSetVelocity([...velTargets], velValue);
+		volumePointer = null;
+		if (commit && volumeTargets.length > 0 && !scene.readOnly) {
+			for (const id of volumeTargets) volumePreview.set(id, volumeLevel);
+			intents.onSetGain([...volumeTargets], gainFromVolumeLevel(volumeLevel));
 		}
-		velTargets = [];
-		host.refreshVelocity();
+		volumeTargets = [];
+		host.refreshVolumeLane();
 	}
 
-	/** Converts the lane Y into a velocity and previews it on the target notes. */
-	function applyVelocityPoint(y: number): void {
+	/** Converts the lane Y into a sensory volume level and previews it on the target notes. */
+	function applyVolumePreviewPoint(y: number): void {
 		const top = 18;
-		const bottom = Math.max(top + 4, scene.velocitySize.height - 6);
-		const next = Math.round(clamp((bottom - y) / (bottom - top) * 100, 0, 100));
-		const delta = next - velValue;
-		velValue = next;
-		for (const id of velTargets) velocityOverride.set(id, velValue);
-		host.refreshVelocity();
-		if (delta !== 0) intents.onHint?.({ kind: 'velocity', velocity: next, delta }, 'pointer');
+		const bottom = Math.max(top + 4, scene.volumeLaneSize.height - 6);
+		const next = clampVolumeLevel(clamp((bottom - y) / (bottom - top), 0, 1));
+		const delta = next - volumeLevel;
+		volumeLevel = next;
+		for (const id of volumeTargets) volumePreview.set(id, volumeLevel);
+		host.refreshVolumeLane();
+		if (delta !== 0) intents.onHint?.({ kind: 'volume', target: 'note', volumeLevel: next, deltaVolumeLevel: delta }, 'pointer');
 	}
 
 	/** Notes at the tick nearest to a lane X, within the hit tolerance. */
-	function velocityTargetsAt(x: number): Note[] {
+	function volumeTargetsAt(x: number): Note[] {
 		const tolerance = Math.max(6, scene.camera.pxPerTick * 2);
 		let bestTick: number | null = null;
 		let bestDistance = Infinity;
@@ -591,7 +593,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		if (camera.pxPerKey !== before) {
 			intents.onHint?.({ kind: 'zoom', delta: camera.pxPerKey > before ? 1 : -1 }, 'pointer');
 		}
-		host.refreshVelocity();
+		host.refreshVolumeLane();
 	}
 
 	/** Tick-density zoom around a screen X, keeping the tick under the anchor fixed. */
@@ -606,7 +608,7 @@ export function createPianoGestures(host: PianoGestureHost): PianoGestures {
 		if (camera.pxPerTick !== before) {
 			intents.onHint?.({ kind: 'zoom', delta: camera.pxPerTick > before ? 1 : -1 }, 'pointer');
 		}
-		host.refreshVelocity();
+		host.refreshVolumeLane();
 	}
 
 	/** Keyboard editing while the view has focus; consumed keys never reach the global map. */

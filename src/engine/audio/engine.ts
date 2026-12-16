@@ -22,9 +22,10 @@ import {
 	isCustomInstrument,
 	type InstrumentTuning,
 } from './instruments';
+import { clampGain, GAIN_UNITY, type Gain } from '@/core/music/gain';
+import { panPositionFromAngle, type PanAngle } from '@/core/music/pan';
 import { clampRate, keyOf, pitchRate } from '@/core/music/register';
 import limiterUrl from './limiter-worklet.ts?worker&url';
-import { panPosition } from './pan';
 import { SAMPLE_URLS, sampleNameFor } from './samples';
 
 /** One note to sound. Angles and ranges follow the document model. */
@@ -33,19 +34,17 @@ export interface NoteEvent {
 	instrument: number;
 	/** NBS key, `0`–`87`. */
 	key: number;
-	/** `0`–`100`; `0` is silent. */
-	velocity: number;
-	/** NBS pan, `0`–`200` with `100` centred. */
-	pan: number;
+	/** Linear amplitude gain, `0` silence to `1` unity. */
+	gain: Gain;
+	/** Psychological pan angle in radians: 0 front, -pi/2 hard left, pi/2 hard right. */
+	pan: PanAngle;
 	/** Detune in cents, `-1200`–`1200`. */
 	detune: number;
-	/** Combined track gain, `0`–`1`; defaults to `1` so an audition sounds at full level. */
-	volume?: number;
 }
 
 export interface AudioEngineOptions {
-	/** Master volume, `0`–`1`. Defaults to `1`. */
-	volume?: number;
+	/** Master linear gain, `0`–`1`. Defaults to unity. */
+	masterGain?: Gain;
 }
 
 export interface AudioEngine {
@@ -59,7 +58,7 @@ export interface AudioEngine {
 	unregisterInstrument(id: number): void;
 	/** Registers an onset listener; it hears how long the note's sample sounds, in milliseconds. */
 	onNoteStarted(listener: (instrument: number, key: number, soundingMs: number) => void): () => void;
-	setMasterVolume(volume: number): void;
+	setMasterGain(gain: Gain): void;
 	/** Silences every sounding voice and disconnects it. */
 	stopAll(): void;
 	/** Number of sources currently sounding. */
@@ -72,14 +71,6 @@ export interface AudioEngine {
 
 /** Voices above this ceiling are stolen oldest-first so a dense passage cannot exhaust the graph. */
 const VOICE_LIMIT = 96;
-
-/**
- * Level a note sounds at, in sample amplitude.
- *
- * The game's play call passes a volume of 3, but its engine clamps every source volume to one before
- * it reaches the mixer, so a note block is the sample at its own level. Unity is that level.
- */
-const NOTE_VOLUME = 1;
 
 /** A note handed to the graph later than this is dropped; collapsing it onto "now" turns a melody into a chord. */
 const LATE_LIMIT_SECONDS = 0.05;
@@ -104,7 +95,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 	const listeners = new Set<(instrument: number, key: number, soundingMs: number) => void>();
 	let context: AudioContext | null = null;
 	let master: GainNode | null = null;
-	let masterVolume = clampUnit(options.volume ?? 1);
+	let masterGain = clampGain(options.masterGain ?? GAIN_UNITY);
 	let loading: Promise<void> | null = null;
 	let disposed = false;
 
@@ -114,16 +105,15 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		// Browsers start the context suspended until a gesture; every note is a chance to recover.
 		if (ctx.state === 'suspended') void ctx.resume();
 		const sample = sampleFor(note);
-		const velocity = Math.max(0, Math.min(100, note.velocity));
-		if (!sample || velocity <= 0) return;
+		const voiceGain = clampGain(note.gain);
+		if (!sample || voiceGain <= 0) return;
 
 		const source = ctx.createBufferSource();
 		source.buffer = sample.buffer;
 		source.playbackRate.value = sample.rate;
 		const gain = ctx.createGain();
-		const layerVolume = Math.max(0, Math.min(1, note.volume ?? 1));
-		const position = panPosition(note.pan);
-		gain.gain.value = sample.gain * NOTE_VOLUME * (velocity / 100) * layerVolume;
+		const position = panPositionFromAngle(note.pan);
+		gain.gain.value = sample.gain * voiceGain;
 		const panner = ctx.createStereoPanner();
 		panner.pan.value = position;
 		source.connect(gain).connect(panner).connect(master);
@@ -171,13 +161,13 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 			if (!entry) return null;
 			return {
 				buffer: entry.buffer,
-				gain: entry.gain,
+				gain: clampGain(entry.gain),
 				rate: clampRate(customPlaybackRate(note.key, entry.key) * detuneRatio),
 			};
 		}
 		const buffer = buffers.get(sampleNameFor(note.instrument));
 		if (!buffer) return null;
-		return { buffer, gain: 1, rate: clampRate(pitchRate(keyOf(note.key)) * detuneRatio) };
+		return { buffer, gain: GAIN_UNITY, rate: clampRate(pitchRate(keyOf(note.key)) * detuneRatio) };
 	}
 
 	function stopAll(): void {
@@ -195,14 +185,14 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		if (ctx) void ctx.close().catch(() => undefined);
 	}
 
-	function setMasterVolume(volume: number): void {
-		masterVolume = clampUnit(volume);
+	function setMasterGain(gain: Gain): void {
+		masterGain = clampGain(gain);
 		applyMasterGain();
 	}
 
 	function applyMasterGain(): void {
 		if (!master || !context) return;
-		master.gain.setTargetAtTime(masterVolume, context.currentTime, 0.01);
+		master.gain.setTargetAtTime(masterGain, context.currentTime, 0.01);
 	}
 
 	function currentTime(): number {
@@ -227,8 +217,8 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		if (context && master) return context;
 		context = new AudioContext();
 		master = context.createGain();
-		master.gain.value = masterVolume;
-		// The bus is linear: a note is the sample at its recorded level, times velocity and layer volume.
+		master.gain.value = masterGain;
+		// The bus is linear: a note is the sample at its recorded level times the resolved gain.
 		// The game's output limiter follows it, hosted on the audio thread; until that module is ready the
 		// bus goes straight to the device, which only matters for notes started in the first milliseconds.
 		master.connect(context.destination);
@@ -300,7 +290,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 		registerInstrument,
 		unregisterInstrument,
 		onNoteStarted,
-		setMasterVolume,
+		setMasterGain,
 		stopAll,
 		activeVoices: () => voices.length,
 		currentTime,
@@ -311,7 +301,4 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
 function startTime(context: AudioContext, when?: number): number {
 	if (typeof when !== 'number' || !Number.isFinite(when)) return context.currentTime;
 	return Math.max(context.currentTime, when);
-}
-function clampUnit(value: number): number {
-	return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 1));
 }

@@ -14,6 +14,7 @@
  * helpers draw with fixed colours, radii and pixel arithmetic.
  */
 
+import { clampVolumeLevel, VOLUME_LEVEL_MAX, type VolumeLevel } from '@/core/music/gain';
 import { KEY_WINDOW } from '@/core/music/register';
 import type { PlayHighlight, Roll } from './roll';
 import type { AudioClip } from './view';
@@ -48,11 +49,11 @@ export interface PanelStateFields {
 /** `Roll` plus the panel's private state. */
 export type PanelRoll = Roll & PanelStateFields;
 
-/** Playback highlight instance: carries the instrument colour / pitch / volume attached on trigger, while `Roll`'s type only declares the time window. */
+/** Playback highlight instance: carries the instrument colour, pitch and sensory level attached on trigger. */
 export interface TrackHighlightEntry extends PlayHighlight {
 	color?: string;
 	key?: number;
-	volume?: number;
+	volumeLevel?: VolumeLevel;
 }
 
 // ============ Layout ============
@@ -62,8 +63,8 @@ export interface TrackButtonLayout {
 	isDesktop: boolean;
 	nameStart: number;
 	nameEnd: number;
-	volStart: number;
-	volEnd: number;
+	volumeKnobStart: number;
+	volumeKnobEnd: number;
 	muteX: number;
 	muteW: number;
 	selX: number;
@@ -118,7 +119,7 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 		const btnH = Math.min(20, cellH * 0.7);
 		const dragW = 14;
 		// Volume area: knob + value, fixed width, right up against the left of the M button (including a 2px gap)
-		const volAreaW = 48;
+		const volumeKnobAreaWidth = 48;
 
 		let x = pw - rightMargin;
 		const dragX = x - dragW; x -= dragW + btnGap;
@@ -126,19 +127,19 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 		const selectX = x - btnW; x -= btnW + btnGap;
 		// Mute/solo are merged into one round toggle: left click mutes, right click solos
 		const muteX = x - btnW;
-		const volEnd = muteX - 2;
+		const volumeKnobEnd = muteX - 2;
 		// Keep at least 44px for the name, so the volume area cannot squeeze it out on a narrow panel
-		const volStart = Math.max(8 + 44, volEnd - volAreaW);
+		const volumeKnobStart = Math.max(8 + 44, volumeKnobEnd - volumeKnobAreaWidth);
 
 		const nameStart = 8;
-		const nameEnd = volStart - 4;
+		const nameEnd = volumeKnobStart - 4;
 
 		return {
 			btnSize: btnH,
 			isDesktop: true,
 			nameStart: nameStart,
 			nameEnd: nameEnd,
-			volStart: volStart, volEnd: volEnd,
+			volumeKnobStart: volumeKnobStart, volumeKnobEnd: volumeKnobEnd,
 			muteX: muteX, muteW: btnW,
 			selX: selectX, selW: btnW,
 			deleteX: deleteX, deleteW: btnW,
@@ -180,7 +181,7 @@ export function getTrackButtonLayout(roll: Roll, cellH: number): TrackButtonLayo
 		isDesktop: false,
 		nameStart: nameStart,
 		nameEnd: nameEnd,
-		volStart: 0, volEnd: 0,
+		volumeKnobStart: 0, volumeKnobEnd: 0,
 		muteX: 0, muteW: 0,
 		selX: selX, selW: selW,
 		deleteX: 0, deleteW: 0,
@@ -299,9 +300,11 @@ export function addEntryChevronAngle(roll: PanelRoll, openDir: string | null): n
 }
 
 // ============ Colour / data lookups ============
-/** Volume of a playback highlight (0..100); when an older payload does not carry it, position it at full volume. */
-export function highlightVolumeOf(highlight: TrackHighlightEntry): number {
-	return typeof highlight.volume === 'number' && Number.isFinite(highlight.volume) ? highlight.volume : 100;
+/** Sensory volume level of a playback highlight (0..1); a missing payload sits at unity level. */
+export function highlightVolumeLevelOf(highlight: TrackHighlightEntry): VolumeLevel {
+	return typeof highlight.volumeLevel === 'number' && Number.isFinite(highlight.volumeLevel)
+		? clampVolumeLevel(highlight.volumeLevel)
+		: (VOLUME_LEVEL_MAX as VolumeLevel);
 }
 
 /** Finds an audio clip by id; the panel only uses it to highlight the owning lane. */
@@ -314,13 +317,13 @@ export function findAudioById(roll: Roll, id: string | null): AudioClip | null {
 }
 
 // ============ Drawing helpers ============
-/** Volume knob (canvas version): a 270° arc + centre disc + pointer. */
-export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: number, d: number, val: number, muted: boolean, hover: boolean): void {
+/** Volume knob (canvas version): a 270° arc + centre disc + pointer, driven by sensory level 0..1. */
+export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: number, d: number, volumeLevel: VolumeLevel, muted: boolean, hover: boolean): void {
 	const r = Math.max(5, d / 2);
 	const cx = x + r;
 	const start = Math.PI * 0.75;          // lower left (matches CSS conic 225deg)
 	const sweep = Math.PI * 1.5;           // 270° clockwise
-	const ratio = Math.max(0, Math.min(1, (val || 0) / 100));
+	const ratio = clampVolumeLevel(volumeLevel);
 	// Track arc
 	ctx.beginPath();
 	ctx.arc(cx, cy, r - 1, start, start + sweep);
@@ -333,7 +336,7 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 		ctx.beginPath();
 		ctx.arc(cx, cy, r - 1, start, start + sweep * ratio);
 		ctx.strokeStyle = muted ? 'rgba(255,255,255,0.25)'
-			: (val <= 0 ? '#c94a4a' : (hover ? '#5b86c9' : '#5b86c9'));
+			: (ratio <= 0 ? '#c94a4a' : (hover ? '#5b86c9' : '#5b86c9'));
 		ctx.lineWidth = 2;
 		ctx.lineCap = 'round';
 		ctx.stroke();
@@ -355,7 +358,7 @@ export function drawVolumeKnob(ctx: CanvasRenderingContext2D, x: number, cy: num
 	ctx.lineCap = 'butt';
 }
 
-/** Track drag handle: faint six-dot grip on desktop; a light pad with a ≡ glyph on mobile. */
+/** Track drag handle: faint six-dot grip on desktop; a light three-line grip pad on mobile. */
 export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w: number, h: number, cy: number, isDesktop: boolean): void {
 	const cx = x + w / 2;
 	const gripInk = 'rgba(255, 255, 255, 0.26)';
@@ -376,7 +379,7 @@ export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w:
 		}
 		return;
 	}
-	// ≡ glyph, long press to drag into a new position
+	// Three-line grip, long press to drag into a new position
 	ctx.fillStyle = 'rgba(255,255,255,0.08)';
 	ctx.fillRect(x, cy - h / 2, h, h);
 	ctx.strokeStyle = gripInk;
@@ -393,7 +396,7 @@ export function drawTrackDragHandle(ctx: CanvasRenderingContext2D, x: number, w:
 	ctx.stroke();
 }
 
-/** Delete button (✕): faint fill + red outline, shared by NBS tracks / lyric lanes / audio lanes. */
+/** Delete button: faint fill, red outline and a vector cross, shared by NBS tracks / lyric lanes / audio lanes. */
 export function paintDeleteChip(frame: PanelFrame, layer: number, type: string, x: number, textY: number, w: number, h: number): void {
 	const { ctx } = frame;
 	ctx.fillStyle = 'rgba(255,255,255,0.06)';
@@ -402,11 +405,17 @@ export function paintDeleteChip(frame: PanelFrame, layer: number, type: string, 
 	ctx.strokeStyle = 'rgba(201,74,74,0.5)';
 	ctx.lineWidth = 0.5;
 	ctx.strokeRect(x, textY - h / 2, w, h);
-	ctx.fillStyle = '#c94a4a';
-	ctx.font = 'bold ' + Math.max(8, Math.min(12, h * 0.65)) + 'px "Segoe UI", sans-serif';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	ctx.fillText('✕', x + w / 2, textY);
+	const cx = x + w / 2;
+	const s = Math.max(2.5, Math.min(5, h * 0.22));
+	ctx.strokeStyle = '#c94a4a';
+	ctx.lineWidth = 1.4;
+	ctx.lineCap = 'round';
+	ctx.beginPath();
+	ctx.moveTo(cx - s, textY - s);
+	ctx.lineTo(cx + s, textY + s);
+	ctx.moveTo(cx + s, textY - s);
+	ctx.lineTo(cx - s, textY + s);
+	ctx.stroke();
 }
 
 /** Row divider (shared by NBS / lyric / audio lane rows). */

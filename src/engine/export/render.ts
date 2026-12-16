@@ -17,18 +17,19 @@
  * negative time in an audio file, so every onset shifts by the same amount and the rhythm is kept.
  */
 
+import { clampGain } from '@/core/music/gain';
 import { DEFAULT_TEMPO, type Note, type Song } from '@/core/song/types';
 import { resolveSong } from '@/core/tracks/resolve';
 
 import { limitBuffer } from '../audio/mastering';
+import { panPositionFromAngle } from '@/core/music/pan';
 import { clampRate, keyOf, pitchRate } from '@/core/music/register';
 import { SAMPLE_URLS, sampleNameFor } from '../audio/samples';
 import { onsetJitter } from '../audio/jitter';
-import { panPosition } from '../audio/pan';
 
 export interface RenderOptions {
 	/** Notes to render; defaults to the resolved global arrangement. */
-	notes?: readonly (Note & { gain?: number })[];
+	notes?: readonly Note[];
 	/** Sample rate in Hz. Defaults to `44100`. */
 	sampleRate?: number;
 	/** Called with the rendered fraction, `0`–`1`, once per progress step. */
@@ -84,7 +85,7 @@ export async function renderSong(song: Song, options: RenderOptions = {}): Promi
 }
 
 /** Notes the export may sound: the caller's set, or the resolved exposed arrangement. */
-function notesToRender(song: Song, notes?: readonly (Note & { gain?: number })[]): readonly (Note & { gain?: number })[] {
+function notesToRender(song: Song, notes?: readonly Note[]): readonly Note[] {
 	return notes ?? resolveSong(song);
 }
 
@@ -159,13 +160,13 @@ function scheduleNotes(
 	// one pitch rings on instead of being chopped.
 	for (const note of notes) {
 		const buffer = samples.get(sampleNameFor(note.instrument));
-		if (!buffer || note.velocity <= 0) continue;
+		if (!buffer || note.gain <= 0) continue;
 		const source = context.createBufferSource();
 		source.buffer = buffer;
 		source.playbackRate.value = playbackRate(note);
 		const gain = context.createGain();
-		const position = panPosition(note.pan);
-		gain.gain.value = noteGain(note);
+		const position = panPositionFromAngle(note.pan);
+		gain.gain.value = clampGain(note.gain);
 		const panner = context.createStereoPanner();
 		panner.pan.value = position;
 		source.connect(gain).connect(panner).connect(context.destination);
@@ -238,14 +239,3 @@ function tempoOf(song: Song): number {
 function playbackRate(note: Note): number {
 	return clampRate(pitchRate(keyOf(note.key)) * 2 ** (note.detune / 1200));
 }
-
-/** Level a note sounds at, matching playback: the sample's own amplitude. */
-const NOTE_VOLUME = 1;
-
-/** Loudness of one voice: velocity and the resolved track gain, as the document records them. */
-function noteGain(note: Note & { gain?: number }): number {
-	const velocity = Math.max(0, Math.min(100, note.velocity)) / 100;
-	const trackGain = typeof note.gain === 'number' ? note.gain : 1;
-	return NOTE_VOLUME * velocity * Math.max(0, Math.min(1, trackGain));
-}
-

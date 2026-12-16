@@ -1,15 +1,19 @@
 /**
- * Colour field: a trigger that opens an in-page picker instead of the browser colour dialog.
+ * Blender colour field and its picker popover.
  *
- * The panel paints a saturation/value square, a hue strip and a hex field, all drawn with divs and
- * pointer capture so the colour UI looks like the rest of the shell. The colour is controlled: the
- * caller owns the hex string and receives every live change, while the panel keeps only the hue and
- * the uncommitted hex draft so dragging black or white never loses its place on the hue strip.
+ * Without custom children the field is a colour-well button filled with the current colour; custom
+ * children let a surface draw a larger card while keeping the same popup. The panel places a
+ * saturation/value square beside a vertical hue strip and a hex field below. The colour is
+ * controlled: live changes leave through `onChange`, while hue and draft text stay local so
+ * dragging through black or white never loses the hue. Placement is shared with other popups.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
+import { placePopup, type PopupPlacement } from './placement';
+import { TextField } from './TextField';
+import type { HtmlAttrs } from './types';
 import { cx } from './util';
 
 export interface ColorPickerProps {
@@ -22,8 +26,8 @@ export interface ColorPickerProps {
 	title?: string;
 	class?: string;
 	style?: string;
-	/** Extra dataset marker for surfaces that colour their trigger by theme. */
-	dataTheme?: string;
+	attrs?: HtmlAttrs;
+	/** Custom trigger contents; omitted means a standard colour-well field. */
 	children?: ComponentChildren;
 }
 
@@ -33,21 +37,15 @@ interface Hsv {
 	v: number;
 }
 
-interface PanelPlacement {
-	left: number;
-	top?: number;
-	bottom?: number;
-}
-
-const PANEL_WIDTH = 224;
-const PANEL_HEIGHT = 236;
+const PANEL_WIDTH = 248;
+const PANEL_HEIGHT = 192;
 
 export function ColorPicker(props: ColorPickerProps) {
-	const { value, onChange, ariaLabel, id, title, class: extra, style, dataTheme, children } = props;
+	const { value, onChange, ariaLabel, id, title, class: extra, style, attrs, children } = props;
 	const [open, setOpen] = useState(false);
 	const [hsv, setHsv] = useState(() => hexToHsv(normalizeHex(value) ?? '#ffffff'));
 	const [draft, setDraft] = useState<string | null>(null);
-	const [placement, setPlacement] = useState<PanelPlacement | null>(null);
+	const [placement, setPlacement] = useState<PopupPlacement | null>(null);
 	const root = useRef<HTMLDivElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
@@ -60,6 +58,11 @@ export function ColorPicker(props: ColorPickerProps) {
 		if (normalized && hsvToHex(hsv) !== normalized) setHsv(hexToHsv(normalized));
 	}, [value]);
 
+	function close(): void {
+		setOpen(false);
+		trigger.current?.focus();
+	}
+
 	useEffect(() => {
 		if (!open) return;
 		const onOutside = (event: PointerEvent) => {
@@ -67,13 +70,24 @@ export function ColorPicker(props: ColorPickerProps) {
 			if (root.current?.contains(target) || panel.current?.contains(target)) return;
 			setOpen(false);
 		};
+		const onEscape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return;
+			event.preventDefault();
+			event.stopPropagation();
+			close();
+		};
 		document.addEventListener('pointerdown', onOutside);
-		return () => document.removeEventListener('pointerdown', onOutside);
+		document.addEventListener('keydown', onEscape);
+		return () => {
+			document.removeEventListener('pointerdown', onOutside);
+			document.removeEventListener('keydown', onEscape);
+		};
 	}, [open]);
 
 	useLayoutEffect(() => {
 		if (!open) return;
-		const update = () => setPlacement(measure(trigger.current));
+		const update = () =>
+			setPlacement(placePopup(trigger.current, { width: PANEL_WIDTH, height: PANEL_HEIGHT, gap: 4 }));
 		update();
 		window.addEventListener('resize', update);
 		window.addEventListener('scroll', update, true);
@@ -99,8 +113,8 @@ export function ColorPicker(props: ColorPickerProps) {
 
 	function pointHue(event: PointerEvent): void {
 		const rect = hue.current?.getBoundingClientRect();
-		if (!rect || rect.width === 0) return;
-		emit({ ...hsv, h: clamp((event.clientX - rect.left) / rect.width) * 360 });
+		if (!rect || rect.height === 0) return;
+		emit({ ...hsv, h: clamp((event.clientY - rect.top) / rect.height) * 360 });
 	}
 
 	function drag(
@@ -115,7 +129,33 @@ export function ColorPicker(props: ColorPickerProps) {
 		}
 		if (!area?.hasPointerCapture(event.pointerId)) return;
 		update(event);
-		if (event.type === 'pointerup' || event.type === 'pointercancel') area.releasePointerCapture(event.pointerId);
+		if (event.type === 'pointerup' || event.type === 'pointercancel') {
+			area.releasePointerCapture(event.pointerId);
+		}
+	}
+
+	function onSvKeyDown(event: KeyboardEvent): void {
+		const delta = event.shiftKey ? 0.05 : 0.01;
+		const next = { ...hsv };
+		if (event.key === 'ArrowLeft') next.s = clamp(hsv.s - delta);
+		else if (event.key === 'ArrowRight') next.s = clamp(hsv.s + delta);
+		else if (event.key === 'ArrowUp') next.v = clamp(hsv.v + delta);
+		else if (event.key === 'ArrowDown') next.v = clamp(hsv.v - delta);
+		else return;
+		event.preventDefault();
+		emit(next);
+	}
+
+	function onHueKeyDown(event: KeyboardEvent): void {
+		const delta = event.shiftKey ? 10 : 1;
+		let h = hsv.h;
+		if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') h -= delta;
+		else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') h += delta;
+		else if (event.key === 'Home') h = 0;
+		else if (event.key === 'End') h = 360;
+		else return;
+		event.preventDefault();
+		emit({ ...hsv, h: ((h % 360) + 360) % 360 });
 	}
 
 	function commitHex(raw: string): void {
@@ -126,34 +166,35 @@ export function ColorPicker(props: ColorPickerProps) {
 		onChange(normalized);
 	}
 
-	function onPanelKeyDown(event: KeyboardEvent): void {
-		if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
+	function onTriggerClick(): void {
+		if (open) {
 			setOpen(false);
-			trigger.current?.focus();
 			return;
 		}
-		if (event.key === 'Tab') setOpen(false);
-		event.stopPropagation();
+		setPlacement(null);
+		setOpen(true);
 	}
 
 	return (
 		<div ref={root} class="p-color">
 			<button
+				{...attrs}
 				ref={trigger}
 				id={id}
 				type="button"
-				class={cx('p-color-trigger', extra)}
+				class={cx(
+					'p-color-trigger',
+					!children && 'p-widget p-color-trigger--well',
+					extra,
+				)}
 				style={style}
 				title={title}
-				data-theme={dataTheme}
 				aria-label={ariaLabel}
 				aria-haspopup="dialog"
 				aria-expanded={open}
-				onClick={() => setOpen((current) => !current)}
+				onClick={onTriggerClick}
 			>
-				{children}
+				{children ?? <span class="p-color-well" style={`background:${hex}`} />}
 			</button>
 			{open && placement
 				? createPortal(
@@ -167,46 +208,71 @@ export function ColorPicker(props: ColorPickerProps) {
 								top: placement.top === undefined ? undefined : `${placement.top}px`,
 								bottom: placement.bottom === undefined ? undefined : `${placement.bottom}px`,
 							}}
-							onKeyDown={onPanelKeyDown}
+							onKeyDown={(event) => {
+								if (event.key === 'Escape') {
+									event.preventDefault();
+									event.stopPropagation();
+									close();
+								} else if (event.key === 'Tab') {
+									setOpen(false);
+								}
+							}}
 						>
-							<div
-								ref={sv}
-								class="p-color-sv"
-								style={`background-color:hsl(${hsv.h} 100% 50%)`}
-								onPointerDown={(event) => drag(event, sv.current, pointSv)}
-								onPointerMove={(event) => drag(event, sv.current, pointSv)}
-								onPointerUp={(event) => drag(event, sv.current, pointSv)}
-								onPointerCancel={(event) => drag(event, sv.current, pointSv)}
-							>
-								<span
-									class="p-color-sv-marker"
-									style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
-								/>
-							</div>
-							<div
-								ref={hue}
-								class="p-color-hue"
-								onPointerDown={(event) => drag(event, hue.current, pointHue)}
-								onPointerMove={(event) => drag(event, hue.current, pointHue)}
-								onPointerUp={(event) => drag(event, hue.current, pointHue)}
-								onPointerCancel={(event) => drag(event, hue.current, pointHue)}
-							>
-								<span class="p-color-hue-thumb" style={{ left: `${(hsv.h / 360) * 100}%` }} />
+							<div class="p-color-area">
+								<div
+									ref={sv}
+									class="p-color-sv"
+									style={`background-color:hsl(${hsv.h} 100% 50%)`}
+									tabIndex={0}
+									aria-label={ariaLabel}
+									onKeyDown={onSvKeyDown}
+									onPointerDown={(event) => drag(event, sv.current, pointSv)}
+									onPointerMove={(event) => drag(event, sv.current, pointSv)}
+									onPointerUp={(event) => drag(event, sv.current, pointSv)}
+									onPointerCancel={(event) => drag(event, sv.current, pointSv)}
+								>
+									<span
+										class="p-color-sv-marker"
+										style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
+									/>
+								</div>
+								<div
+									ref={hue}
+									class="p-color-hue"
+									tabIndex={0}
+									role="slider"
+									aria-label={ariaLabel}
+									aria-orientation="vertical"
+									aria-valuemin={0}
+									aria-valuemax={360}
+									aria-valuenow={Math.round(hsv.h)}
+									onKeyDown={onHueKeyDown}
+									onPointerDown={(event) => drag(event, hue.current, pointHue)}
+									onPointerMove={(event) => drag(event, hue.current, pointHue)}
+									onPointerUp={(event) => drag(event, hue.current, pointHue)}
+									onPointerCancel={(event) => drag(event, hue.current, pointHue)}
+								>
+									<span
+										class="p-color-hue-thumb"
+										style={{ top: `${(hsv.h / 360) * 100}%` }}
+									/>
+								</div>
 							</div>
 							<div class="p-color-row">
 								<span class="p-color-preview" style={`background:${hex}`} />
-								<input
-									class="p-input p-color-hex"
-									type="text"
-									spellcheck={false}
+								<TextField
+									class="p-color-hex"
+									mono
 									value={draft ?? hex}
-									aria-label={ariaLabel}
-									onInput={(event) => setDraft(event.currentTarget.value)}
-									onBlur={(event) => commitHex(event.currentTarget.value)}
+									ariaLabel={ariaLabel}
+									attrs={{ spellcheck: false }}
+									onChange={setDraft}
+									onBlur={() => commitHex(draft ?? hex)}
 									onKeyDown={(event) => {
 										if (event.key === 'Enter') {
 											event.preventDefault();
-											commitHex(event.currentTarget.value);
+											event.stopPropagation();
+											commitHex((event.currentTarget as HTMLInputElement).value);
 										}
 									}}
 								/>
@@ -217,19 +283,6 @@ export function ColorPicker(props: ColorPickerProps) {
 				: null}
 		</div>
 	);
-}
-
-function measure(trigger: HTMLButtonElement | null): PanelPlacement | null {
-	if (!trigger) return null;
-	const rect = trigger.getBoundingClientRect();
-	const margin = 8;
-	const gap = 4;
-	const below = window.innerHeight - rect.bottom;
-	const above = rect.top;
-	const flip = below < PANEL_HEIGHT && above > below;
-	const left = Math.min(Math.max(margin, rect.left), window.innerWidth - PANEL_WIDTH - margin);
-	if (flip) return { left, bottom: window.innerHeight - rect.top + gap };
-	return { left, top: Math.min(rect.bottom + gap, window.innerHeight - PANEL_HEIGHT - margin) };
 }
 
 function clamp(value: number): number {

@@ -3,7 +3,7 @@
  * NBS layer surface beside track settings.
  *
  * The page owns layout only. Both views mount the same layer-shaped canvas: Global tiles exposed
- * tracks through the formatter with separator rows and one group panel per track, while track view
+ * tracks through the formatter with one growth row per group and one extra new-track row, while track view
  * shows only the viewed track's formatted layers with the canvas panel hidden because the track
  * settings panel already frames the page. Both read the same `nbsView` state, so the toolbar
  * dropdown drives either view.

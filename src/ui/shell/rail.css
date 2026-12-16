@@ -36,37 +36,35 @@
 	min-height: 8px;
 }
 
-.rail-btn {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
+.rail-btn.p-btn {
 	width: 100%;
+	min-width: 0;
 	height: 30px;
 	padding: 0;
-	border: 0;
 	border-radius: 4px;
-	background: transparent;
 	color: var(--b-text-dim);
-	font-size: 16px;
-	cursor: pointer;
 }
 
-.rail-btn:hover {
+.rail-btn.p-btn > .p-icon {
+	width: 16px;
+	height: 16px;
+}
+
+.rail-btn.p-btn:hover {
 	background: var(--b-editor);
 	color: var(--b-text);
 }
 
-.rail-btn.active {
+.rail-btn.p-btn[aria-pressed='true'] {
 	background: var(--b-accent);
-	color: #ffffff;
+	color: var(--b-text-strong);
 }
 
-.rail-btn:focus {
+.rail-btn.p-btn:focus {
 	outline: none;
 }
 
-.rail-btn:focus-visible {
+.rail-btn.p-btn:focus-visible {
 	outline: 1px solid var(--b-accent);
 	outline-offset: -2px;
 }

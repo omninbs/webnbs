@@ -8,7 +8,7 @@
 import { useState } from 'preact/hooks';
 import { applyArpeggioTracks, selectedNoteList } from '@/app/commands/assist';
 import { t, type TextKey } from '@/app/i18n';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import { Button, Dialog, FieldRow, Icon, IconButton } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -42,7 +42,6 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 	const [state, setState] = useState<ArpeggioState>({ steps: 4, lanes: 4, pattern: [1, 2, 1, 3] });
 	const selectedCount = selectedNoteList().length;
 
-
 	function change(next: ArpeggioState): void {
 		setState(normalize(next));
 	}
@@ -64,15 +63,16 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 		for (let lane = 1; lane <= state.lanes; lane += 1) {
 			const active = state.pattern[step] === lane;
 			lanes.push(
-				<button
+				<Button
 					key={lane}
-					type="button"
-					class={`arp-lane-btn${active ? ' on' : ''}`}
+					size="sm"
+					class="arp-lane-btn"
+					pressed={active}
 					title={t('assist.arpeggio.cellTitle', { step: step + 1, lane })}
 					onClick={() => setStep(step, lane)}
 				>
 					{lane}
-				</button>,
+				</Button>,
 			);
 		}
 		columns.push(
@@ -94,7 +94,7 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 			closeLabel={t('assist.close')}
 			footer={
 				<>
-					<Button id="arpeggio-tracks-cancel-btn" variant="ghost" onClick={onClose}>
+					<Button id="arpeggio-tracks-cancel-btn" onClick={onClose}>
 						{t('assist.cancel')}
 					</Button>
 					<Button id="arpeggio-tracks-ok-btn" variant="primary" onClick={apply}>
@@ -103,84 +103,73 @@ export function ArpeggioDialog({ onClose }: AssistDialogProps) {
 				</>
 			}
 		>
-			<div class="dlg-body arp-dialog">
-					<div
-						class="dlg-hint"
-						title={t('assist.arpeggio.hint')}
-					>
-						<Icon name="Info" />
-						<span>{t('assist.arpeggio.selection', { count: selectedCount })}</span>
+			<div class="dlg-body">
+				<div class="dlg-hint" title={t('assist.arpeggio.hint')}>
+					<Icon name="Info" />
+					<span>{t('assist.arpeggio.selection', { count: selectedCount })}</span>
+				</div>
+				<FieldRow layout="stacked">
+					<div class="dlg-toolbar-row">
+						<span class="dlg-count">
+							{t('assist.arpeggio.steps')} <b id="arp-step-count">{state.steps}</b>
+						</span>
+						<div class="dlg-step-btns">
+							<IconButton
+								id="arp-step-minus"
+								size="sm"
+								icon="Minus"
+								title={t('assist.arpeggio.removeStep')}
+								onClick={() => change({ ...state, steps: state.steps - 1 })}
+							/>
+							<IconButton
+								id="arp-step-plus"
+								size="sm"
+								icon="Plus"
+								title={t('assist.arpeggio.addStep')}
+								onClick={() => change({ ...state, steps: state.steps + 1 })}
+							/>
+						</div>
 					</div>
-					<div class="dlg-field">
-						<div class="dlg-toolbar-row">
-							<span class="dlg-count">
-								{t('assist.arpeggio.steps')} <b id="arp-step-count">{state.steps}</b>
-							</span>
-							<div class="dlg-step-btns">
-								<button
-									type="button"
-									class="dlg-step-btn"
-									id="arp-step-minus"
-									title={t('assist.arpeggio.removeStep')}
-									onClick={() => change({ ...state, steps: state.steps - 1 })}
-								>
-									−
-								</button>
-								<button
-									type="button"
-									class="dlg-step-btn"
-									id="arp-step-plus"
-									title={t('assist.arpeggio.addStep')}
-									onClick={() => change({ ...state, steps: state.steps + 1 })}
-								>
-									+
-								</button>
-							</div>
+					<div class="dlg-toolbar-row">
+						<span class="dlg-count">
+							{t('assist.arpeggio.lanes')} <b id="arp-lane-count">{state.lanes}</b>
+						</span>
+						<div class="dlg-step-btns">
+							<IconButton
+								id="arp-lane-minus"
+								size="sm"
+								icon="Minus"
+								title={t('assist.arpeggio.removeLane')}
+								onClick={() => change({ ...state, lanes: state.lanes - 1 })}
+							/>
+							<IconButton
+								id="arp-lane-plus"
+								size="sm"
+								icon="Plus"
+								title={t('assist.arpeggio.addLane')}
+								onClick={() => change({ ...state, lanes: state.lanes + 1 })}
+							/>
 						</div>
-						<div class="dlg-toolbar-row">
-							<span class="dlg-count">
-								{t('assist.arpeggio.lanes')} <b id="arp-lane-count">{state.lanes}</b>
-							</span>
-							<div class="dlg-step-btns">
-								<button
-									type="button"
-									class="dlg-step-btn"
-									id="arp-lane-minus"
-									title={t('assist.arpeggio.removeLane')}
-									onClick={() => change({ ...state, lanes: state.lanes - 1 })}
-								>
-									−
-								</button>
-								<button
-									type="button"
-									class="dlg-step-btn"
-									id="arp-lane-plus"
-									title={t('assist.arpeggio.addLane')}
-									onClick={() => change({ ...state, lanes: state.lanes + 1 })}
-								>
-									+
-								</button>
-							</div>
-						</div>
-						<div class="arp-editor" id="arp-editor">
-							{columns}
-						</div>
-						<div class="arp-pattern-text" id="arp-pattern-text">
-							{t('assist.arpeggio.pattern', { pattern: state.pattern.join(' → ') })}
-						</div>
-						<div class="dlg-preset-row" id="arp-presets">
-							{PRESETS.map((preset) => (
-								<button
-									type="button"
-									class="dlg-preset"
-									onClick={() => change({ ...state, pattern: preset.build(state) })}
-								>
-									{t(preset.label)}
-								</button>
-							))}
-						</div>
-						<span class="dlg-footnote">{t('assist.arpeggio.footnote')}</span>
 					</div>
+					<div class="arp-editor" id="arp-editor">
+						{columns}
+					</div>
+					<div class="arp-pattern-text" id="arp-pattern-text">
+						{t('assist.arpeggio.pattern', { pattern: state.pattern.join(' -> ') })}
+					</div>
+					<div class="p-action-row" id="arp-presets">
+						{PRESETS.map((preset) => (
+							<Button
+								key={preset.label}
+								size="sm"
+								onClick={() => change({ ...state, pattern: preset.build(state) })}
+							>
+								{t(preset.label)}
+							</Button>
+						))}
+					</div>
+					<span class="p-row-hint">{t('assist.arpeggio.footnote')}</span>
+				</FieldRow>
 			</div>
 		</Dialog>
 	);

@@ -1,23 +1,15 @@
 /**
  * The roll's chrome and scale: the timeline bar, the panel frames and the zoom.
  *
- * Chrome is everything painted around the grid that the edit area is carved out of — the timeline
- * bar (progress bar plus ruler, at the top or mirrored to the bottom) and the track panel column.
- * Every band here is derived from a position and a height instead of being stored twice, so a
- * painter and a hit test cannot disagree about which zone a pixel is in, and the setters that only
- * change what a minimap draws sit with them.
+ * Chrome is everything painted around the grid that the edit area is carved out of: the fixed
+ * top timeline bar (progress strip plus ruler) and the track panel column. Every band here is
+ * derived from the same configured heights instead of being stored twice, so a painter and a hit
+ * test cannot disagree about which zone a pixel is in.
  *
  * The scale those frames are measured in lives here too: the overall `zoom` and the per-axis
  * factors. The methods are mixed onto `Roll` through `view.ts`.
  */
 
-import {
-	RULER_BAR_HEIGHT,
-	getTimelineBarHeight,
-	getTimelineBarLevel,
-	setTimelineBarLevel,
-	type TimelineBarLevel,
-} from './config';
 import type { Roll } from './roll';
 
 /** Top edge, bottom edge and height of one horizontal band (timeline bar / progress bar / ruler). */
@@ -26,11 +18,6 @@ export interface BandRect {
 	bottom: number;
 	height: number;
 }
-
-/** Timeline minimap vertical axis: 'pitch' by pitch / 'track' by track position. */
-export type TimelineMapMode = 'pitch' | 'track';
-/** Timeline bar position: 'top' (default) / 'bottom'. */
-export type TimelinePosition = 'top' | 'bottom';
 
 /** Discrete zoom ladder; both ends include a stop so stepping in and out retraces the scale exactly. */
 export const ZOOM_STOPS: readonly number[] = [0.15, 0.2, 0.25, 0.33, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
@@ -52,118 +39,44 @@ export function nextZoomStop(scale: number, direction: 1 | -1): number | null {
  * state through `this`, so a painter and a hit test measure the same band and lane.
  */
 export const rollChromeMethods = {
-	// ============ Timeline bar geometry (single source of truth for the top/bottom layout) ============
-	/**
-	 * Sets the "timeline bar view height": 'small' (default) / 'medium' / 'large'.
-	 *
-	 * A height change must go through setTimelinePosition so everything is recomputed together (_tlHeight /
-	 * edit-area origin / lyric lane), otherwise the bottom layout keeps the top layout's height and the
-	 * content ends up misaligned with the timeline bar.
-	 */
-	setTimelineBarHeight(this: Roll, level: TimelineBarLevel): void {
-		setTimelineBarLevel(level);
-		if (this._cfg) this._cfg.progressBarHeight = getTimelineBarHeight();
-		this._lyricLaneBase = null;
-		this.setTimelinePosition(this.timelineAtBottom ? 'bottom' : 'top');
-	},
-
-	/** Current "timeline bar view height" level. */
-	getTimelineBarLevel(this: Roll): TimelineBarLevel {
-		return getTimelineBarLevel();
-	},
-
-	/**
-	 * Timeline bar position: 'top' (default) / 'bottom'.
-	 *
-	 * Bottom mode: the edit area starts at y=0 and the timeline bar is painted at the canvas bottom
-	 * (ruler on top, progress bar below).
-	 */
-	setTimelinePosition(this: Roll, pos: TimelinePosition): void {
-		const atBottom = pos === 'bottom';
-		this.timelineAtBottom = atBottom;
-		const tlHeight = getTimelineBarHeight() + RULER_BAR_HEIGHT;
-		this._tlHeight = tlHeight;
-		this._cfg.timelineHeight = atBottom ? 0 : tlHeight;
-		this._baseTimelineHeight = atBottom ? 0 : tlHeight;
-		this._lyricLaneBase = this._cfg.timelineHeight;
-		this._applyLyricsLaneHeight();
-		this._miniMapDirty = true;
-		this._clampScrollX();
-		this._fullRedrawNeeded = true;
-		this.render();
-	},
-
-	/** Timeline minimap vertical axis: 'pitch' by pitch / 'track' by track position. */
-	setTimelineMapMode(this: Roll, mode: TimelineMapMode): void {
-		this.timelineMapMode = mode === 'pitch' ? 'pitch' : 'track';
-		this._miniMapDirty = true;
-		this._fullRedrawNeeded = true;
-		this.render();
-	},
-
-	/** Whole timeline bar region (progress bar + time ruler). */
+	// ============ Timeline bar geometry ============
+	/** Whole timeline bar region (progress strip plus ruler) pinned to the canvas top. */
 	_timelineRect(this: Roll): BandRect {
-		const tlHeight = this._tlHeight || (getTimelineBarHeight() + RULER_BAR_HEIGHT);
-		// Bottom mode: the reserved height (piano keyboard) must not push the timeline bar off the canvas, so keep at least its own height
-		const bottom = this.timelineAtBottom
-			? Math.max(tlHeight, this.displayHeight - this._kbReserve)
-			: tlHeight;
-		return { top: bottom - tlHeight, bottom: bottom, height: tlHeight };
+		const height = this._cfg.timelineHeight;
+		return { top: 0, bottom: height, height };
 	},
 
-	/** Progress bar (navigator / note minimap) region. */
+	/** Progress strip (navigator and note minimap) region. */
 	_progressBarRect(this: Roll): BandRect {
 		const tl = this._timelineRect();
-		let barH = Math.min(tl.height, this._cfg.progressBarHeight);
-		if (!(barH > 0)) barH = tl.height;
-		// Top layout: the progress bar hugs the timeline bar's top edge; bottom layout: its bottom edge (mirrored)
-		const bottom = this.timelineAtBottom ? tl.bottom : barH;
-		return { top: bottom - barH, bottom: bottom, height: barH };
+		const barH = Math.min(tl.height, this._cfg.progressBarHeight) || tl.height;
+		return { top: tl.top, bottom: tl.top + barH, height: barH };
 	},
 
-	/** Time ruler region (below the progress bar in top mode; above it in bottom mode, mirroring the layout). */
+	/** Time ruler region directly below the progress strip. */
 	_rulerRect(this: Roll): BandRect {
 		const tl = this._timelineRect();
 		const pb = this._progressBarRect();
-		if (this.timelineAtBottom) {
-			return { top: tl.top, bottom: pb.top, height: Math.max(0, pb.top - tl.top) };
-		}
 		return { top: pb.bottom, bottom: tl.bottom, height: Math.max(0, tl.bottom - pb.bottom) };
 	},
 
 	/** Top edge of the edit area (the part outside the timeline bar). */
 	_editAreaTop(this: Roll): number {
-		return this.timelineAtBottom ? 0 : this._timelineRect().bottom;
+		return this._cfg.timelineHeight;
 	},
 
-	/** Bottom edge of the edit area (the part outside the timeline bar). */
+	/** Bottom edge of the edit area (the full canvas below the timeline bar). */
 	_editAreaBottom(this: Roll): number {
-		return this.timelineAtBottom ? this._timelineRect().top : this.displayHeight;
+		return this.displayHeight;
 	},
 
-	/** Zone inside the timeline bar: 'progress' progress bar / 'ruler' time ruler / null edit area. */
+	/** Zone inside the timeline bar: 'progress' progress strip / 'ruler' time ruler / null edit area. */
 	_timelineZoneAt(this: Roll, y: number): 'progress' | 'ruler' | null {
 		const pb = this._progressBarRect();
 		if (pb.height > 0 && y >= pb.top && y < pb.bottom) return 'progress';
 		const rb = this._rulerRect();
 		if (rb.height > 0 && y >= rb.top && y < rb.bottom) return 'ruler';
 		return null;
-	},
-
-	/** Bottom reserve height: call with the keyboard height when the piano keyboard expands, 0 when it collapses. */
-	setBottomReserve(this: Roll, h: number): void {
-		const reserve = Math.max(0, Number(h) || 0);
-		if (this._kbReserve === reserve) return;
-		this._kbReserve = reserve;
-		this._miniMapDirty = true;
-		this._fullRedrawNeeded = true;
-		this.render();
-	},
-
-	/** Syncs `_baseTimelineHeight` with the current mode: the lyric lane now uses plain rows, so the timeline bar is always just the ruler height. */
-	_applyLyricsLaneHeight(this: Roll): void {
-		if (!this._cfg) return;
-		this._baseTimelineHeight = this._cfg.timelineHeight;
 	},
 
 	// ============ Zoom ============

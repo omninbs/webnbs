@@ -12,10 +12,18 @@
  */
 
 import { TICKS_PER_BEAT, barAt } from '@/core/music';
+import { volumeLevelFromGain } from '@/core/music/gain';
 import { instrumentColor } from '@/core/song/palette';
-import { ORIGIN_SHADE } from './config';
+import { hexToRgb, ORIGIN_SHADE, rgbToStr } from './config';
 import { marqueeCellsOf, marqueeOf } from './marquee';
 import type { Roll } from './roll';
+
+// Opaque canvas chrome colours: the timeline strip, ruler, track panel and minimap are flat surfaces, never translucent overlays.
+const TIMELINE_BG = '#1f1f1f';
+const RULER_BG = '#1d1d1d';
+const RULER_PANEL_BG = '#161616';
+const MINIMAP_ACCENT = '#6fa9e6';
+const MINIMAP_ACCENT_DIM = '#4772b3';
 
 // ============ Grid geometry ============
 /** Pixel metrics one grid frame needs (all derived from the current zoom, panel width and timeline). */
@@ -27,8 +35,6 @@ interface GridGeometry {
 	cellW: number;
 	cellH: number;
 	timelineHeight: number;
-	/** Grid opacity (0-1, 1 = fully transparent); gridAlpha = 1 - gridOpacity. */
-	gridAlpha: number;
 }
 
 function gridGeometry(roll: Roll): GridGeometry {
@@ -40,7 +46,6 @@ function gridGeometry(roll: Roll): GridGeometry {
 		cellW: cfg.cellW * roll._zoomX(),
 		cellH: cfg.cellH * roll._zoomY(),
 		timelineHeight: cfg.timelineHeight,
-		gridAlpha: 1 - roll.gridOpacity,
 	};
 }
 
@@ -50,6 +55,7 @@ export function paintGrid(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const geo = gridGeometry(roll);
 	paintBackdrop(ctx, geo);
 	paintRowBands(roll, ctx, geo);
+	paintNewTrackRow(roll, ctx, geo);
 	paintTickLines(roll, ctx, geo);
 	paintRowSeparators(roll, ctx, geo);
 	paintOriginShade(roll, ctx, geo);
@@ -83,10 +89,12 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
  * the original stacking order.
  */
 function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
-	const { w, h, pw, cellH, timelineHeight, gridAlpha } = geo;
+	const { w, h, pw, cellH, timelineHeight } = geo;
 	const rowCount = roll._rowCount();
+	const openTail = roll.newTrackStart >= 0;
 	const rowStart = Math.max(0, Math.floor(roll.scrollY / cellH));
-	const rowEnd = Math.min(rowCount - 1, Math.ceil((roll.scrollY + h - timelineHeight) / cellH));
+	const visibleEnd = Math.ceil((roll.scrollY + h - timelineHeight) / cellH);
+	const rowEnd = openTail ? visibleEnd : Math.min(rowCount - 1, visibleEnd);
 	const batch = !(roll._trackAnim && roll._trackAnim.active);
 	// parity -> [top, bottom, ...]
 	const runs: number[][] = [[], []];
@@ -98,8 +106,8 @@ function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeome
 	const fillRow = (parity: number, top: number, bottom: number): void => {
 		// Even rows (0, 2, 4...) are brighter, odd rows darker; the grid opacity is applied
 		ctx.fillStyle = parity === 0
-			? 'rgba(255, 255, 255, ' + (0.025 * gridAlpha) + ')'
-			: 'rgba(0, 0, 0, ' + (0.10 * gridAlpha) + ')';
+			? 'rgba(255, 255, 255, 0.025)'
+			: 'rgba(0, 0, 0, 0.10)';
 		ctx.fillRect(pw, top, w - pw, bottom - top);
 	};
 	const flushRun = (): void => {
@@ -113,7 +121,7 @@ function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeome
 	};
 
 	for (let row = rowStart; row <= rowEnd; row++) {
-		const top = roll._rowScreenY(row);
+		const top = row < rowCount ? roll._rowScreenY(row) : roll._rowY(row);
 		if (top + cellH < timelineHeight || top > h) continue;
 		const parity = row % 2;
 		// A track reorder animation can pull rows apart, so merge only when they truly touch (keeping the stacking order)
@@ -141,12 +149,32 @@ function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeome
 		}
 		ctx.fill();
 	};
-	fillParityRuns(0, 'rgba(255, 255, 255, ' + (0.025 * gridAlpha) + ')');
-	fillParityRuns(1, 'rgba(0, 0, 0, ' + (0.10 * gridAlpha) + ')');
+	fillParityRuns(0, 'rgba(255, 255, 255, 0.025)');
+	fillParityRuns(1, 'rgba(0, 0, 0, 0.10)');
+}
+
+/** Tints the extra new-track row and draws its dashed top edge in Global view. */
+function paintNewTrackRow(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
+	if (roll.newTrackStart < 0) return;
+	const row = roll._rowIndexOfTrack(roll.newTrackStart);
+	if (row < 0) return;
+	const top = roll._rowScreenY(row);
+	if (top + geo.cellH < geo.timelineHeight || top > geo.h) return;
+	ctx.fillStyle = 'rgba(71,114,179,0.10)';
+	ctx.fillRect(geo.pw, top, geo.w - geo.pw, geo.cellH);
+	ctx.save();
+	ctx.strokeStyle = 'rgba(111,169,230,0.45)';
+	ctx.lineWidth = 1;
+	ctx.setLineDash([4, 3]);
+	ctx.beginPath();
+	ctx.moveTo(geo.pw, Math.round(top) + 0.5);
+	ctx.lineTo(geo.w, Math.round(top) + 0.5);
+	ctx.stroke();
+	ctx.restore();
 }
 
 /**
- * Vertical lines (along ticks), laid only over the track rows, with nothing below the last track row.
+ * Vertical lines (along ticks), laid over the track rows; Global view extends them through the open tail.
  *
  * Three weights: bar lines (a 4/4 bar: 4 beats × 4 ticks = 16 ticks) 3px / beat lines (4 ticks) 2px / tick
  * dividers 1px; each of the two lighter levels skips the coarser one so two lines never stack on one x.
@@ -154,18 +182,19 @@ function paintRowBands(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeome
  * naturally becomes the canvas height.
  */
 function paintTickLines(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
-	const { w, h, pw, cellW, cellH, timelineHeight, gridAlpha } = geo;
+	const { w, h, pw, cellW, cellH, timelineHeight } = geo;
 	const rowCount = roll._rowCount();
-	// Actual on-screen position of the track area (lyric/audio rows included)
+	const openTail = roll.newTrackStart >= 0;
+	// Actual on-screen position of the track area (lyric/audio rows included); Global's open tail fills the canvas
 	const top = timelineHeight;
-	const bottom = Math.min(h, timelineHeight + rowCount * cellH - roll.scrollY);
-	if (!(rowCount > 0) || !(bottom > top)) return;
+	const bottom = openTail ? h : Math.min(h, timelineHeight + rowCount * cellH - roll.scrollY);
+	if (!(bottom > top) || (!openTail && !(rowCount > 0))) return;
 
 	const tickStart = Math.floor(roll.scrollX / cellW);
 	const tickEnd = Math.ceil((roll.scrollX + w - pw) / cellW);
 	const strokeTicks = (mod: number, lineWidth: number, alpha: number, halfPixel: boolean, skip?: number): void => {
 		ctx.lineWidth = lineWidth;
-		ctx.strokeStyle = 'rgba(255, 255, 255, ' + (alpha * gridAlpha) + ')';
+		ctx.strokeStyle = 'rgba(255, 255, 255, ' + alpha + ')';
 		ctx.beginPath();
 		for (let tick = tickStart; tick <= tickEnd; tick++) {
 			if (tick % mod !== 0) continue;
@@ -205,9 +234,13 @@ function paintTickLines(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeom
 
 /** Horizontal lines (per row): a bright line every 12 rows (an octave) and a faint one on the others; follows the reorder offsets. */
 function paintRowSeparators(roll: Roll, ctx: CanvasRenderingContext2D, geo: GridGeometry): void {
-	const { w, h, pw, cellH, timelineHeight, gridAlpha } = geo;
+	const { w, h, pw, cellH, timelineHeight } = geo;
+	const rowCount = roll._rowCount();
+	const openTail = roll.newTrackStart >= 0;
 	const rowStart = Math.max(0, Math.floor(roll.scrollY / cellH));
-	const rowEnd = Math.min(roll._rowCount() - 1, Math.ceil((roll.scrollY + h - timelineHeight) / cellH));
+	const visibleEnd = Math.ceil((roll.scrollY + h - timelineHeight) / cellH);
+	const rowEnd = openTail ? visibleEnd : Math.min(rowCount - 1, visibleEnd);
+	const rowY = (row: number): number => (row < rowCount ? roll._rowScreenY(row) : roll._rowY(row));
 
 	// Collapse: as the row height shrinks, drop the faint per-row lines first and then the octave lines, so a zoomed-out view does not blur into grey
 	const octaveFade = Math.min(1, (12 * cellH - 2) / 6);
@@ -215,11 +248,11 @@ function paintRowSeparators(roll: Roll, ctx: CanvasRenderingContext2D, geo: Grid
 
 	if (octaveFade > 0) {
 		ctx.lineWidth = 1;
-		ctx.strokeStyle = 'rgba(255,255,255,' + (0.1 * gridAlpha * octaveFade) + ')';
+		ctx.strokeStyle = 'rgba(255,255,255,' + (0.1 * octaveFade) + ')';
 		ctx.beginPath();
 		for (let row = rowStart; row <= rowEnd; row++) {
 			if (row % 12 !== 0) continue;
-			const y = roll._rowScreenY(row);
+			const y = rowY(row);
 			if (y < timelineHeight || y > h) continue;
 			ctx.moveTo(pw, y);
 			ctx.lineTo(w, y);
@@ -229,11 +262,11 @@ function paintRowSeparators(roll: Roll, ctx: CanvasRenderingContext2D, geo: Grid
 
 	if (rowFade > 0) {
 		ctx.lineWidth = 0.5;
-		ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.03 * gridAlpha * rowFade) + ')';
+		ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.03 * rowFade) + ')';
 		ctx.beginPath();
 		for (let row = rowStart; row <= rowEnd; row++) {
 			if (row % 12 === 0) continue;
-			const y = roll._rowScreenY(row);
+			const y = rowY(row);
 			if (y < timelineHeight || y > h) continue;
 			ctx.moveTo(pw, y);
 			ctx.lineTo(w, y);
@@ -277,14 +310,14 @@ export function paintTimeline(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const rulerTop = rb.top;
 	const rulerBottom = rb.bottom;
 	// Divider between the timeline bar and the edit area (at the bar's bottom edge in top layout, its top edge in bottom layout)
-	const th = roll.timelineAtBottom ? roll._timelineRect().top : cfg.timelineHeight;
+	const th = cfg.timelineHeight;
 
 	// Backdrop (ruler region)
-	ctx.fillStyle = 'rgba(29,29,29, ' + roll.panelAlpha + ')';
+	ctx.fillStyle = RULER_BG;
 	ctx.fillRect(0, rulerTop, w, Math.max(1, rb.height));
 
 	// Divider between the ruler and the progress bar
-	ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+	ctx.strokeStyle = '#343434';
 	ctx.lineWidth = 1;
 	ctx.beginPath();
 	ctx.moveTo(0, th - 0.5);
@@ -292,7 +325,7 @@ export function paintTimeline(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	ctx.stroke();
 
 	// Above the left track area (down to the ruler's bottom edge; lyric rows paint their own left labels)
-	ctx.fillStyle = 'rgba(22,22,22, ' + roll.panelAlpha + ')';
+	ctx.fillStyle = RULER_PANEL_BG;
 	ctx.fillRect(0, rulerTop, pw, Math.max(1, rb.height));
 
 	paintRulerTicks(roll, ctx, rulerTop, rulerBottom, cfg.cellW * roll._zoomX());
@@ -390,9 +423,8 @@ export function paintProgressBar(roll: Roll, ctx: CanvasRenderingContext2D): voi
 	const barY = pb.top;
 	const barHeight = pb.height;
 
-	// Bar backdrop: the strip under the minimap, always the same weight.
-	const pbAlpha = 0.35;
-	ctx.fillStyle = 'rgba(0, 0, 0, ' + pbAlpha + ')';
+	// Opaque bar backdrop: the minimap strip is a flat surface, never an alpha overlay.
+	ctx.fillStyle = TIMELINE_BG;
 	ctx.fillRect(0, barY, w, barHeight);
 
 	// Note minimap (the timeline preview): besides the explicit dirty flag, a change of total length or canvas
@@ -400,27 +432,24 @@ export function paintProgressBar(roll: Roll, ctx: CanvasRenderingContext2D): voi
 	const mapW = Math.floor(w);
 	const mapH = Math.floor(cfg.progressBarHeight);
 	const map = progressMiniMap(roll, mapW, mapH);
-	if (map) {
-		ctx.save();
-		ctx.globalAlpha = 0.95;
-		ctx.drawImage(map, 0, barY, w, barHeight);
-		ctx.restore();
-	}
+	if (map) ctx.drawImage(map, 0, barY, w, barHeight);
 
-	// Region: a translucent band plus its two edges
+	// Region: an opaque outline, leaving the minimap notes underneath fully visible.
 	if (roll.regionStart >= 0 && roll.regionEnd > roll.regionStart && roll.totalTicks > 0) {
-		const rx0 = roll._progressTickToX(roll.regionStart);
-		const rx1 = roll._progressTickToX(roll.regionEnd);
+		const rx0 = Math.round(roll._progressTickToX(roll.regionStart)) + 0.5;
+		const rx1 = Math.round(roll._progressTickToX(roll.regionEnd)) + 0.5;
 		ctx.save();
-		ctx.fillStyle = 'rgba(111,169,230, 0.20)';
-		ctx.fillRect(rx0, barY, Math.max(2, rx1 - rx0), barHeight);
-		ctx.strokeStyle = 'rgba(111,169,230, 0.95)';
+		ctx.strokeStyle = MINIMAP_ACCENT_DIM;
 		ctx.lineWidth = 1;
 		ctx.beginPath();
-		ctx.moveTo(Math.round(rx0) + 0.5, barY);
-		ctx.lineTo(Math.round(rx0) + 0.5, barY + barHeight);
-		ctx.moveTo(Math.round(rx1) + 0.5, barY);
-		ctx.lineTo(Math.round(rx1) + 0.5, barY + barHeight);
+		ctx.moveTo(rx0, barY);
+		ctx.lineTo(rx0, barY + barHeight);
+		ctx.moveTo(rx1, barY);
+		ctx.lineTo(rx1, barY + barHeight);
+		ctx.moveTo(rx0, barY + 0.5);
+		ctx.lineTo(rx1, barY + 0.5);
+		ctx.moveTo(rx0, barY + barHeight - 0.5);
+		ctx.lineTo(rx1, barY + barHeight - 0.5);
 		ctx.stroke();
 		ctx.restore();
 	}
@@ -436,28 +465,24 @@ export function paintProgressBar(roll: Roll, ctx: CanvasRenderingContext2D): voi
 	const thumbW = Math.max(30, Math.min(w, rightX - leftX));
 	const thumbX = Math.max(0, Math.min(w - thumbW, leftX));
 
-	// Thumb fill (low opacity so the note minimap below stays visible)
-	ctx.fillStyle = 'rgba(111,169,230, 0.16)';
-	ctx.fillRect(thumbX, barY, thumbW, barHeight);
-	// Highlight line: on the top edge in top mode, mirrored to the bottom edge in bottom mode
-	ctx.fillStyle = 'rgba(111,169,230, 0.85)';
-	ctx.fillRect(thumbX, roll.timelineAtBottom ? barY + barHeight - 2 : barY, thumbW, 2);
+	// Viewport outline: an opaque frame instead of a translucent fill, so the minimap notes stay readable.
+	ctx.strokeStyle = MINIMAP_ACCENT_DIM;
+	ctx.lineWidth = 1;
+	ctx.strokeRect(thumbX + 0.5, barY + 0.5, Math.max(1, thumbW - 1), Math.max(1, barHeight - 1));
+	// Bright top edge marks the viewport band's anchor.
+	ctx.fillStyle = MINIMAP_ACCENT;
+	ctx.fillRect(thumbX, barY, thumbW, 2);
 
 	// Decorative ticks (mirrored to the top edge in bottom mode)
-	ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+	ctx.strokeStyle = '#2b2b2b';
 	ctx.lineWidth = 0.5;
 	const tickStep = Math.max(1, Math.floor((roll.totalTicks - startTick) / 16));
 	if (roll.totalTicks > startTick) {
 		for (let t = startTick; t <= roll.totalTicks; t += tickStep) {
 			const x = roll._progressTickToX(t);
 			ctx.beginPath();
-			if (roll.timelineAtBottom) {
-				ctx.moveTo(x, barY);
-				ctx.lineTo(x, barY + 4);
-			} else {
-				ctx.moveTo(x, barY + barHeight - 4);
-				ctx.lineTo(x, barY + barHeight);
-			}
+			ctx.moveTo(x, barY + barHeight - 4);
+			ctx.lineTo(x, barY + barHeight);
 			ctx.stroke();
 		}
 	}
@@ -469,8 +494,8 @@ export function paintProgressBar(roll: Roll, ctx: CanvasRenderingContext2D): voi
 /** Repaints only the progress bar region of the timeline bar (light enough for the high-frequency playback loop). */
 export function paintProgressBarOnly(roll: Roll, ctx: CanvasRenderingContext2D): void {
 	const pb = roll._progressBarRect();
-	// Refill the timeline backdrop before repainting the bar, without clearing the whole layer
-	ctx.fillStyle = 'rgba(48,48,48, ' + roll.panelAlpha + ')';
+	// Refill the opaque timeline backdrop before repainting the bar, without clearing the whole layer
+	ctx.fillStyle = TIMELINE_BG;
 	ctx.fillRect(0, pb.top, roll.displayWidth, pb.height);
 	paintProgressBar(roll, ctx);
 }
@@ -485,7 +510,7 @@ export function paintProgressPlayheadMark(
 	if (!(totalTicks > 0) || !Number.isFinite(tick)) return;
 	const pb = roll._progressBarRect();
 	const x = roll._progressTickToX(tick);
-	ctx.fillStyle = 'rgba(71,114,179, 0.9)';
+	ctx.fillStyle = MINIMAP_ACCENT_DIM;
 	ctx.fillRect(x - 1, pb.top + 2, 2, Math.max(1, pb.height - 4));
 }
 
@@ -512,12 +537,22 @@ function progressMiniMap(roll: Roll, w: number, h: number): HTMLCanvasElement | 
 	return rebuilt ? rebuilt.canvas : null;
 }
 
+/** Mixes two colours into one opaque RGB value so volume never depends on canvas transparency. */
+function blendOpaque(foreground: string, background: string, amount: number): string {
+	const fg = hexToRgb(foreground);
+	const bg = hexToRgb(background);
+	return rgbToStr(
+		bg.r + (fg.r - bg.r) * amount,
+		bg.g + (fg.g - bg.g) * amount,
+		bg.b + (fg.b - bg.b) * amount,
+	);
+}
+
 /**
- * Rebuilds the minimap: colour = instrument, opacity = volume, laid out horizontally by tick.
+ * Rebuilds the minimap: colour = instrument, brightness = note-volume level, laid out horizontally by tick.
  *
- * Vertically it follows pitch (low notes at the bottom, high at the top) or track position (layer 0 at the
- * top), depending on `timelineMapMode`; when the size is unusable it stays dirty and is rebuilt once the
- * layout is ready.
+ * Vertically it follows track position (layer 0 at the top); when the size is unusable it stays dirty
+ * and is rebuilt once the layout is ready.
  */
 function rebuildMiniMap(roll: Roll, w: number, h: number): MiniMapCache | null {
 	if (!(w > 0) || !(h > 0)) {
@@ -536,7 +571,9 @@ function rebuildMiniMap(roll: Roll, w: number, h: number): MiniMapCache | null {
 	}
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return null;
-	ctx.clearRect(0, 0, w, h);
+	// Opaque minimap surface: notes are solid colours blended toward the strip colour for volume, never alpha fills.
+	ctx.fillStyle = TIMELINE_BG;
+	ctx.fillRect(0, 0, w, h);
 	// Record the range/size this build used; any later change triggers a rebuild
 	cache.start = documentStart(roll);
 	cache.ticks = roll.totalTicks;
@@ -549,57 +586,35 @@ function rebuildMiniMap(roll: Roll, w: number, h: number): MiniMapCache | null {
 		return cache;
 	}
 
-	let minKey = 127;
-	let maxKey = -1;
+	let minLayer = Infinity;
+	let maxLayer = -Infinity;
 	for (const note of notes) {
-		const key = note.key;
-		if (!Number.isFinite(key)) continue;
-		if (key < minKey) minKey = key;
-		if (key > maxKey) maxKey = key;
+		const layer = Number.isFinite(note.layer) ? note.layer : 0;
+		if (layer < minLayer) minLayer = layer;
+		if (layer > maxLayer) maxLayer = layer;
 	}
-	if (maxKey < 0) {
-		roll._miniMapDirty = false;
-		return cache;
+	if (!Number.isFinite(minLayer)) {
+		minLayer = 0;
+		maxLayer = 0;
 	}
-
-	const span = Math.max(1, maxKey - minKey);
 	const padTop = 2;
 	const availH = Math.max(1, h - padTop - 2);
 	const blockH = Math.max(1, Math.min(4, availH * 0.08));
 	const tickSpan = Math.max(1, totalTicks - documentStart(roll));
 	const pxPerTick = w / tickSpan;
-
-	// Track mode: use the layer distribution (layer 0 at the top)
-	const useTrack = roll.timelineMapMode === 'track';
-	let minLayer = Infinity;
-	let maxLayer = -Infinity;
-	if (useTrack) {
-		for (const note of notes) {
-			const layer = Number.isFinite(note.layer) ? note.layer : 0;
-			if (layer < minLayer) minLayer = layer;
-			if (layer > maxLayer) maxLayer = layer;
-		}
-		if (!Number.isFinite(minLayer)) {
-			minLayer = 0;
-			maxLayer = 0;
-		}
-	}
 	const spanLayer = Math.max(1, maxLayer - minLayer);
 
 	for (const note of notes) {
 		if (!Number.isFinite(note.tick)) continue;
 		const x = roll._progressTickToX(note.tick) * (w / Math.max(1, roll.displayWidth));
-		const frac = useTrack
-			? ((Number.isFinite(note.layer) ? note.layer : 0) - minLayer) / spanLayer
-			: ((Number.isFinite(note.key) ? note.key : minKey) - minKey) / span;
-		// In track mode a smaller layer sits higher; in pitch mode the high notes stay on top
-		const y = useTrack ? padTop + frac * (availH - blockH) : padTop + (1 - frac) * (availH - blockH);
-		const velocity = Number.isFinite(note.velocity) ? note.velocity : 100;
-		ctx.globalAlpha = 0.2 + 0.8 * Math.max(0, Math.min(1, velocity / 100));
-		ctx.fillStyle = instrumentColor(note.instrument);
+		const layer = Number.isFinite(note.layer) ? note.layer : 0;
+		const frac = (layer - minLayer) / spanLayer;
+		const y = padTop + frac * (availH - blockH);
+		const volumeLevel = volumeLevelFromGain(Number.isFinite(note.gain) ? note.gain : 1);
+		const strength = 0.2 + 0.8 * volumeLevel;
+		ctx.fillStyle = blendOpaque(instrumentColor(note.instrument), TIMELINE_BG, strength);
 		ctx.fillRect(x, y, Math.max(1, pxPerTick * 0.9), blockH);
 	}
-	ctx.globalAlpha = 1;
 	roll._miniMapDirty = false;
 	return cache;
 }

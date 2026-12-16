@@ -12,19 +12,26 @@
  * cannot: which tracks to read, the tempo and bar length, and whether tracks of one timbre merge.
  * The same bytes and options always give the same song and the same list: nothing here reads a
  * clock, a store or a random source.
+ *
+ * Track pan comes from the first CC10 controller each voice group's channels declare; the wire
+ * value is converted to the document psychological angle in radians at this adapter, and notes stay
+ * at front. MIDI velocity is a linear amplitude ratio in 0..127 and becomes linear gain in 0..1.
  */
 
+import { clampGain } from '@/core/music/gain';
+import { PAN_FRONT, type PanAngle } from '@/core/music/pan';
 import { createNote, createTrack, emptySong } from '@/core/song/song';
 import {
 	KEY_MAX,
 	KEY_MIN,
-	PAN_CENTER,
+	TEMPO_MAX,
+	TEMPO_MIN,
 	VANILLA_INSTRUMENTS,
-	VELOCITY_MAX,
 	type Note,
 	type Song,
 	type Track,
 } from '@/core/song/types';
+import { panFromMidiController } from './pan';
 import type { MidiFile, MidiNote, MidiTrack } from './reader';
 
 export interface MidiImportResult {
@@ -57,10 +64,6 @@ export interface MidiImportOptions {
 
 /** Song ticks one quarter note spans: a song tick is a sixteenth, so the grid is four per beat. */
 const SONG_TICKS_PER_QUARTER = 4;
-
-/** The wire range of the model's tempo, which a `.nbs` header stores as hundredths in a `uint16`. */
-const TEMPO_MIN = 0.01;
-const TEMPO_MAX = 655.35;
 
 /** The drum channel of the General MIDI standard. */
 export const PERCUSSION_CHANNEL = 9;
@@ -127,6 +130,8 @@ interface VoiceGroup {
 	notes: MidiNote[];
 	/** One instrument for the whole group, or the per-note mapping a drum channel uses. */
 	instrument: number | ((note: MidiNote) => number);
+	/** Azimuth of the first channel in the group that declares CC10, else front. */
+	pan: PanAngle;
 }
 
 /** A MIDI note already placed on the song's grid, before it knows its layer. */
@@ -158,7 +163,7 @@ export function importMidiFile(file: MidiFile, options: MidiImportOptions = {}):
 		collectTrack(track, index, state);
 	}
 	const voices = options.mergeInstruments ? mergeVoices(state.voices) : state.voices;
-	for (const voice of voices) appendVoices(voice.notes, voice.name, voice.instrument, state);
+	for (const voice of voices) appendVoices(voice.notes, voice.name, voice.instrument, voice.pan, state);
 	const song = assembleSong(file, state, options.timeSignature);
 	state.report(summary(state));
 	return { song, warnings };
@@ -224,20 +229,21 @@ function collectTrack(track: MidiTrack, index: number, state: ImportState): void
 	if (melodic.length > 0) {
 		const chosen = state.instruments[index];
 		const instrument = chosen ?? melodicInstrument(melodic, track, name, state.report, state.smartSubstitution);
-		state.voices.push({ name, notes: melodic, instrument });
+		state.voices.push({ name, notes: melodic, instrument, pan: voicePan(melodic, track) });
 	}
 	if (drums.length > 0) {
 		state.report('channel 10 drums are read as the vanilla kick, snare and click');
 		const drumName = melodic.length > 0 ? `${name}${DRUM_LAYER_SUFFIX}` : name;
-		state.voices.push({ name: drumName, notes: drums, instrument: percussionInstrumentOf(track) });
+		state.voices.push({ name: drumName, notes: drums, instrument: percussionInstrumentOf(track), pan: voicePan(drums, track) });
 	}
 }
 
 /**
  * Folds voice groups that share an instrument into the first one that plays it.
  *
- * Two tracks of one timbre merge into one track of the same sample. A group with a per-note mapping,
- * such as a drum channel, has no single instrument to share, so it keeps its own track.
+ * Two tracks of one timbre merge into one track of the same sample, keeping the first group's pan. A
+ * group with a per-note mapping, such as a drum channel, has no single instrument to share, so it
+ * keeps its own track.
  */
 function mergeVoices(voices: readonly VoiceGroup[]): VoiceGroup[] {
 	const byInstrument = new Map<number, VoiceGroup>();
@@ -262,10 +268,20 @@ function mergeVoices(voices: readonly VoiceGroup[]): VoiceGroup[] {
 /**
  * Appends one voice group as one track: the track is a multiset, so simultaneous notes share it.
  */
+/** Azimuth a voice group inherits from its first channel with a pan controller. */
+function voicePan(notes: readonly MidiNote[], track: MidiTrack): PanAngle {
+	for (const note of notes) {
+		const controller = track.pans[note.channel] ?? -1;
+		if (controller >= 0) return panFromMidiController(controller);
+	}
+	return PAN_FRONT;
+}
+
 function appendVoices(
 	notes: MidiNote[],
 	baseName: string,
 	instrument: number | ((note: MidiNote) => number),
+	pan: PanAngle,
 	state: ImportState,
 ): void {
 	const instrumentOf = typeof instrument === 'number' ? () => instrument : instrument;
@@ -273,6 +289,7 @@ function appendVoices(
 		.map((source) => ({ source, tick: Math.max(0, Math.round(source.tick * state.scale)) }))
 		.sort((left, right) => left.tick - right.tick || right.source.note - left.source.note);
 	const track = createTrack(baseName);
+	track.pan = pan;
 	for (const note of dedupe(placed, state)) {
 		const created = noteIn(note, instrumentOf(note.source), state);
 		track.notes.push(created);
@@ -307,8 +324,8 @@ function noteIn(placed: PlacedNote, instrument: number, state: ImportState): Not
 		tick: placed.tick,
 		instrument,
 		key: Math.min(KEY_MAX, Math.max(KEY_MIN, key)),
-		velocity: Math.min(VELOCITY_MAX, Math.max(1, Math.round((placed.source.velocity * VELOCITY_MAX) / MIDI_VALUE_MAX))),
-		pan: PAN_CENTER,
+		gain: clampGain(placed.source.velocity / MIDI_VALUE_MAX),
+		pan: PAN_FRONT,
 	});
 }
 

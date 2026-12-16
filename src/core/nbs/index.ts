@@ -9,18 +9,17 @@
  * A file that cannot be read at all raises `NbsFileError` with a message a caller can show: a gzip
  * body that will not inflate, a header that ends early, a tick past `MAX_SONG_TICKS`. Everything
  * else degrades to a warning.
+ *
+ * Pan and amplitude are converted at this seam only: NBS wire panning is signed -100..100 as a
+ * linear stereo position and wire volume is a linear 0..100 amplitude, while the document stores a
+ * psychological pan angle in radians and linear gain in 0..1. Pan uses sin/asin so NBS has no
+ * front/back axis and a behind angle exports as centred panning; gain is scaled linearly.
  */
 
+import { clampGain, GAIN_SILENT, type Gain } from '@/core/music/gain';
+import { clampPan, clampPanPosition, panAngleFromPosition, panPositionFromAngle, type PanAngle } from '@/core/music/pan';
 import { contentLength, createNote, createTrack, reseedIds } from '@/core/song/song';
-import {
-	KEY_MAX,
-	KEY_MIN,
-	PAN_CENTER,
-	VELOCITY_MAX,
-	type Instrument,
-	type Song,
-	type Track,
-} from '@/core/song/types';
+import { KEY_MAX, KEY_MIN, type Instrument, type Song, type Track } from '@/core/song/types';
 import { formatTrack } from '@/core/tracks/format';
 import { resolveTrack } from '@/core/tracks/resolve';
 import * as rsnbs from './rsnbs';
@@ -112,27 +111,35 @@ function toDocument(decoded: rsnbs.Song, report: (message: string) => void): Son
 	for (const group of groups) {
 		const first = wireLayers[group[0]];
 		const track = createTrack(first?.name ?? '');
-		track.volume = clamp(first?.volume ?? 100, 0, VELOCITY_MAX);
-		track.pan = PAN_CENTER + clamp(first?.panning ?? 0, -PAN_CENTER, PAN_CENTER);
+		track.gain = gainFromWire(first?.volume ?? rsnbs.VOLUME_FULL);
+		track.pan = panFromWire(first?.panning ?? 0);
 		track.muted = first?.disabled ?? false;
 		tracks.push(track);
 		for (const layerIndex of group) layerTrack[layerIndex] = track;
 	}
-	if (tracks.length === 0) tracks.push(createTrack('Track 1'));
-	const fallback = tracks[0];
+	if (tracks.length === 0 && decoded.notes.size > 0) {
+		const fallbackTrack = createTrack('Track 1');
+		tracks.push(fallbackTrack);
+		layerTrack[0] = fallbackTrack;
+	}
+	const fallback = tracks[0] ?? null;
 	let lastTick = 0;
 	for (const [position, note] of decoded.notes.entries()) {
 		if (position.layer >= layerTrack.length) {
 			report(`a note sits on layer ${position.layer} but the file has ${layerTrack.length}; moved to the last track`);
 		}
 		const track = layerTrack[Math.min(position.layer, layerTrack.length - 1)] ?? fallback;
+		if (!track) {
+			report(`a note sits on layer ${position.layer} but the file has no track; the note was dropped`);
+			continue;
+		}
 		track.notes.push(
 			createNote({
 				tick: position.tick,
 				instrument: note.instrument,
 				key: clampWarn(note.key, KEY_MIN, KEY_MAX, report, 'note key'),
-				velocity: note.velocity,
-				pan: note.panning + PAN_CENTER,
+				gain: gainFromWire(note.velocity),
+				pan: panFromWire(note.panning),
 				detune: clampWarn(note.pitch, -DETUNE_LIMIT, DETUNE_LIMIT, report, 'note detune'),
 			}),
 		);
@@ -222,10 +229,15 @@ function toWire(song: Song, report: (message: string) => void): { layers: rsnbs.
 	for (const track of song.tracks) {
 		if (!track.exposed) continue;
 		const resolved = resolveTrack(song, track.id);
-		const indexed = resolved.map((entry, index) => {
-			const { topTrack: _top, sourceTrack: _source, gain: _gain, ...note } = entry;
-			return { ...note, id: index };
-		});
+		const indexed = resolved.map((entry, index) => ({
+			id: index,
+			tick: entry.tick,
+			instrument: entry.instrument,
+			key: entry.key,
+			gain: entry.gain,
+			pan: entry.pan,
+			detune: entry.detune,
+		}));
 		const tempSong: Song = {
 			...song,
 			tracks: [{ ...track, notes: indexed, clips: [] }],
@@ -240,8 +252,8 @@ function toWire(song: Song, report: (message: string) => void): { layers: rsnbs.
 			const wireLayer = {
 				name: track.name,
 				disabled: track.muted,
-				volume: clamp(track.volume, 0, VELOCITY_MAX),
-				panning: clamp(track.pan - PAN_CENTER, -PAN_CENTER, PAN_CENTER),
+				volume: gainToWire(track.gain),
+				panning: panToWire(track.pan),
 			};
 			const layerIndex = layers.length;
 			layers.push(wireLayer);
@@ -261,13 +273,13 @@ function toWire(song: Song, report: (message: string) => void): { layers: rsnbs.
 					report(`another note already occupies tick ${tick} on layer ${layerIndex}; the duplicate was dropped`);
 					continue;
 				}
-				const topGain = clamp(track.volume, 0, VELOCITY_MAX) / VELOCITY_MAX;
-				const innerGain = topGain > 0 ? resolvedNote.gain / topGain : 0;
-				const panning = clamp(resolvedNote.pan - (track.pan - PAN_CENTER) - PAN_CENTER, -PAN_CENTER, PAN_CENTER);
+				const topGain = clampGain(track.gain);
+				const innerGain: Gain = topGain > 0 ? clampGain(resolvedNote.gain / topGain) : GAIN_SILENT;
+				const panning = panToWire(clampPan(resolvedNote.pan - track.pan));
 				notes.insert(tick, layerIndex, {
 					instrument: clamp(resolvedNote.instrument, 0, MAX_BYTE),
 					key: clamp(resolvedNote.key, KEY_MIN, KEY_MAX),
-					velocity: clamp(resolvedNote.velocity * innerGain, 0, VELOCITY_MAX),
+					velocity: gainToWire(innerGain),
 					panning,
 					pitch: clamp(resolvedNote.detune, -DETUNE_LIMIT, DETUNE_LIMIT),
 				});
@@ -275,8 +287,27 @@ function toWire(song: Song, report: (message: string) => void): { layers: rsnbs.
 		}
 		if (layers.length >= MAX_SHORT) break;
 	}
-	if (layers.length === 0) layers.push({ name: '', disabled: false, volume: VELOCITY_MAX, panning: 0 });
 	return { layers, notes };
+}
+
+/** Wire volume is a linear amplitude percentage; the document keeps linear gain in 0..1. */
+function gainFromWire(volume: number): Gain {
+	return clampGain(volume / rsnbs.VOLUME_FULL);
+}
+
+/** Linear gain as the wire's rounded 0..100 volume value. */
+function gainToWire(gain: Gain): number {
+	return clamp(gain * rsnbs.VOLUME_FULL, 0, rsnbs.VOLUME_FULL);
+}
+
+/** Signed wire panning (-100..100) is a panner position; the document keeps the psychological angle. */
+function panFromWire(panning: number): PanAngle {
+	return panAngleFromPosition(clampPanPosition(panning / rsnbs.PANNING_LIMIT));
+}
+
+/** Panner position of a psychological angle, rounded to the signed wire panning. */
+function panToWire(pan: PanAngle): number {
+	return Math.round(panPositionFromAngle(pan) * rsnbs.PANNING_LIMIT);
 }
 
 /** Dense slot list, so a note that references a slot keeps that slot's position on the wire. */

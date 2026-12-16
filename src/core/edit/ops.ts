@@ -363,7 +363,7 @@ function sameNote(left: Note, right: Note): boolean {
 		left.tick === right.tick
 		&& left.instrument === right.instrument
 		&& left.key === right.key
-		&& left.velocity === right.velocity
+		&& left.gain === right.gain
 		&& left.pan === right.pan
 		&& left.detune === right.detune
 	);

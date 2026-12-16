@@ -12,7 +12,7 @@ import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
 import { t } from '@/app/i18n';
 import type { TextKey } from '@/app/i18n';
 import type { IconName } from '@/app/icons';
-import { Icon, IconButton } from '@/ui/primitives';
+import { IconButton } from '@/ui/primitives';
 
 interface ToolEntry {
 	tool: Tool;
@@ -41,9 +41,9 @@ export function CanvasToolBar() {
 						class="tool-btn"
 						variant="ghost"
 						title={binding ? `${label} (${formatBinding(binding)})` : label}
-						icon={<Icon name={entry.icon} />}
+						icon={entry.icon}
 						pressed={entry.tool === tool.value}
-						dataTool={entry.tool}
+						attrs={{ 'data-tool': entry.tool }}
 						onClick={() => runCommand(entry.command)}
 					/>
 				);

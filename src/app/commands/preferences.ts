@@ -1,5 +1,5 @@
 /**
- * Commands that open the application's own surfaces: preferences and the two help dialogs.
+ * Commands that open the application's own surfaces: preferences and the shortcuts help.
  *
  * The module is registered by the shell entry rather than by `actions.ts`, so the action set stays
  * about the document while these commands only name a dialog kind.
@@ -18,12 +18,6 @@ export function registerPreferencesCommands(): void {
 			labelKey: 'menu.app.preferences',
 			run: () => setPage('settings'),
 			hint: { icon: 'Settings' },
-		},
-		{
-			id: 'help.about',
-			labelKey: 'menu.help.about',
-			run: () => void openDialog('about'),
-			hint: { icon: 'Info' },
 		},
 		{
 			id: 'help.shortcuts',

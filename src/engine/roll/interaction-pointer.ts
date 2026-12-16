@@ -13,6 +13,8 @@
  * transposes pitch in Track view, where derived rows are layout rather than edit targets.
  */
 
+import type { Gain } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
 import {
 	eraseAt,
 	indexOfNote,
@@ -38,15 +40,15 @@ import {
 } from './interaction-notes';
 import { applyMarqueeSelection, endMarqueeSelection, marqueeOf, selectionRectTo, setMarquee } from './marquee';
 import {
-	finishKnobDrag,
+	finishTrackVolumeKnobDrag,
 	hitTestTrackPanel,
-	knobDragOf,
-	previewTrackVolume,
+	volumeKnobDragOf,
+	previewTrackVolumeLevel,
 	settleTrackDrag,
 	toggleTrackSolo,
 	updateTrackDrag,
 	updateTrackPanelTooltip,
-	VOLUME_PER_PX,
+	VOLUME_LEVEL_PER_PX,
 } from './interaction-panel';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import type { Roll } from './roll';
@@ -65,8 +67,8 @@ type DragPreview = {
 	anchorId: string;
 	anchorKey: number;
 	anchorInstrument: number;
-	anchorVelocity: number;
-	anchorPan: number;
+	anchorGain: Gain;
+	anchorPan: PanAngle;
 	anchorDetune: number;
 	anchorOffTick: number;
 	anchorOffLayer: number;
@@ -127,7 +129,7 @@ export function beginDragPreview(roll: Roll, x: number, y: number, anchorId: str
 		anchorId: id,
 		anchorKey: base.key,
 		anchorInstrument: base.instrument,
-		anchorVelocity: base.velocity,
+		anchorGain: base.gain,
 		anchorPan: base.pan,
 		anchorDetune: base.detune ?? 0,
 		anchorOffTick: floatTick - base.tick,
@@ -190,7 +192,7 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 			if (preview.moved) {
 				if (preview.targetKey !== previousKey) {
 					roll._intents?.onNotePreview?.(preview.anchorInstrument, preview.targetKey, {
-						velocity: preview.anchorVelocity,
+						gain: preview.anchorGain,
 						pan: preview.anchorPan,
 						detune: preview.anchorDetune,
 					});
@@ -208,8 +210,11 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 
 	const previousTick = preview.targetTick;
 	const previousLayer = preview.targetLayer;
+	const rawLayer = Math.floor(floatLayer);
 	preview.targetTick = Math.floor(floatTick);
-	preview.targetLayer = Math.max(0, Math.min(roll.trackCount - 1, Math.floor(floatLayer)));
+	preview.targetLayer = roll.newTrackStart >= 0 && rawLayer >= roll.trackCount
+		? roll.newTrackStart
+		: Math.max(0, Math.min(roll.trackCount - 1, rawLayer));
 	preview.targetKey = preview.anchorKey;
 	preview.keyDelta = 0;
 	preview.axis = null;
@@ -236,6 +241,7 @@ export function updateDragPreview(roll: Roll, x: number, y: number): void {
 export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: number, keyDelta = 0): void {
 	if (tickDelta === 0 && layerDelta === 0 && keyDelta === 0) return;
 	const pitchDrag = roll.verticalAxis === 'pitch';
+	const maxLayer = roll.newTrackStart >= 0 ? roll.newTrackStart : roll.trackCount - 1;
 	const moves: NoteMove[] = [];
 	for (const id of Object.keys(roll.selectedNotes)) {
 		const index = indexOfNote(roll, id);
@@ -246,7 +252,7 @@ export function moveSelectedNotes(roll: Roll, tickDelta: number, layerDelta: num
 		const tick = start.tick + tickDelta;
 		const layer = pitchDrag
 			? start.layer
-			: Math.max(0, Math.min(roll.trackCount - 1, start.layer + layerDelta));
+			: Math.max(0, Math.min(maxLayer, start.layer + layerDelta));
 		const key = pitchDrag
 			? Math.max(KEY_MIN, Math.min(KEY_MAX, start.key + keyDelta))
 			: note.key;
@@ -290,15 +296,15 @@ export function mouseMove(roll: Roll, e: MouseEvent): void {
 	updateCursor(roll);
 	const { x, y } = pointOf(roll, e);
 
-	// Volume knob drag: vertical movement maps to volume (upwards increases)
-	const knob = knobDragOf(roll);
+	// Volume knob drag: vertical movement maps to sensory level (upwards increases)
+	const knob = volumeKnobDragOf(roll);
 	if (knob) {
 		if (document.pointerLockElement === roll.canvas) {
 			// clientY freezes once the pointer is locked, so accumulate the relative movement instead
 			knob.lockAccum -= e.movementY || 0;
-			knob.lastVal = previewTrackVolume(roll, knob.layer, knob.startVal + knob.lockAccum * VOLUME_PER_PX);
+			knob.lastVolumeLevel = previewTrackVolumeLevel(roll, knob.layer, knob.startVolumeLevel + knob.lockAccum * VOLUME_LEVEL_PER_PX);
 		} else {
-			knob.lastVal = previewTrackVolume(roll, knob.layer, knob.startVal + (knob.startY - y) * VOLUME_PER_PX);
+			knob.lastVolumeLevel = previewTrackVolumeLevel(roll, knob.layer, knob.startVolumeLevel + (knob.startY - y) * VOLUME_LEVEL_PER_PX);
 		}
 		return;
 	}
@@ -407,7 +413,7 @@ function updatePanelHover(roll: Roll, x: number, y: number): void {
 	let hit: TrackPanelHit | null = null;
 	if (pw > 0 && x < pw && y >= roll._cfg.timelineHeight) {
 		hit = hitTestTrackPanel(roll, x, y);
-		if (hit && hit.type === 'label') roll.canvas.style.cursor = 'pointer';
+		if (hit && (hit.type === 'label' || hit.type === 'newtrack')) roll.canvas.style.cursor = 'pointer';
 		else if (hit && hit.type === 'name') roll.canvas.style.cursor = 'text';
 		else if (hit && hit.type === 'drag') roll.canvas.style.cursor = 'grab';
 	}
@@ -432,9 +438,9 @@ function updatePanelHover(roll: Roll, x: number, y: number): void {
  * press to match is ignored, which keeps a stray window `mouseup` from cancelling a live drag.
  */
 export function mouseUp(roll: Roll, e: MouseEvent): void {
-	// Close out the volume knob: commit the final volume and clean up (including releasing the pointer lock)
-	if (roll._volumeKnobDrag) {
-		finishKnobDrag(roll);
+	// Close out the volume knob: commit the final sensory level and clean up (including releasing the pointer lock)
+	if (roll._trackVolumeKnobDrag) {
+		finishTrackVolumeKnobDrag(roll);
 		return;
 	}
 	// A right-button release takes no part in this (the right button only goes through contextmenu)
@@ -562,11 +568,16 @@ export function contextMenu(roll: Roll, e: MouseEvent): void {
 			toggleTrackSolo(roll, hit.layer);
 			return;
 		}
+		if (hit && hit.type === 'newtrack') {
+			if (menuReady) roll._intents?.onAddTrackMenu?.(e.clientX, e.clientY);
+			return;
+		}
 		const layer = roll._screenToLayer(y);
 		if (layer >= 0 && layer < roll.trackCount) {
 			if (menuReady) roll._intents?.onTrackContextMenu?.(layer, e.clientX, e.clientY);
 			return;
 		}
+		return;
 	}
 
 	// Lyric/audio lane rows: -1 when there is no convertible tick, meaning "at the playhead position"
@@ -643,8 +654,6 @@ export function endPlaybackViewHold(roll: Roll): void {
 	}
 	roll._playbackViewHold = false;
 	if (!roll.isPlaying) return;
-	// With follow off, the page the user scrolled to is the one they want to watch
-	if (!roll._followState().enabled) return;
 	const from = roll.scrollX;
 	const start = performance.now();
 	const duration = 240;
@@ -662,19 +671,15 @@ export function endPlaybackViewHold(roll: Roll): void {
 	roll._playbackReturnRAF = requestAnimationFrame(step);
 }
 
-/** Follow target scrollX: centred follow pins the playhead, otherwise pages are aligned. */
+/** Centred follow target scrollX for the current playhead. */
 function playbackScrollTarget(roll: Roll): number {
 	const width = roll.displayWidth;
 	const originX = roll._editOriginX();
 	const cellW = roll._cfg.cellW * roll._zoomX();
 	if (!(width > 0) || !(cellW > 0)) return roll.scrollX;
-	const follow = roll._followState();
-	if (!follow.enabled) return roll.scrollX;
 	const tick = roll._getDisplayTick();
 	if (!Number.isFinite(tick)) return roll.scrollX;
-	return follow.centered
-		? roll._followScrollTarget(tick, width, originX, cellW, follow.mode)
-		: roll._pageScrollTarget(tick, width, originX, cellW);
+	return roll._followScrollTarget(tick, width, originX, cellW);
 }
 
 // ============ Edge auto-scroll ============

@@ -10,7 +10,7 @@ import { useRef, useState } from 'preact/hooks';
 import { applyPitchShift } from '@/app/commands/assist';
 import { t } from '@/app/i18n';
 import type { PitchMode } from '@/core/edits/assist';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import { Button, Dialog, FieldRow, Icon, SegmentedControl } from '@/ui/primitives';
 
 export interface AssistDialogProps {
 	onClose: () => void;
@@ -24,7 +24,6 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 	const [value, setValue] = useState(1);
 	const track = useRef<HTMLDivElement>(null);
 	const dragging = useRef(false);
-
 
 	const limits = mode === 'octaves' ? { min: -4, max: 4 } : { min: -24, max: 24 };
 	const unit = mode === 'octaves' ? t('assist.pitchShift.unitOctaves') : t('assist.pitchShift.unitSemitones');
@@ -109,7 +108,7 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 			closeLabel={t('assist.close')}
 			footer={
 				<>
-					<Button id="pitch-shift-cancel-btn" variant="ghost" onClick={onClose}>
+					<Button id="pitch-shift-cancel-btn" onClick={onClose}>
 						{t('assist.cancel')}
 					</Button>
 					<Button id="pitch-shift-ok-btn" variant="primary" onClick={apply}>
@@ -119,91 +118,90 @@ export function PitchShiftDialog({ onClose }: AssistDialogProps) {
 			}
 		>
 			<div class="dlg-body pitch-dialog">
-					<div class="dlg-hint" title={t('assist.pitchShift.hint')}>
-						<Icon name="Info" />
-						<span>{t('assist.pitchShift.summary')}</span>
-					</div>
-					<div class="dlg-field">
-						<span class="dlg-label">{t('assist.pitchShift.mode')}</span>
-						<div class="find-seg" id="pitch-mode-seg" role="tablist">
-							<button
-								type="button"
-								class={`find-seg-btn${mode === 'semitones' ? ' active' : ''}`}
-								data-mode="semitones"
-								onClick={() => changeMode('semitones')}
-							>
-								{t('assist.pitchShift.bySemitone')}
-							</button>
-							<button
-								type="button"
-								class={`find-seg-btn${mode === 'octaves' ? ' active' : ''}`}
-								data-mode="octaves"
-								onClick={() => changeMode('octaves')}
-							>
-								{t('assist.pitchShift.byOctave')}
-							</button>
-						</div>
-					</div>
-					<div class="dlg-field">
-						<span class="dlg-label">{t('assist.pitchShift.dragAmount')}</span>
+				<div class="dlg-hint" title={t('assist.pitchShift.hint')}>
+					<Icon name="Info" />
+					<span>{t('assist.pitchShift.summary')}</span>
+				</div>
+				<FieldRow layout="stacked" label={t('assist.pitchShift.mode')}>
+					<SegmentedControl
+						id="pitch-mode-seg"
+						ariaLabel={t('assist.pitchShift.mode')}
+						value={mode}
+						onChange={(next) => changeMode(next as PitchMode)}
+						options={[
+							{
+								value: 'semitones',
+								label: t('assist.pitchShift.bySemitone'),
+								attrs: { 'data-mode': 'semitones' },
+							},
+							{
+								value: 'octaves',
+								label: t('assist.pitchShift.byOctave'),
+								attrs: { 'data-mode': 'octaves' },
+							},
+						]}
+					/>
+				</FieldRow>
+				<FieldRow layout="stacked" label={t('assist.pitchShift.dragAmount')}>
+					<div
+						class="pitch-roller"
+						id="pitch-roller"
+						tabIndex={0}
+						role="slider"
+						aria-label={t('assist.pitchShift.amount')}
+						aria-valuemin={limits.min}
+						aria-valuemax={limits.max}
+						aria-valuenow={value}
+						onKeyDown={onKeyDown}
+					>
 						<div
-							class="pitch-roller"
-							id="pitch-roller"
-							tabIndex={0}
-							role="slider"
-							aria-label={t('assist.pitchShift.amount')}
-							aria-valuemin={limits.min}
-							aria-valuemax={limits.max}
-							aria-valuenow={value}
-							onKeyDown={onKeyDown}
+							class="pitch-roller-track"
+							id="pitch-track"
+							ref={track}
+							onPointerDown={onPointerDown}
+							onPointerMove={onPointerMove}
+							onPointerUp={endDrag}
+							onPointerCancel={endDrag}
 						>
-							<div
-								class="pitch-roller-track"
-								id="pitch-track"
-								ref={track}
-								onPointerDown={onPointerDown}
-								onPointerMove={onPointerMove}
-								onPointerUp={endDrag}
-								onPointerCancel={endDrag}
-							>
-								<div class="pitch-rail" id="pitch-rail">
-									{cells}
-								</div>
-								<div class="pitch-knob" id="pitch-knob" style={{ left: `${percentage}%` }} />
+							<div class="pitch-rail" id="pitch-rail">
+								{cells}
 							</div>
-							<div class="pitch-scale" id="pitch-scale">
-								{(mode === 'octaves' ? [-4, -2, 0, 2, 4] : [-24, -12, 0, 12, 24]).map((mark) => (
-									<span
-										key={mark}
-										style={{ left: `${((mark - limits.min) / (limits.max - limits.min)) * 100}%` }}
-									>
-										{`${mark > 0 ? '+' : ''}${mark}`}
-									</span>
-								))}
-							</div>
-							<div class="pitch-readout">
-								<span id="pitch-delta">
-									<b>{`${value > 0 ? '+' : ''}${value}`}</b>
-									{' '}{unit}
-								</span>
-								<span class="pitch-example" id="pitch-example">
-									{example}
-								</span>
-							</div>
+							<div class="pitch-knob" id="pitch-knob" style={{ left: `${percentage}%` }} />
 						</div>
-						<div class="dlg-preset-row" id="pitch-presets">
-							{presets.map((preset) => (
-								<button
-									type="button"
-									class={`dlg-preset${value === preset ? ' active' : ''}`}
-									onClick={() => setValue(preset)}
+						<div class="pitch-scale" id="pitch-scale">
+							{(mode === 'octaves' ? [-4, -2, 0, 2, 4] : [-24, -12, 0, 12, 24]).map((mark) => (
+								<span
+									key={mark}
+									style={{ left: `${((mark - limits.min) / (limits.max - limits.min)) * 100}%` }}
 								>
-									{`${preset > 0 ? '+' : ''}${preset}`}
-								</button>
+									{`${mark > 0 ? '+' : ''}${mark}`}
+								</span>
 							))}
 						</div>
-						<span class="dlg-footnote">{t('assist.pitchShift.footnote')}</span>
+						<div class="pitch-readout">
+							<span id="pitch-delta">
+								<b>{`${value > 0 ? '+' : ''}${value}`}</b>
+								{' '}{unit}
+							</span>
+							<span class="pitch-example" id="pitch-example">
+								{example}
+							</span>
+						</div>
 					</div>
+					<SegmentedControl
+						id="pitch-presets"
+						size="sm"
+						wrap
+						ariaLabel={t('assist.pitchShift.amount')}
+						value={String(value)}
+						onChange={(next) => setValue(Number(next))}
+						options={presets.map((preset) => ({
+							value: String(preset),
+							label: `${preset > 0 ? '+' : ''}${preset}`,
+						}))}
+					/>
+					<span class="p-row-hint">{t('assist.pitchShift.footnote')}</span>
+				</FieldRow>
 			</div>
 		</Dialog>
 	);

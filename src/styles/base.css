@@ -46,6 +46,10 @@ a {
 	color: var(--accent-hover);
 }
 
+[hidden] {
+	display: none !important;
+}
+
 ::selection {
 	background: var(--b-accent);
 	color: #ffffff;
