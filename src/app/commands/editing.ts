@@ -14,7 +14,7 @@ import { TICKS_PER_BEAT } from '@/core/music';
 import { copySelection, cutSelection, hasClipboard, pasteSelection } from '../editing/clipboard';
 import { auditionSelectionAnchor, selectedNotesInScope } from '../editing/notes';
 import { survivingIds } from '../editing/selection';
-import { dropDuplicates, nudge, quantise, scaleVelocity, transpose } from '../editing/transform';
+import { dropDuplicates, nudge, quantise, scaleGain, transpose } from '../editing/transform';
 import { commit, song } from '../store/document';
 import { activeTrack, clearSelection, selectedNotes, setSelection } from '../store/selection';
 import { position } from '../store/transport';
@@ -24,9 +24,9 @@ import { defineCommands, type Command } from './index';
 /** Grid the quantise command snaps to: half a beat, the finest grid a phrase usually needs. */
 const QUANTISE_STEP = TICKS_PER_BEAT / 2;
 
-/** One semitone per transpose, and the factor a velocity step multiplies by. */
+/** One semitone per transpose, and the factor a sensory volume-level step multiplies by. */
 const SEMITONE = 1;
-const VELOCITY_FACTOR = 1.25;
+const VOLUME_LEVEL_FACTOR = 1.25;
 
 function commitOps(ops: readonly EditOp[]): void {
 	if (ops.length > 0) commit(ops);
@@ -142,26 +142,26 @@ export function registerEditingCommands(): void {
 			subject: 'focus',
 		},
 		{
-			id: 'edit.velocityUp',
-			labelKey: 'menu.edit.velocityUp',
-			run: () => commitOps(scaleVelocity(selectedNotesInScope(song.value), VELOCITY_FACTOR)),
+			id: 'edit.volumeUp',
+			labelKey: 'menu.edit.volumeUp',
+			run: () => commitOps(scaleGain(selectedNotesInScope(song.value), VOLUME_LEVEL_FACTOR)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
 				icon: 'Volume2',
-				value: () => ({ text: `×${VELOCITY_FACTOR}`, tone: 'increase' }),
+				value: () => ({ text: `x${VOLUME_LEVEL_FACTOR}`, tone: 'increase' }),
 			},
 			subject: 'focus',
 		},
 		{
-			id: 'edit.velocityDown',
-			labelKey: 'menu.edit.velocityDown',
-			run: () => commitOps(scaleVelocity(selectedNotesInScope(song.value), 1 / VELOCITY_FACTOR)),
+			id: 'edit.volumeDown',
+			labelKey: 'menu.edit.volumeDown',
+			run: () => commitOps(scaleGain(selectedNotesInScope(song.value), 1 / VOLUME_LEVEL_FACTOR)),
 			enabled: hasSelection,
 			blockedKey: 'hint.noSelection',
 			hint: {
 				icon: 'Volume1',
-				value: () => ({ text: `×${1 / VELOCITY_FACTOR}`, tone: 'decrease' }),
+				value: () => ({ text: `x${1 / VOLUME_LEVEL_FACTOR}`, tone: 'decrease' }),
 			},
 			subject: 'focus',
 		},

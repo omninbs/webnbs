@@ -12,6 +12,7 @@
  */
 
 import { signal } from '@preact/signals';
+import { clampGain, type Gain } from '@/core/music/gain';
 import { isCustomInstrument } from '@/engine/audio';
 import { engine } from '../playback';
 
@@ -26,8 +27,8 @@ export interface CustomInstrumentEntry {
 	key: number;
 	/** Whether the sample stands in for the key above it on a keyboard. */
 	pressKey: boolean;
-	/** Playback trim, `0`–`1`. */
-	gain: number;
+	/** Playback linear trim, `0`–`1`. */
+	gain: Gain;
 	/** Whether the sample is decoded and can sound. */
 	decoded: boolean;
 }
@@ -42,7 +43,7 @@ export async function addInstrument(draft: CustomInstrumentDraft, bytes: ArrayBu
 	const previous = customInstruments.value.find((entry) => entry.id === draft.id);
 	putEntry({ ...draft, decoded: false });
 	try {
-		await engine.registerInstrument(draft.id, bytes, { key: draft.key, gain: draft.gain });
+		await engine.registerInstrument(draft.id, bytes, { key: draft.key, gain: clampGain(draft.gain) });
 	} catch (error) {
 		console.error(error);
 		if (previous) putEntry(previous);

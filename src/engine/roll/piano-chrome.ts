@@ -18,9 +18,9 @@ export interface PianoChromeElements {
 	instrumentSlot: HTMLElement;
 	filter: HTMLButtonElement;
 	stage: HTMLDivElement;
-	vel: HTMLDivElement;
+	volumeLane: HTMLDivElement;
 	canvas: HTMLCanvasElement;
-	velCanvas: HTMLCanvasElement;
+	volumeCanvas: HTMLCanvasElement;
 	gridLabel: HTMLElement;
 	toolButtons: readonly HTMLButtonElement[];
 }
@@ -79,8 +79,8 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 					'</div>' +
 					'<div class="spw-stage" data-role="stage">' +
 						'<canvas data-role="canvas" tabindex="0"></canvas></div>' +
-					'<div class="spw-vel" data-role="vel">' +
-						'<canvas data-role="velcanvas"></canvas></div>' +
+					'<div class="spw-volume" data-role="volume-lane">' +
+						'<canvas data-role="volume-canvas"></canvas></div>' +
 				'</div>' +
 			'</div>' +
 		'</div>';
@@ -92,9 +92,9 @@ export function createChromeElements(parent: HTMLElement, labels: PianoWindowLab
 		instrumentSlot: requireElement<HTMLElement>(rootElement, '[data-role="instrument-slot"]'),
 		filter: requireElement<HTMLButtonElement>(rootElement, '[data-act="only-current"]'),
 		stage: requireElement<HTMLDivElement>(rootElement, '[data-role="stage"]'),
-		vel: requireElement<HTMLDivElement>(rootElement, '[data-role="vel"]'),
+		volumeLane: requireElement<HTMLDivElement>(rootElement, '[data-role="volume-lane"]'),
 		canvas: requireElement<HTMLCanvasElement>(rootElement, '[data-role="canvas"]'),
-		velCanvas: requireElement<HTMLCanvasElement>(rootElement, '[data-role="velcanvas"]'),
+		volumeCanvas: requireElement<HTMLCanvasElement>(rootElement, '[data-role="volume-canvas"]'),
 		gridLabel: requireElement<HTMLElement>(rootElement, '[data-role="grid-label"]'),
 		toolButtons: [...rootElement.querySelectorAll<HTMLButtonElement>('[data-tool]')],
 	};
@@ -153,7 +153,7 @@ export function createChoicePicker(
 	trigger.tabIndex = -1;
 	trigger.title = title;
 	trigger.setAttribute('role', 'button');
-	trigger.innerHTML = '<span class="cdd-label"></span><span class="cdd-arrow"></span>';
+	trigger.innerHTML = '<span class="cdd-label"></span><span class="cdd-arrow" data-icon="ChevronDown"></span>';
 	wrap.appendChild(trigger);
 	parent.appendChild(wrap);
 	const label = requireElement<HTMLElement>(trigger, '.cdd-label');

@@ -1,12 +1,13 @@
 /**
- * Radio button for a small mutually exclusive choice.
+ * Circular radio button matching the checkbox's dark-inset and blue-selection language.
  *
- * The native input keeps the semantics and the keyboard behaviour; the visible dot is drawn
- * chroma-free until checked, where it takes the selection accent. The label wraps the input, so
- * the text is part of the hit target and the accessible name.
+ * The native input keeps radio-group semantics and keyboard movement; the visible 16px dot fills
+ * with selection blue and a white centre when checked. The label wraps the input so the text is
+ * part of the hit target.
  */
 
 import type { ComponentChildren } from 'preact';
+import type { HtmlAttrs } from './types';
 import { cx } from './util';
 
 export interface RadioProps {
@@ -20,6 +21,7 @@ export interface RadioProps {
 	/** Use when the visible label is absent or not descriptive enough. */
 	ariaLabel?: string;
 	class?: string;
+	attrs?: HtmlAttrs;
 }
 
 export function Radio({
@@ -32,21 +34,25 @@ export function Radio({
 	disabled = false,
 	ariaLabel,
 	class: extra,
+	attrs,
 }: RadioProps) {
 	return (
-		<label class={cx('p-radio', extra)}>
+		<label class={cx('p-radio', disabled && 'is-disabled', extra)}>
 			<input
-				type="radio"
+				{...attrs}
 				id={id}
+				type="radio"
 				class="p-radio-input"
 				name={name}
 				value={value}
 				checked={checked}
 				disabled={disabled}
 				aria-label={ariaLabel}
-				onChange={(event) => onChange(event.currentTarget.checked)}
+				onChange={(event) => {
+					if (!disabled) onChange(event.currentTarget.checked);
+				}}
 			/>
-			<span class="p-radio-dot" />
+			<span class="p-radio-dot" aria-hidden="true" />
 			{label ? <span class="p-radio-label">{label}</span> : null}
 		</label>
 	);

@@ -11,6 +11,7 @@
 
 import { computed, effect, signal } from '@preact/signals';
 import { survivingIds } from '@/app/editing/selection';
+import { KEY_CENTER, KEY_MAX, KEY_MIN } from '@/core/song/types';
 import { song } from './document';
 
 export const selectedNotes = signal<ReadonlySet<number>>(new Set());
@@ -18,6 +19,8 @@ export const activeNote = signal<number | null>(null);
 /** The current track id; 0 means no track is selected. */
 export const activeTrack = signal(song.value.tracks[0]?.id ?? 0);
 export const currentInstrument = signal(0);
+/** Pitch key armed for the next placed note; 45 is the note block's centre key. */
+export const currentKey = signal(KEY_CENTER);
 
 // A loaded document may not contain the previous ids; pull the cursor back into the document.
 effect(() => {
@@ -94,6 +97,11 @@ export function setActiveTrack(id: number): void {
 /** Arms an instrument for the next note; the wire id is a whole number and never negative. */
 export function setCurrentInstrument(instrument: number): void {
 	currentInstrument.value = Math.max(0, Math.round(instrument));
+}
+
+/** Arms a pitch key for the next placed note, clamped to the grid's key range. */
+export function setCurrentKey(key: number): void {
+	currentKey.value = Math.max(KEY_MIN, Math.min(KEY_MAX, Math.round(key)));
 }
 
 /**

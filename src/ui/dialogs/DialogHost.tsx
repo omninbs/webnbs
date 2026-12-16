@@ -14,7 +14,6 @@ import type { ComponentType } from 'preact';
 import { t } from '@/app/i18n';
 import { closeDialog, dialogs, type DialogEntry } from '@/app/store/ui';
 import { Button, Dialog } from '@/ui/primitives';
-import { AboutDialog } from './AboutDialog';
 import { AudioImportDialog } from './AudioImportDialog';
 import { ConfirmDialog } from './ConfirmDialog';
 import { FindDialog } from './FindDialog';
@@ -22,7 +21,7 @@ import { InstrumentDialog } from './InstrumentDialog';
 import { LyricsQuickDialog } from './LyricsQuickDialog';
 import { MidiImportDialog } from './MidiImportDialog';
 import { PerformanceSetupDialog } from './PerformanceSetupDialog';
-import { SettingsDialog } from './SettingsDialog';
+import { RenameTrackDialog } from './RenameTrackDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
 
 /** What every dialog surface receives from the host. */
@@ -32,13 +31,11 @@ export interface DialogViewProps {
 }
 
 const VIEWS: Record<string, ComponentType<DialogViewProps>> = {
-	about: AboutDialog,
 	shortcuts: ShortcutsDialog,
-	preferences: SettingsDialog,
-	settings: SettingsDialog,
 	instruments: InstrumentDialog,
 	'midi-import': MidiImportDialog,
 	'performance-setup': PerformanceSetupDialog,
+	'rename-track': RenameTrackDialog,
 	confirm: ConfirmDialog,
 	find: FindDialog,
 	'lyrics-quick': LyricsQuickDialog,

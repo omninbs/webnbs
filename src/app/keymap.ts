@@ -130,22 +130,22 @@ export function installKeymap(): () => void {
 	return () => window.removeEventListener('keydown', onKeyDown);
 }
 
-/** Keys a combo is drawn with: modifier names and arrow glyphs, in the order they are pressed. */
+/** Keys a combo is drawn with: modifier names and arrow keys, in the order they are pressed. */
 const MODIFIER_LABELS: Record<string, string> = {
-	mod: isApple ? '⌘' : 'Ctrl',
-	shift: isApple ? '⇧' : 'Shift',
-	alt: isApple ? '⌥' : 'Alt',
+	mod: isApple ? 'Cmd' : 'Ctrl',
+	shift: 'Shift',
+	alt: 'Alt',
 };
 
 const KEY_LABELS: Record<string, string> = {
-	arrowup: '↑',
-	arrowdown: '↓',
-	arrowleft: '←',
-	arrowright: '→',
+	arrowup: 'Up',
+	arrowdown: 'Down',
+	arrowleft: 'Left',
+	arrowright: 'Right',
 	space: 'Space',
 	escape: 'Esc',
 	delete: isApple ? 'Del' : 'Delete',
-	backspace: isApple ? '⌫' : 'Backspace',
+	backspace: 'Backspace',
 	home: 'Home',
 	end: 'End',
 };

@@ -197,10 +197,9 @@ export function createTransport(engine: AudioEngine, options: TransportOptions):
 				{
 					instrument: note.instrument,
 					key: note.key,
-					velocity: note.velocity,
+					gain: note.gain,
 					pan: note.pan,
 					detune: note.detune,
-					volume: note.gain,
 				},
 				// The game's redstone clock never lands exactly on the tick; the drift is reproduced on
 				// purpose and scales with the clock, so a faster tempo jitters less.

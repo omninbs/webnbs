@@ -2,8 +2,12 @@
  * The track document model every layer above the codec shares.
  *
  * Tracks own multisets of notes and clip references; layers never enter the document and are
- * derived by the track formatter on demand. Ranges are the NBS wire ranges unless noted.
+ * derived by the track formatter on demand. Pan is a psychological angle in radians (-pi..pi) and
+ * amplitude is a linear gain in 0..1, owned by `core/music/pan` and `core/music/gain`.
  */
+
+import type { Gain } from '../music/gain';
+import type { PanAngle } from '../music/pan';
 
 /** Pitch key of a vanilla instrument window, `0`-`87` (F#0 is `0`, A0 is `33` in NBS terms). */
 export type Key = number;
@@ -17,10 +21,10 @@ export interface Note {
 	instrument: number;
 	/** Pitch key, `0`-`87`. */
 	key: Key;
-	/** `0`-`100`. */
-	velocity: number;
-	/** `0`-`200`, `100` is centre. */
-	pan: number;
+	/** Linear amplitude gain, `0` silence to `1` unity. */
+	gain: Gain;
+	/** Psychological pan angle in radians: 0 front, -pi/2 hard left, pi/2 hard right, +/-pi behind. */
+	pan: PanAngle;
 	/** Detune in cents, `-1200`-`1200`. */
 	detune: number;
 }
@@ -38,10 +42,10 @@ export interface Clip {
 export interface Track {
 	id: number;
 	name: string;
-	/** `0`-`100`. */
-	volume: number;
-	/** `0`-`200`, `100` is centre. */
-	pan: number;
+	/** Linear amplitude gain, `0` silence to `1` unity. */
+	gain: Gain;
+	/** Psychological pan angle in radians: 0 front, -pi/2 hard left, pi/2 hard right, +/-pi behind. */
+	pan: PanAngle;
 	/** Whether the track and everything nested under it is silent. */
 	muted: boolean;
 	/** Whether the track is part of the global arrangement; hidden tracks are templates. */
@@ -130,6 +134,6 @@ export const KEY_CENTER = 45;
 
 /** Ticks per second a new document starts at, the previous editor's default. */
 export const DEFAULT_TEMPO = 20;
-export const PAN_CENTER = 100;
-export const PAN_MAX = 200;
-export const VELOCITY_MAX = 100;
+/** Wire range of the song tempo, which `.nbs` stores in hundredths. */
+export const TEMPO_MIN = 0.01;
+export const TEMPO_MAX = 655.35;

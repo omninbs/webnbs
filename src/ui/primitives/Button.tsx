@@ -1,87 +1,107 @@
 /**
- * Push buttons: a labelled action and its square, icon-only sibling.
+ * Blender push buttons and their square icon-only sibling.
  *
- * `Button` is a Blender push button: the neutral grey widget by default, the blue accent fill for
- * `primary`, a transparent hover fill for `ghost` and an error fill for `danger`. The primary button
- * marks itself so the dialog it sits in can submit it from the keyboard.
- *
- * `Button` takes an optional leading icon; an action with no visible label belongs in
- * `IconButton`, which enforces a square shape and carries its tooltip and accessible name.
+ * The default button is a flat grey widget; `primary` uses the selection blue, `ghost` is
+ * transparent until hovered, `danger` keeps the grey widget with red text, and `menu` appends the
+ * dropdown caret. `pressed` turns any button into a toggle button, while `softDisabled` keeps a
+ * button focusable and clickable so a surface can explain a refusal. Icons are named through the
+ * shared icon vocabulary and drawn by `Icon`.
  */
 
 import type { ComponentChildren } from 'preact';
-import type { ControlSize } from './types';
+import type { IconName } from '@/app/icons';
+import { Icon } from './Icon';
+import type { ControlSize, HtmlAttrs } from './types';
 import { cx } from './util';
 
-export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger';
+export type ButtonVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'menu';
+export type IconButtonVariant = Exclude<ButtonVariant, 'menu'>;
 
-export interface ButtonProps {
+interface ButtonBaseProps {
 	id?: string;
-	variant?: ButtonVariant;
 	size?: ControlSize;
 	disabled?: boolean;
+	/** Keeps the button clickable for refusal feedback while exposing the disabled state. */
+	softDisabled?: boolean;
 	/** Toggle-style action; exposes the state as `aria-pressed`. */
 	pressed?: boolean;
-	/** Leading glyph; the label still supplies the accessible name. */
-	icon?: ComponentChildren;
 	title?: string;
+	ariaLabel?: string;
 	onClick?: (event: MouseEvent) => void;
-	children?: ComponentChildren;
 	class?: string;
+	style?: string;
+	attrs?: HtmlAttrs;
 }
 
-export interface IconButtonProps {
-	id?: string;
-	icon: ComponentChildren;
+export interface ButtonProps extends ButtonBaseProps {
+	variant?: ButtonVariant;
+	/** Leading glyph; the visible label still supplies the accessible name. */
+	icon?: IconName;
+	iconSolid?: boolean;
+	children?: ComponentChildren;
+}
+
+export interface IconButtonProps extends ButtonBaseProps {
+	variant?: IconButtonVariant;
+	/** Square, icon-only control. */
+	icon: IconName;
+	iconSolid?: boolean;
 	/** Tooltip and accessible name; icon-only controls have no visible label. */
 	title: string;
-	size?: ControlSize;
-	variant?: ButtonVariant;
-	disabled?: boolean;
-	/** Set for a toggle-style tool button; exposes the state as `aria-pressed`. */
-	pressed?: boolean;
-	/** Optional marker used by canvas tools to keep their stable test hook. */
-	dataTool?: string;
-	onClick?: (event: MouseEvent) => void;
-	class?: string;
 }
 
-/** The Blender modifier each variant adds to the shared `.p-btn` base. */
-const VARIANT_CLASS: Record<ButtonVariant, string | false> = {
-	default: false,
-	primary: 'p-btn--primary',
-	ghost: 'p-btn--ghost',
-	danger: 'p-btn--danger',
-};
+function widgetClass(variant: ButtonVariant, size: ControlSize, extra?: string): string {
+	return cx(
+		'p-widget',
+		'p-btn',
+		variant !== 'default' && `p-btn--${variant}`,
+		size === 'sm' && 'p-control--sm',
+		extra,
+	);
+}
+
+function stateAttrs(disabled: boolean, softDisabled: boolean): HtmlAttrs {
+	if (!disabled && !softDisabled) return {};
+	return { 'aria-disabled': 'true' };
+}
 
 export function Button({
 	id,
 	variant = 'default',
-	size = 'default',
+	size = 'md',
 	disabled = false,
+	softDisabled = false,
 	pressed,
-	icon,
 	title,
+	ariaLabel,
 	onClick,
+	icon,
+	iconSolid,
 	children,
 	class: extra,
+	style,
+	attrs,
 }: ButtonProps) {
 	return (
 		<button
+			{...attrs}
+			{...stateAttrs(disabled, softDisabled)}
 			id={id}
 			type="button"
-			class={cx('p-btn', VARIANT_CLASS[variant], size === 'sm' && 'p-control--sm', extra)}
+			class={widgetClass(variant, size, extra)}
+			style={style}
 			data-primary={variant === 'primary' ? 'true' : undefined}
-			disabled={disabled}
-			aria-disabled={disabled || undefined}
+			disabled={disabled || undefined}
+			aria-label={ariaLabel}
 			aria-pressed={pressed}
 			title={title}
 			onClick={(event) => {
 				if (!disabled) onClick?.(event);
 			}}
 		>
-			{icon ? <span class="p-btn-icon">{icon}</span> : null}
+			{icon ? <Icon name={icon} solid={iconSolid} /> : null}
 			{children}
+			{variant === 'menu' ? <Icon name="ChevronDown" size={10} class="p-btn-caret" /> : null}
 		</button>
 	);
 }
@@ -89,31 +109,36 @@ export function Button({
 export function IconButton({
 	id,
 	icon,
+	iconSolid,
 	title,
-	size = 'default',
-	variant = 'default',
+	size = 'md',
+	variant = 'ghost',
 	disabled = false,
+	softDisabled = false,
 	pressed,
-	dataTool,
+	ariaLabel,
 	onClick,
 	class: extra,
+	style,
+	attrs,
 }: IconButtonProps) {
 	return (
 		<button
+			{...attrs}
+			{...stateAttrs(disabled, softDisabled)}
 			id={id}
 			type="button"
-			class={cx('p-btn', 'p-icon-btn', `p-btn--${variant}`, size === 'sm' && 'p-control--sm', disabled && 'disabled', extra)}
-			disabled={disabled}
-			data-tool={dataTool}
-			aria-label={title}
-			title={title}
+			class={widgetClass(variant, size, cx('p-btn--icon', extra))}
+			style={style}
+			disabled={disabled || undefined}
+			aria-label={ariaLabel ?? title}
 			aria-pressed={pressed}
-			aria-disabled={disabled || undefined}
+			title={title}
 			onClick={(event) => {
 				if (!disabled) onClick?.(event);
 			}}
 		>
-			{icon}
+			<Icon name={icon} solid={iconSolid} />
 		</button>
 	);
 }

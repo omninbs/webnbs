@@ -70,7 +70,7 @@ export interface SustainFillSettings {
 	gap: number;
 	volumeMode: FillVolumeMode;
 	ease: FillEase;
-	minVelocity: number;
+	minVolumePercent: number;
 }
 
 /** Fills the selection with sustain notes as one undo step and answers how many were added. */
@@ -96,7 +96,10 @@ export function applyClearSustain(keep: number): number {
 	const ids = selectedIds();
 	if (ids.size === 0) return 0;
 	const result = clearSustainOps(song.value, ids, keep);
-	if (result.removed === 0) return 0;
+	if (result.removed === 0) {
+		toast(t('hint.noChange'), 'info');
+		return 0;
+	}
 	commit(result.ops);
 	reconcileSelection();
 	return result.removed;
@@ -107,7 +110,10 @@ export function applyPitchShift(mode: PitchMode, value: number): number {
 	const ids = selectedIds();
 	if (ids.size === 0) return 0;
 	const result = pitchShiftOps(song.value, ids, mode, value);
-	if (result.shifted === 0) return 0;
+	if (result.shifted === 0) {
+		toast(t('hint.noChange'), 'info');
+		return 0;
+	}
 	commit(result.ops);
 	auditionSelectionAnchor();
 	return result.shifted;
@@ -126,7 +132,10 @@ export function applyArpeggioTracks(pattern: readonly number[] | string): number
 		return 0;
 	}
 	const result = arpeggioOps(song.value, ids, positive, createTrack);
-	if (result.ops.length === 0) return 0;
+	if (result.ops.length === 0) {
+		toast(t('hint.noChange'), 'info');
+		return 0;
+	}
 	commit(result.ops);
 	return result.moved;
 }

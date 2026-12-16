@@ -10,7 +10,7 @@
 import type { Clip, Note, Song, Track } from '@/core/song/types';
 
 const DRAFT_KEY = 'webnbs.draft';
-const DRAFT_VERSION = 2;
+const DRAFT_VERSION = 4;
 
 interface Draft {
 	version: number;

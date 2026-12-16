@@ -7,7 +7,7 @@
  *
  * The counting fields are the whole contract. `kept` plus `removed` is `total`, and `moved` counts
  * notes the hole filler pulled to another layer — a move changes `layer` and nothing else, so pitch,
- * instrument and velocity of every surviving note are identical to what the caller passed in.
+ * instrument and gain of every surviving note are identical to what the caller passed in.
  */
 
 import type { EditOp } from '../edit/ops';

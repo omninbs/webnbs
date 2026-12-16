@@ -22,3 +22,20 @@ export function roundTo(value: number, decimals: number): number {
 export function stepDecimals(step: number): number {
 	return (String(step).split('.')[1] ?? '').length;
 }
+
+/** Finds the next enabled item in a wrapping list, e.g. for tabs, menus and select options. */
+export function nextEnabledIndex<T>(
+	items: readonly T[],
+	from: number,
+	direction: number,
+	disabled: (item: T) => boolean,
+): number {
+	if (items.length === 0) return from;
+	for (let offset = 1; offset <= items.length; offset += 1) {
+		const index = ((from + direction * offset) % items.length + items.length) % items.length;
+		const item = items[index];
+		if (item !== undefined && !disabled(item)) return index;
+	}
+	return from;
+}
+

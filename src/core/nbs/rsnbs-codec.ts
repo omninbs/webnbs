@@ -268,7 +268,7 @@ function writeNote(writer: ByteWriter, note: Note, version: number, firstCustom:
 	writer.u8(clamp(encoded.key, 0, MAX_BYTE));
 	if (version >= VERSION_NOTE_MODULATION) {
 		writer.u8(clamp(encoded.velocity, 0, VOLUME_FULL));
-		writer.u8(clamp(encoded.panning + PAN_CENTER, 0, MAX_BYTE));
+		writer.u8(clamp(encoded.panning + WIRE_PAN_CENTER, 0, MAX_BYTE));
 		writer.i16(clamp(encoded.pitch, MIN_SHORT, MAX_SIGNED_SHORT));
 	}
 }
@@ -308,7 +308,7 @@ function writeLayers(writer: ByteWriter, layers: Layer[], version: number, hooks
 		writer.string(encoded.name);
 		if (version >= VERSION_LAYER_LOCK) writer.u8(encoded.disabled ? 1 : 0);
 		writer.u8(clamp(encoded.volume, 0, VOLUME_FULL));
-		if (version >= VERSION_LAYER_PAN) writer.u8(clamp(encoded.panning + PAN_CENTER, 0, MAX_BYTE));
+		if (version >= VERSION_LAYER_PAN) writer.u8(clamp(encoded.panning + WIRE_PAN_CENTER, 0, MAX_BYTE));
 	}
 }
 
@@ -369,7 +369,8 @@ const MAX_SHORT = 0xffff;
 const MAX_SIGNED_SHORT = 0x7fff;
 const MIN_SHORT = -0x8000;
 const MAX_LONG = 0xffff_ffff;
-const PAN_CENTER = 100;
+/** Byte value that stores centred panning; the rsnbs model itself uses signed -100..100. */
+const WIRE_PAN_CENTER = 100;
 const TEMPO_SCALE = 100;
 const INITIAL_CAPACITY = 4096;
 
@@ -401,9 +402,9 @@ function decodeText(bytes: Uint8Array): string {
 	}
 }
 
-/** Panning is a signed value in the model and an offset from `100` on the wire. */
+/** Panning is a signed value in the wire model and an offset from `100` on the wire bytes. */
 function readPanning(reader: ByteReader): number {
-	return clamp(reader.u8() - PAN_CENTER, -PANNING_LIMIT, PANNING_LIMIT);
+	return clamp(reader.u8() - WIRE_PAN_CENTER, -PANNING_LIMIT, PANNING_LIMIT);
 }
 
 function clamp(value: number, min: number, max: number): number {

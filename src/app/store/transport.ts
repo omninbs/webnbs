@@ -18,12 +18,6 @@ export const playing = signal(false);
 export const position = signal(0);
 /** The document owns the loop switch; every surface reads it through this view. */
 export const loopEnabled = computed(() => song.value.loop.enabled);
-export const followPlayhead = signal(true);
-
-/** The settings surface's writer; the signal stays the transport's single follow value. */
-export function setFollowPlayhead(on: boolean): void {
-	followPlayhead.value = on;
-}
 
 /** Marks the transport as running; the caller has already started the clock. */
 export function play(): void {

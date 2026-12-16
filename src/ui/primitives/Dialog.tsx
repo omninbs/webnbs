@@ -1,23 +1,18 @@
 /**
- * Modal frame drawn as a Blender popup: a dimmed backdrop holding one grey dialog card with a
- * header, a scrolling body and an action row.
+ * Modal Blender popup with a title header, scrolling body and action footer.
  *
- * Every surface mounts this primitive, so the header, close button, body rhythm and footer cannot
- * drift between dialogs; a dialog only supplies its body and its footer buttons. The optional
- * `icon` sits before the title, `width` widens a surface that needs more columns, and `id` names the
- * card for a surface whose own stylesheet hooks it.
- *
- * The dialog renders only while the caller mounts it: there is no `open` flag, so no hidden modal
- * lingers in the tree. Escape closes the topmost open dialog, Enter submits its primary action, Tab
- * cycles inside it, and a press on the backdrop closes it. Focus returns to whatever was focused
- * before the dialog opened, which keeps keyboard editing uninterrupted after a modal task.
+ * Every surface mounts this primitive, so header, close button, body rhythm and footer cannot
+ * drift between dialogs. The dialog renders only while mounted; Escape closes the topmost dialog,
+ * Enter triggers the primary footer action, Tab keeps focus inside, backdrop presses close, and
+ * focus returns to the opener on unmount.
  */
 
 import { useEffect, useId, useRef } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { IconName } from '@/app/icons';
-import { t } from '@/app/i18n';
 import { Icon } from './Icon';
+import { IconButton } from './Button';
+import type { HtmlAttrs } from './types';
 import { cx } from './util';
 
 const FOCUSABLE =
@@ -29,13 +24,15 @@ export interface DialogProps {
 	title: string;
 	onClose: () => void;
 	/** Accessible name for the close button. */
-	closeLabel?: string;
+	closeLabel: string;
 	children?: ComponentChildren;
 	/** Right-aligned action row; omitted when absent. */
 	footer?: ComponentChildren;
 	/** Extra class on the popup card, for a surface with its own deltas. */
 	class?: string;
-	/** Extra class applied to the dialog's `.settings-body` wrapper. */
+	/** Optional data/aria hooks passed through to the card. */
+	attrs?: HtmlAttrs;
+	/** Extra class applied to the scrolling body. */
 	bodyClass?: string;
 	/** Glyph shown before the title, e.g. `Music`. */
 	icon?: IconName;
@@ -50,10 +47,11 @@ export interface DialogProps {
 export function Dialog({
 	title,
 	onClose,
-	closeLabel = t('common.close'),
+	closeLabel,
 	children,
 	footer,
 	class: extra,
+	attrs,
 	bodyClass,
 	icon,
 	width,
@@ -68,7 +66,7 @@ export function Dialog({
 		const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		if (node) {
 			openDialogs.push(node);
-			node.focus();
+			if (!node.contains(document.activeElement)) node.focus({ preventScroll: true });
 		}
 		return () => {
 			if (!node) return;
@@ -81,6 +79,7 @@ export function Dialog({
 	useEffect(() => {
 		function onDocumentKeyDown(event: KeyboardEvent): void {
 			if (event.key !== 'Escape' || openDialogs[openDialogs.length - 1] !== frame.current) return;
+			if (event.defaultPrevented) return;
 			event.preventDefault();
 			onClose();
 		}
@@ -88,12 +87,12 @@ export function Dialog({
 		return () => document.removeEventListener('keydown', onDocumentKeyDown);
 	}, [onClose]);
 
-	/** Enter reaches the footer's primary action unless a field or button already took the key. */
+	/** Enter reaches the footer's primary action unless a control already consumed the key. */
 	function submitPrimary(event: KeyboardEvent): void {
 		const tag = (event.target as HTMLElement | null)?.tagName;
 		if (event.defaultPrevented || tag === 'TEXTAREA' || tag === 'BUTTON' || tag === 'A') return;
-		const primary = frame.current?.querySelector<HTMLButtonElement>('[data-primary]');
-		if (!primary || primary.disabled) return;
+		const primary = frame.current?.querySelector<HTMLButtonElement>('.p-dialog-footer [data-primary]');
+		if (!primary || primary.disabled || primary.getAttribute('aria-disabled') === 'true') return;
 		event.preventDefault();
 		primary.click();
 	}
@@ -132,10 +131,11 @@ export function Dialog({
 			}}
 		>
 			<div
+				{...attrs}
 				id={id}
 				ref={frame}
 				class={cx('p-dialog', extra)}
-				style={width ? { width: typeof width === 'number' ? `${width}px` : width } : undefined}
+				style={width ? { width: typeof width === 'number' ? `min(100%, ${width}px)` : width } : undefined}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby={titleId}
@@ -150,16 +150,15 @@ export function Dialog({
 					<h2 class="p-dialog-title" id={titleId}>
 						{title}
 					</h2>
-					<button
+					<IconButton
 						id={closeId}
-						type="button"
-						class="p-dialog-close"
-						aria-label={closeLabel}
+						icon="X"
 						title={closeLabel}
+						size="sm"
+						variant="ghost"
+						class="p-dialog-close"
 						onClick={onClose}
-					>
-						<Icon name="X" />
-					</button>
+					/>
 				</div>
 				<div class={cx('p-dialog-body', bodyClass)}>{children}</div>
 				{footer ? <div class="p-dialog-footer">{footer}</div> : null}

@@ -1,7 +1,7 @@
 /**
  * The canvas right-click menu, drawn with the shared Blender menu primitive.
  *
- * One overlay serves every canvas menu — notes, tracks, the timeline — because they differ only in
+ * One overlay serves every canvas menu (notes, tracks, the timeline) because they differ only in
  * the rows they carry. Rows come from the menu store, so a gesture decides what the menu offers and
  * this component decides only how it looks and where it sits. The menu clamps itself inside the
  * viewport so a press near a window edge never opens a list beyond reach.
@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { closeMenu, menu } from '@/app/store/menu';
 import { showHint } from '@/app/store/hint';
 import { t } from '@/app/i18n';
-import { Icon, Menu, MenuItem, MenuSeparator } from '@/ui/primitives';
+import { Menu, MenuItem, MenuSeparator } from '@/ui/primitives';
 
 export function ContextMenu() {
 	const state = menu.value;
@@ -55,6 +55,7 @@ export function ContextMenu() {
 			id="context-menu"
 			class="context-menu"
 			hostRef={host}
+			onClose={closeMenu}
 			style={`display:block;position:fixed;left:${left}px;top:${top}px;z-index:10000`}
 		>
 			{state.items.map((item, index) => {
@@ -64,7 +65,7 @@ export function ContextMenu() {
 					<MenuItem
 						class="ctx-item"
 						key={`${item.label}-${index}`}
-						icon={item.icon ? <Icon name={item.icon} /> : null}
+						icon={item.icon ?? undefined}
 						label={label}
 						shortcut={item.shortcut}
 						disabled={item.disabled}

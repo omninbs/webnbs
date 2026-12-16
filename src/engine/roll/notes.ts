@@ -21,8 +21,10 @@
  * The methods are mixed onto `Roll` by `installNotesMethods`, exactly like `rollViewMethods`.
  */
 
+import { clampGain, GAIN_UNITY, volumeLevelFromGain, type Gain, type VolumeLevel } from '@/core/music/gain';
+import { clampPan, PAN_FRONT, type PanAngle } from '@/core/music/pan';
 import { instrumentColor } from '@/core/song/palette';
-import { KEY_CENTER, PAN_CENTER } from '@/core/song/types';
+import { KEY_CENTER } from '@/core/song/types';
 import type { PlayHighlight, Roll, RollNote } from './roll';
 
 // ============ Shapes ============
@@ -32,8 +34,8 @@ export interface NoteDraft {
 	layer?: number;
 	instrument?: number;
 	key?: number;
-	velocity?: number;
-	pan?: number;
+	gain?: Gain;
+	pan?: PanAngle;
 	pitch?: number;
 }
 
@@ -47,8 +49,8 @@ export interface NoteDraft {
 export interface TrackHighlight extends PlayHighlight {
 	/** Colour of the triggering note's instrument (the base colour of the fade). */
 	color: string;
-	/** Trigger volume (0-100), which sets the highlight's centre position and brightness. */
-	volume: number;
+	/** Trigger sensory volume level (0-1), which sets the highlight's centre position and brightness. */
+	volumeLevel: VolumeLevel;
 	/** Triggered pitch; the track panel uses it to locate the highlight column. */
 	key: number;
 	/** Triggered instrument. */
@@ -78,7 +80,7 @@ function clipboardEntry(note: RollNote): RollNote {
 		layer: note.layer,
 		instrument: note.instrument,
 		key: note.key,
-		velocity: note.velocity,
+		gain: note.gain,
 		pan: note.pan,
 		pitch: note.pitch,
 	};
@@ -267,8 +269,8 @@ export const rollNotesMethods = {
 			layer,
 			instrument: draft.instrument !== undefined ? draft.instrument : this.currentInstrument,
 			key: draft.key !== undefined ? draft.key : KEY_CENTER,
-			velocity: draft.velocity || 100,
-			pan: draft.pan ?? PAN_CENTER,
+			gain: draft.gain === undefined ? GAIN_UNITY : clampGain(draft.gain),
+			pan: draft.pan === undefined ? PAN_FRONT : clampPan(draft.pan),
 			pitch: draft.pitch || 0,
 		};
 		this.notes.push(note);
@@ -419,7 +421,7 @@ export const rollNotesMethods = {
 				instrument: src.instrument,
 				// Keep the source key (pitch) always; the row never defines pitch
 				key: typeof src.key === 'number' ? src.key : KEY_CENTER,
-				velocity: src.velocity,
+				gain: src.gain,
 				pan: src.pan,
 				pitch: src.pitch,
 			};
@@ -543,15 +545,13 @@ export const rollNotesMethods = {
 		const now = performance.now();
 		const duration = TRACK_HIGHLIGHT_MS;
 
-		const best: Record<number, { volume: number; instrument: number; key: number }> = {};
+		const best: Record<number, { gain: Gain; instrument: number; key: number }> = {};
 		for (const note of noteArray) {
 			if (!note || note.layer === undefined || note.layer === null || note.layer < 0) continue;
-			let volume = note.velocity === undefined || note.velocity === null ? 100 : Number(note.velocity);
-			if (!Number.isFinite(volume)) volume = 100;
-			volume = Math.max(0, Math.min(100, volume));
+			const gain = note.gain === undefined || note.gain === null ? GAIN_UNITY : clampGain(Number(note.gain));
 			const previous = best[note.layer];
-			if (!previous || volume > previous.volume) {
-				best[note.layer] = { volume, instrument: note.instrument, key: note.key };
+			if (!previous || gain > previous.gain) {
+				best[note.layer] = { gain, instrument: note.instrument, key: note.key };
 			}
 		}
 
@@ -563,7 +563,7 @@ export const rollNotesMethods = {
 				startTime: now,
 				duration,
 				color: instrumentColor(winner.instrument),
-				volume: winner.volume,
+				volumeLevel: volumeLevelFromGain(winner.gain),
 				key: winner.key,
 				instrument: winner.instrument,
 			});

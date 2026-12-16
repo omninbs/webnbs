@@ -25,23 +25,25 @@ import {
 	translate,
 	type TrackPanelHit,
 } from './interaction-notes';
+import { clampVolumeLevel, gainFromVolumeLevel, volumeLevelFromGain, GAIN_UNITY, type VolumeLevel } from '@/core/music/gain';
 import type { Roll, TrackInfo } from './roll';
 import { panelLabelAt, type PanelLabelGeometry } from './panel-labels';
 import { reportReject } from './hints';
 
 // ============ Constants ============
-/** Volume-knob drag sensitivity: 0.4% per pixel. */
-export const VOLUME_PER_PX = 0.4;
+/** Volume-knob drag sensitivity in sensory level per pixel (0.4 percentage points). */
+export const VOLUME_LEVEL_PER_PX = 0.004;
 /** Body class that hides the cursor while the pointer is locked. */
 const KNOB_LOCK_CLASS = 'knob-pointer-locked';
 
 // ============ Shapes ============
-type VolumeKnobDrag = {
+type TrackVolumeKnobDrag = {
 	layer: number;
 	startY: number;
-	startVal: number;
+	/** Sensory level at press, 0..1. */
+	startVolumeLevel: VolumeLevel;
 	lockAccum: number;
-	lastVal?: number;
+	lastVolumeLevel?: VolumeLevel;
 };
 
 type TrackButtonLayout = {
@@ -49,8 +51,8 @@ type TrackButtonLayout = {
 	isDesktop: boolean;
 	nameStart: number;
 	nameEnd: number;
-	volStart: number;
-	volEnd: number;
+	volumeKnobStart: number;
+	volumeKnobEnd: number;
 	muteX: number;
 	muteW: number;
 	selX: number;
@@ -89,7 +91,7 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 		const btnW = 16;
 		const btnH = Math.min(20, cellH * 0.7);
 		const dragW = 14;
-		const volAreaW = 48;
+		const volumeKnobAreaWidth = 48;
 
 		let x = pw - rightMargin;
 		const dragX = x - dragW;
@@ -99,16 +101,16 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 		const selectX = x - btnW;
 		x -= btnW + btnGap;
 		const muteX = x - btnW;
-		const volEnd = muteX - 2;
+		const volumeKnobEnd = muteX - 2;
 		// Keep at least 44px for the name so a narrow panel never squeezes it out
-		const volStart = Math.max(8 + 44, volEnd - volAreaW);
+		const volumeKnobStart = Math.max(8 + 44, volumeKnobEnd - volumeKnobAreaWidth);
 		return {
 			btnSize: btnH,
 			isDesktop: true,
 			nameStart: 8,
-			nameEnd: volStart - 4,
-			volStart: volStart,
-			volEnd: volEnd,
+			nameEnd: volumeKnobStart - 4,
+			volumeKnobStart: volumeKnobStart,
+			volumeKnobEnd: volumeKnobEnd,
 			muteX: muteX,
 			muteW: btnW,
 			selX: selectX,
@@ -151,8 +153,8 @@ export function trackButtonLayout(roll: Roll, cellH: number): TrackButtonLayout 
 		isDesktop: false,
 		nameStart: nameStart,
 		nameEnd: nameEnd,
-		volStart: 0,
-		volEnd: 0,
+		volumeKnobStart: 0,
+		volumeKnobEnd: 0,
 		muteX: -1,
 		muteW: 0,
 		selX: selX,
@@ -195,9 +197,9 @@ export function laneButtonLayout(roll: Roll, cellH: number): LaneButtonLayout {
 /**
  * Which panel label is under the pointer, or null.
  *
- * The panel is labels only; the hit test reads the same layout model the painter reads, so a click
- * lands on the visible one-row label (including its sticky position while the group scrolls) and
- * never on empty group space or a removed control.
+ * The panel shows labels only; clicking anywhere in a track's sidebar span (its layer rows and
+ * growth row) opens that track, while the trailing new-track row creates one. The hit test reads
+ * the same group layout the painter reads, so a click never lands on a removed control.
  */
 export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelHit | null {
 	const pw = roll._currentPanelWidth;
@@ -210,8 +212,17 @@ export function hitTestTrackPanel(roll: Roll, x: number, y: number): TrackPanelH
 		viewportBottom: roll.displayHeight,
 	};
 	const hit = panelLabelAt(roll.panelLabels, geometry, x, y, pw);
-	if (!hit) return null;
-	return { layer: hit.label.row, type: 'label' };
+	if (hit) return { layer: hit.label.row, type: 'label' };
+	if (roll.newTrackStart < 0) return null;
+	const rawRow = roll._rowAt(y);
+	if (!Number.isFinite(rawRow) || rawRow < 0) return null;
+	const layout = roll._rowLayout();
+	if (rawRow >= layout.rows.length) return { layer: roll.newTrackStart, type: 'newtrack' };
+	const item = layout.rows[rawRow];
+	if (!item || item.type !== 'track') return null;
+	const covering = roll.panelLabels.find((label) => item.layer >= label.row && item.layer < label.row + label.rows);
+	if (covering) return { layer: covering.row, type: 'label' };
+	return { layer: item.layer, type: 'newtrack' };
 }
 
 // ============ Panel actions ============
@@ -222,6 +233,10 @@ export function handleTrackPanelHit(
 	e: { clientX: number; clientY: number },
 ): void {
 	const intents = roll._intents;
+	if (hit.type === 'newtrack') {
+		intents?.onNewTrack?.(hit.layer);
+		return;
+	}
 	if (hit.type === 'label') {
 		intents?.onOpenTrack?.(hit.layer);
 		return;
@@ -274,7 +289,7 @@ export function handleTrackPanelHit(
 		name: info.name,
 		muted: hit.type === 'mute' ? !info.muted : info.muted,
 		solo: info.solo,
-		volume: info.volume,
+		gain: info.gain,
 	};
 	roll.setTrackInfo(hit.layer, updated);
 	intents?.onTrackChanged?.(hit.layer, updated);
@@ -325,7 +340,7 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 
 	addItem(translate(info.muted ? 'roll.unmute' : 'roll.mute') + ' (M)', () => {
 		const next = roll.getTrackInfo(layer);
-		const updated: TrackInfo = { name: next.name, muted: !next.muted, solo: next.solo, volume: next.volume };
+		const updated: TrackInfo = { name: next.name, muted: !next.muted, solo: next.solo, gain: next.gain };
 		roll.setTrackInfo(layer, updated);
 		roll._intents?.onTrackChanged?.(layer, updated);
 		roll._intents?.onHint?.({ kind: 'toggle', target: 'mute', on: updated.muted }, 'pointer');
@@ -347,36 +362,38 @@ export function showTrackMoreMenu(roll: Roll, layer: number, clientX: number, cl
 	closeOverlayOnOutsidePress(menu);
 }
 
-/** The volume-knob row inside a menu: dragging only changes the local display, release commits; double-click resets to 100%. */
+/** The volume-knob row inside a menu: dragging only changes the local display, release commits; double-click resets to unity. */
 function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 	const info = roll.getTrackInfo(layer);
-	const initial = info.volume !== undefined ? info.volume : 100;
+	const initial = volumeLevelFromGain(info.gain ?? GAIN_UNITY);
+	const initialPercent = Math.round(initial * 100);
 	const row = document.createElement('div');
 	row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:8px 12px;';
 	row.innerHTML = '<span style="flex:1;">' + escapeHTML(translate('roll.volume')) + '</span>'
-		+ '<div class="seg-lane-knob" style="width:24px;height:24px;--seg-v:' + initial + ';">'
-		+ '<div class="seg-lane-knob-dial" style="transform:rotate(' + (initial * 2.7 - 135) + 'deg)"></div></div>'
-		+ '<span class="seg-lane-knob-val" style="min-width:26px;text-align:right;">' + initial + '</span>';
+		+ '<div class="seg-lane-knob" style="width:24px;height:24px;--seg-v:' + initialPercent + ';">'
+		+ '<div class="seg-lane-knob-dial" style="transform:rotate(' + (initial * 270 - 135) + 'deg)"></div></div>'
+		+ '<span class="seg-lane-knob-val" style="min-width:26px;text-align:right;">' + initialPercent + '</span>';
 
 	const knob = row.querySelector<HTMLElement>('.seg-lane-knob');
 	const dial = row.querySelector<HTMLElement>('.seg-lane-knob-dial');
 	const value = row.querySelector<HTMLElement>('.seg-lane-knob-val');
 	if (!knob || !dial || !value) return row;
 
-	let current = initial;
-	let drag: { y: number; value: number } | null = null;
+	let currentVolumeLevel = initial;
+	let drag: { y: number; volumeLevel: VolumeLevel } | null = null;
 	const apply = (next: number): void => {
-		current = Math.max(0, Math.min(100, Math.round(next)));
-		knob.style.setProperty('--seg-v', String(current));
-		knob.classList.toggle('zero', current <= 0);
-		dial.style.transform = 'rotate(' + (current * 2.7 - 135) + 'deg)';
-		value.textContent = String(current);
+		currentVolumeLevel = clampVolumeLevel(next);
+		const percent = Math.round(currentVolumeLevel * 100);
+		knob.style.setProperty('--seg-v', String(percent));
+		knob.classList.toggle('zero', currentVolumeLevel <= 0);
+		dial.style.transform = 'rotate(' + (currentVolumeLevel * 270 - 135) + 'deg)';
+		value.textContent = String(percent);
 	};
 	knob.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
 		event.stopPropagation();
-		drag = { y: event.clientY, value: current };
-		roll._intents?.onVolumeChangeStart?.(layer);
+		drag = { y: event.clientY, volumeLevel: currentVolumeLevel };
+		roll._intents?.onTrackGainChangeStart?.(layer);
 		try {
 			knob.setPointerCapture(event.pointerId);
 		} catch {
@@ -386,57 +403,58 @@ function buildVolumeKnobRow(roll: Roll, layer: number): HTMLElement {
 	knob.addEventListener('pointermove', (event) => {
 		if (!drag) return;
 		event.preventDefault();
-		apply(drag.value + (drag.y - event.clientY) * VOLUME_PER_PX);
-		previewTrackVolume(roll, layer, current);
+		apply(drag.volumeLevel + (drag.y - event.clientY) * VOLUME_LEVEL_PER_PX);
+		previewTrackVolumeLevel(roll, layer, currentVolumeLevel);
 	});
 	const endDrag = (): void => {
 		if (!drag) return;
 		drag = null;
-		commitTrackVolume(roll, layer, current);
+		commitTrackVolumeLevel(roll, layer, currentVolumeLevel);
 	};
 	knob.addEventListener('pointerup', endDrag);
 	knob.addEventListener('pointercancel', endDrag);
 	knob.addEventListener('dblclick', () => {
-		apply(100);
-		commitTrackVolume(roll, layer, 100);
+		apply(1);
+		commitTrackVolumeLevel(roll, layer, 1);
 	});
 	return row;
 }
 
 // ============ Volume ============
-/** A knob drag only updates the local display (writing the store every frame rebuilds the tracks), release commits. */
-export function previewTrackVolume(roll: Roll, layer: number, value: number): number {
-	const clamped = Math.max(0, Math.min(100, Math.round(value)));
+/** A knob drag only updates the local display in sensory level (writing the store every frame rebuilds tracks), release commits. */
+export function previewTrackVolumeLevel(roll: Roll, layer: number, volumeLevel: number): VolumeLevel {
+	const clamped = clampVolumeLevel(volumeLevel);
+	const gain = gainFromVolumeLevel(clamped);
 	const info = roll.getTrackInfo(layer);
-	if (clamped !== Math.round(value)) reportReject(roll._intents, 'limit');
-	if (info.volume === clamped) return clamped;
-	roll.setTrackInfo(layer, { name: info.name, muted: info.muted, solo: info.solo, volume: clamped });
-	roll._intents?.onHint?.({ kind: 'volume', volume: clamped, delta: clamped - (info.volume ?? 100) }, 'pointer');
+	if (clamped !== volumeLevel) reportReject(roll._intents, 'limit');
+	const previous = volumeLevelFromGain(info.gain ?? GAIN_UNITY);
+	if (info.gain === gain) return clamped;
+	roll.setTrackInfo(layer, { name: info.name, muted: info.muted, solo: info.solo, gain });
+	roll._intents?.onHint?.({ kind: 'volume', target: 'track', volumeLevel: clamped, deltaVolumeLevel: clamped - previous }, 'pointer');
 	roll._fullRedrawNeeded = true;
 	roll.render();
 	return clamped;
 }
 
-/** Commits the final volume (persistence is the app's job). */
-export function commitTrackVolume(roll: Roll, layer: number, value: number): void {
-	const clamped = Math.max(0, Math.min(100, Math.round(value)));
-	previewTrackVolume(roll, layer, clamped);
-	roll._intents?.onSetTrackVolume?.(layer, clamped);
+/** Commits the final sensory level as linear gain (persistence is the app's job). */
+export function commitTrackVolumeLevel(roll: Roll, layer: number, volumeLevel: number): void {
+	const clamped = previewTrackVolumeLevel(roll, layer, volumeLevel);
+	roll._intents?.onSetTrackGain?.(layer, gainFromVolumeLevel(clamped));
 }
 
-/** Double-click on the volume knob resets it to 100%; returns whether the knob was hit. */
-export function tryVolumeKnobDoubleClick(roll: Roll, e: MouseEvent): boolean {
+/** Double-click on the volume knob resets it to unity; returns whether the knob was hit. */
+export function tryTrackVolumeKnobDoubleClick(roll: Roll, e: MouseEvent): boolean {
 	const { x, y } = pointOf(roll, e);
 	if (x >= roll._currentPanelWidth || y < roll._cfg.timelineHeight) return false;
 	const hit = hitTestTrackPanel(roll, x, y);
-	if (!hit || hit.type !== 'volume') return false;
+	if (!hit || hit.type !== 'volumeKnob') return false;
 	const info = roll.getTrackInfo(hit.layer);
-	if ((info.volume !== undefined ? info.volume : 100) === 100) {
+	if (volumeLevelFromGain(info.gain ?? GAIN_UNITY) === 1) {
 		reportReject(roll._intents, 'noChange');
 		return true;
 	}
-	roll._intents?.onVolumeChangeStart?.(hit.layer);
-	commitTrackVolume(roll, hit.layer, 100);
+	roll._intents?.onTrackGainChangeStart?.(hit.layer);
+	commitTrackVolumeLevel(roll, hit.layer, 1);
 	return true;
 }
 
@@ -752,6 +770,8 @@ function trackPanelTooltipText(roll: Roll, hit: TrackPanelHit | null): string {
 	switch (hit.type) {
 		case 'label':
 			return info?.name || '';
+		case 'newtrack':
+			return translate('roll.addTrackHint');
 		case 'name':
 			return translate('roll.trackRenameHint');
 		case 'selectall':
@@ -760,9 +780,9 @@ function trackPanelTooltipText(roll: Roll, hit: TrackPanelHit | null): string {
 			return translate('roll.trackReorderHint');
 		case 'delete':
 			return translate('roll.trackDeleteHint');
-		case 'volume':
+		case 'volumeKnob':
 			return translate('roll.trackVolumeHint')
-				+ ' (' + (info?.volume !== undefined ? info.volume : 100) + '%)';
+				+ ' (' + Math.round(volumeLevelFromGain(info?.gain ?? GAIN_UNITY) * 100) + '%)';
 		case 'mute':
 			return translate('roll.trackMuteHint');
 		case 'addentry':
@@ -791,7 +811,7 @@ export function lockKnobPointer(roll: Roll): void {
 	roll._knobLockBindings = true;
 	const onChange = (): void => {
 		// Finish when Esc or the browser releases the lock, so the cursor coming back never continues from a stale base
-		if (document.pointerLockElement !== roll.canvas && roll._volumeKnobDrag) finishKnobDrag(roll);
+		if (document.pointerLockElement !== roll.canvas && roll._trackVolumeKnobDrag) finishTrackVolumeKnobDrag(roll);
 		if (document.pointerLockElement !== roll.canvas) {
 			document.body.classList.remove(KNOB_LOCK_CLASS);
 			document.body.style.cursor = '';
@@ -824,20 +844,20 @@ export function unlockKnobPointer(roll: Roll): void {
 	}
 }
 
-/** Ends a knob drag and commits the final volume (shared by release and pointer unlock). */
-export function finishKnobDrag(roll: Roll): void {
-	const drag = knobDragOf(roll);
+/** Ends a knob drag and commits the final level (shared by release and pointer unlock). */
+export function finishTrackVolumeKnobDrag(roll: Roll): void {
+	const drag = volumeKnobDragOf(roll);
 	if (!drag) return;
-	roll._volumeKnobDrag = null;
+	roll._trackVolumeKnobDrag = null;
 	roll._mouseDown = false;
 	unlockKnobPointer(roll);
 	roll.canvas.style.cursor = '';
 	const info = roll.getTrackInfo(drag.layer);
-	const finalValue = drag.lastVal !== undefined ? drag.lastVal : info.volume !== undefined ? info.volume : 100;
-	commitTrackVolume(roll, drag.layer, finalValue);
+	const finalVolumeLevel = drag.lastVolumeLevel !== undefined ? drag.lastVolumeLevel : volumeLevelFromGain(info.gain ?? GAIN_UNITY);
+	commitTrackVolumeLevel(roll, drag.layer, finalVolumeLevel);
 }
 
-/** Volume-knob drag state (the field is a `Record<string, unknown>`; this gives it a shape). */
-export function knobDragOf(roll: Roll): VolumeKnobDrag | null {
-	return roll._volumeKnobDrag as VolumeKnobDrag | null;
+/** Volume-knob drag state in sensory level (the field is a `Record<string, unknown>`; this gives it a shape). */
+export function volumeKnobDragOf(roll: Roll): TrackVolumeKnobDrag | null {
+	return roll._trackVolumeKnobDrag as TrackVolumeKnobDrag | null;
 }

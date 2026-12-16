@@ -7,7 +7,7 @@
  */
 
 import './library.css';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { isEnabled, isVisible, runCommand } from '@/app/commands';
 import { hasDocument } from '@/app/commands/availability';
 import { t } from '@/app/i18n';
@@ -26,9 +26,21 @@ import {
 import { commit, dirty, fileName, song } from '@/app/store/document';
 import { instrumentColor } from '@/core/song/palette';
 import { flatNotes } from '@/core/song/song';
+import { TEMPO_MAX, TEMPO_MIN } from '@/core/song/types';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { toast } from '@/app/store/ui';
-import { Checkbox, Icon, IconButton, NumberField, TextField } from '@/ui/primitives';
+import {
+	Checkbox,
+	ColorSwatch,
+	FieldRow,
+	Icon,
+	IconButton,
+	ListItem,
+	NumberField,
+	Section,
+	TextArea,
+	TextField,
+} from '@/ui/primitives';
 
 interface Action {
 	command: string;
@@ -78,27 +90,28 @@ export function LibraryPage() {
 
 			<div class="lib-layout">
 				<aside class="lib-browser">
-					<GroupTitle label={t('common.file')} />
-					<CommandRows actions={NEW_ACTIONS} />
-					<CommandRows actions={PROJECT_ACTIONS} />
-					{hasSong ? (
-						<button type="button" class="lib-row" onClick={() => saveToDevice()}>
-							<Icon name="Database" class="lib-row-icon" />
-							<span class="lib-row-label">{t('library.saveToDeviceList')}</span>
-						</button>
-					) : null}
+					<Section title={t('common.file')}>
+						<CommandRows actions={NEW_ACTIONS} />
+						<CommandRows actions={PROJECT_ACTIONS} />
+						{hasSong ? (
+							<ListItem
+								icon="Database"
+								label={t('library.saveToDeviceList')}
+								onClick={() => saveToDevice()}
+							/>
+						) : null}
+					</Section>
 					{restorable ? <ResumeRow restorable={restorable} /> : null}
 					<ActionGroup title="library.importGroup" actions={IMPORT_ACTIONS} />
 					<ActionGroup title="library.exportGroup" actions={EXPORT_ACTIONS} />
 					{recents.length > 0 ? (
-						<>
-							<GroupTitle label={t('library.recentFiles')} />
+						<Section title={t('library.recentFiles')}>
 							<ul class="lib-recents">
 								{recents.map((entry) => (
 									<RecentRow key={entry.id} entry={entry} />
 								))}
 							</ul>
-						</>
+						</Section>
 					) : null}
 				</aside>
 
@@ -108,10 +121,6 @@ export function LibraryPage() {
 			</div>
 		</div>
 	);
-}
-
-function GroupTitle({ label }: { label: string }) {
-	return <h3 class="lib-group">{label}</h3>;
 }
 
 function saveToDevice(): void {
@@ -147,10 +156,9 @@ function AppInfo() {
 function ActionGroup(props: { title: TextKey; actions: readonly Action[] }) {
 	if (!props.actions.some((action) => isVisible(action.command))) return null;
 	return (
-		<>
-			<GroupTitle label={t(props.title)} />
+		<Section title={t(props.title)}>
 			<CommandRows actions={props.actions} />
-		</>
+		</Section>
 	);
 }
 
@@ -161,16 +169,13 @@ function CommandRows(props: { actions: readonly Action[] }) {
 			{visible.map((action) => {
 				const enabled = isEnabled(action.command);
 				return (
-					<button
+					<ListItem
 						key={action.command}
-						type="button"
-						class={`lib-row${enabled ? '' : ' disabled'}`}
-						aria-disabled={!enabled || undefined}
+						icon={action.icon}
+						label={t(action.label)}
+						softDisabled={!enabled}
 						onClick={() => runCommand(action.command)}
-					>
-						<Icon name={action.icon} class="lib-row-icon" />
-						<span class="lib-row-label">{t(action.label)}</span>
-					</button>
+					/>
 				);
 			})}
 		</div>
@@ -180,23 +185,22 @@ function CommandRows(props: { actions: readonly Action[] }) {
 function ResumeRow(props: { restorable: NonNullable<ReturnType<typeof restorableProject>> }) {
 	const { restorable } = props;
 	return (
-		<button
-			type="button"
-			class="lib-row lib-row-resume"
+		<ListItem
+			class="lib-row-resume"
+			icon="History"
+			label={restorable.name}
+			description={
+				<>
+					{restorable.source === 'draft' ? t('library.unsavedDraft') : t('library.lastSavedFile')} |{' '}
+					{t('library.countNotes', { count: restorable.noteCount })}
+				</>
+			}
+			trailing={t('library.resumeLastSession')}
+			ariaLabel={`${t('library.resumeLastSession')}: ${restorable.name}`}
 			onClick={() => {
 				if (!resumeLast()) toast(t('library.noProjectToRestore'), 'error');
 			}}
-		>
-			<Icon name="History" class="lib-row-icon" />
-			<span class="lib-row-label">
-				{restorable.name}
-				<span class="lib-row-note">
-					{restorable.source === 'draft' ? t('library.unsavedDraft') : t('library.lastSavedFile')} ·{' '}
-					{t('library.countNotes', { count: restorable.noteCount })}
-				</span>
-			</span>
-			<span class="lib-row-tail">{t('library.resumeLastSession')}</span>
-		</button>
+		/>
 	);
 }
 
@@ -204,28 +208,26 @@ function RecentRow(props: { entry: StoredDocument }) {
 	const { entry } = props;
 	const [renaming, setRenaming] = useState(false);
 	const [draft, setDraft] = useState(entry.name);
+	const cancelled = useRef(false);
 
 	useEffect(() => setDraft(entry.name), [entry.name]);
 
 	const submit = (): void => {
+		if (cancelled.current) {
+			cancelled.current = false;
+			return;
+		}
 		setRenaming(false);
-		if (draft.trim() && draft !== entry.name) renameStored(entry.id, draft.trim());
+		if (draft.trim() && draft !== entry.name && !renameStored(entry.id, draft.trim())) {
+			toast(t('hint.blocked'), 'error');
+		}
 	};
 
 	return (
 		<li class={`lib-recent${entry.missing ? ' is-missing' : ''}`}>
-			<button
-				type="button"
-				class={`lib-row${entry.missing ? ' disabled' : ''}`}
-				title={entry.date}
-				aria-disabled={entry.missing || undefined}
-				onClick={() => {
-					if (entry.missing) return;
-					if (!openStored(entry.id)) toast(t('library.localDataHasBeen'), 'error');
-				}}
-			>
-				<Icon name="FileText" class="lib-row-icon" />
-				{renaming ? (
+			{renaming ? (
+				<div class="p-list-item lib-rename-row">
+					<Icon name="FileText" class="p-list-item-icon" />
 					<TextField
 						class="lib-rename-field"
 						value={draft}
@@ -235,30 +237,48 @@ function RecentRow(props: { entry: StoredDocument }) {
 						onBlur={submit}
 						onKeyDown={(event) => {
 							if (event.key === 'Enter') submit();
-							if (event.key === 'Escape') setRenaming(false);
+							if (event.key === 'Escape') {
+								cancelled.current = true;
+								setDraft(entry.name);
+								setRenaming(false);
+							}
 						}}
 					/>
-				) : (
-					<span class="lib-row-label">{entry.name}</span>
-				)}
-				<span class="lib-row-tail">
-					{entry.missing ? t('library.cleanedUp') : formatSize(entry.size)}
-				</span>
-			</button>
+				</div>
+			) : (
+				<ListItem
+					icon="FileText"
+					label={entry.name}
+					trailing={entry.missing ? t('library.cleanedUp') : formatSize(entry.size)}
+					title={entry.date}
+					ariaLabel={entry.name}
+					softDisabled={entry.missing}
+					onClick={() => {
+						if (entry.missing) return;
+						if (!openStored(entry.id)) toast(t('library.localDataHasBeen'), 'error');
+					}}
+				/>
+			)}
 			<div class="lib-recent-actions">
 				<IconButton
 					size="sm"
 					variant="ghost"
 					title={t('library.rename')}
-					icon={<Icon name="Pen" />}
-					onClick={() => setRenaming(true)}
+					icon="Pen"
+					onClick={() => {
+						cancelled.current = false;
+						setDraft(entry.name);
+						setRenaming(true);
+					}}
 				/>
 				<IconButton
 					size="sm"
 					variant="ghost"
 					title={t('common.delete')}
-					icon={<Icon name="Trash" />}
-					onClick={() => deleteStored(entry.id)}
+					icon="Trash"
+					onClick={() => {
+						if (!deleteStored(entry.id)) toast(t('hint.blocked'), 'error');
+					}}
 				/>
 			</div>
 		</li>
@@ -268,59 +288,55 @@ function RecentRow(props: { entry: StoredDocument }) {
 function SongMeta(props: { document: ReturnType<typeof song.peek> }) {
 	const doc = props.document;
 	return (
-		<>
-			<h3 class="lib-group lib-inspector-title">{t('library.song')}</h3>
-			<div class="lib-props">
-				<MetaInput label={t('library.title')} field="name" value={doc.name} />
-				<MetaInput label={t('library.author')} field="author" value={doc.author} />
-				<MetaInput label={t('library.originalAuthor')} field="originalAuthor" value={doc.originalAuthor} />
-				<MetaInput label={t('library.description')} field="description" value={doc.description} multiline />
+		<Section class="lib-inspector-section" title={t('library.song')}>
+			<MetaInput label={t('library.title')} field="name" value={doc.name} />
+			<MetaInput label={t('library.author')} field="author" value={doc.author} />
+			<MetaInput label={t('library.originalAuthor')} field="originalAuthor" value={doc.originalAuthor} />
+			<MetaInput label={t('library.description')} field="description" value={doc.description} multiline />
 
-				<NumberRow
-					label={t('dialog.tempo')}
-					value={doc.tempo}
-					step={0.01}
-					min={0.01}
-					max={512}
-					unit={t('unit.ticksPerSecond')}
-					onCommit={(tempo) => commit({ kind: 'set-metadata', patch: { tempo } })}
+			<NumberRow
+				label={t('dialog.tempo')}
+				value={doc.tempo}
+				step={0.01}
+				min={TEMPO_MIN}
+				max={TEMPO_MAX}
+				unit={t('unit.ticksPerSecond')}
+				onCommit={(tempo) => commit({ kind: 'set-metadata', patch: { tempo } })}
+			/>
+			<NumberRow
+				label={t('library.timeSignature')}
+				value={doc.timeSignature}
+				step={1}
+				min={1}
+				max={64}
+				unit={t('unit.perBar')}
+				onCommit={(timeSignature) => commit({ kind: 'set-metadata', patch: { timeSignature } })}
+			/>
+
+			<FieldRow label={t('library.loop')}>
+				<Checkbox
+					checked={doc.loop.enabled}
+					label={t('library.loopHint')}
+					onChange={(enabled) =>
+						commit({ kind: 'set-metadata', patch: { loop: { ...doc.loop, enabled } } })
+					}
 				/>
-				<NumberRow
-					label={t('library.timeSignature')}
-					value={doc.timeSignature}
-					step={1}
-					min={1}
-					max={64}
-					unit={t('unit.perBar')}
-					onCommit={(timeSignature) => commit({ kind: 'set-metadata', patch: { timeSignature } })}
-				/>
+			</FieldRow>
 
-				<div class="lib-field-row">
-					<span class="lib-field-label">{t('library.loop')}</span>
-					<Checkbox
-						checked={doc.loop.enabled}
-						label={t('library.loopHint')}
-						onChange={(enabled) =>
-							commit({ kind: 'set-metadata', patch: { loop: { ...doc.loop, enabled } } })
-						}
-					/>
-				</div>
-
-				<div class="lib-stats">
-					<span>
-						<b>{flatNotes(doc).length}</b> {t('unit.note')}
-					</span>
-					<span>
-						<b>{doc.tracks.length}</b> {t('library.tracks')}
-					</span>
-					<span>
-						<b>{Math.round(doc.length / Math.max(1, doc.tempo))}</b> {t('unit.seconds')}
-					</span>
-				</div>
-
-				<Instruments song={doc} />
+			<div class="lib-stats">
+				<span>
+					<b>{flatNotes(doc).length}</b> {t('unit.note')}
+				</span>
+				<span>
+					<b>{doc.tracks.length}</b> {t('library.tracks')}
+				</span>
+				<span>
+					<b>{Math.round(doc.length / Math.max(1, doc.tempo))}</b> {t('unit.seconds')}
+				</span>
 			</div>
-		</>
+
+			<Instruments song={doc} />
+		</Section>
 	);
 }
 
@@ -334,23 +350,23 @@ function Instruments(props: { song: ReturnType<typeof song.peek> }) {
 
 	const custom = new Map(props.song.instruments.map((item) => [item.id, item.name]));
 	return (
-		<div class="lib-instruments">
-			<GroupTitle label={t('library.instruments')} />
+		<Section class="lib-instruments" title={t('library.instruments')}>
 			{rows.map(([id, count]) => (
 				<div class="lib-ins" key={id}>
-					<span class="lib-ins-dot" style={`background:${instrumentColor(id)}`} />
+					<ColorSwatch color={instrumentColor(id)} size={10} />
 					<span class="lib-ins-name">
 						{custom.get(id) || vanillaInstrumentLabel(id) || `#${id}`}
 					</span>
 					<span class="lib-ins-count">{count}</span>
 				</div>
 			))}
-		</div>
+		</Section>
 	);
 }
 
 function MetaInput(props: { label: string; field: MetaField; value: string; multiline?: boolean }) {
 	const [draft, setDraft] = useState(props.value);
+	const id = `library-${props.field}`;
 
 	useEffect(() => setDraft(props.value), [props.value]);
 
@@ -360,19 +376,25 @@ function MetaInput(props: { label: string; field: MetaField; value: string; mult
 	};
 
 	return (
-		<div class={`lib-field-row${props.multiline ? ' is-multiline' : ''}`}>
-			<span class="lib-field-label">{props.label}</span>
+		<FieldRow
+			class={`lib-field-row${props.multiline ? ' is-multiline' : ''}`}
+			label={props.label}
+			htmlFor={id}
+		>
 			{props.multiline ? (
-				<textarea
+				<TextArea
+					id={id}
 					class="lib-textarea"
 					value={draft}
 					rows={3}
 					placeholder={t('library.optional')}
-					onInput={(event) => setDraft(event.currentTarget.value)}
+					ariaLabel={props.label}
+					onChange={setDraft}
 					onBlur={submit}
 				/>
 			) : (
 				<TextField
+					id={id}
 					class="lib-input"
 					value={draft}
 					placeholder={t('library.notSet')}
@@ -384,7 +406,7 @@ function MetaInput(props: { label: string; field: MetaField; value: string; mult
 					}}
 				/>
 			)}
-		</div>
+		</FieldRow>
 	);
 }
 
@@ -398,8 +420,7 @@ function NumberRow(props: {
 	onCommit: (value: number) => void;
 }) {
 	return (
-		<div class="lib-field-row">
-			<span class="lib-field-label">{props.label}</span>
+		<FieldRow label={props.label} controlClass="lib-number-control">
 			<NumberField
 				class="lib-number"
 				value={props.value}
@@ -410,7 +431,7 @@ function NumberRow(props: {
 				ariaLabel={props.label}
 				onChange={props.onCommit}
 			/>
-		</div>
+		</FieldRow>
 	);
 }
 

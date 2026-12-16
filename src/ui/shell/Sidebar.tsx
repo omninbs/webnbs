@@ -9,7 +9,7 @@
 import { runCommand } from '@/app/commands';
 import { PAGES, page } from '@/app/store/page';
 import { t } from '@/app/i18n';
-import { Icon } from '@/ui/primitives';
+import { IconButton } from '@/ui/primitives';
 import './rail.css';
 
 export function Sidebar() {
@@ -18,18 +18,18 @@ export function Sidebar() {
 	const bottom = PAGES.filter((entry) => entry.footer);
 
 	const button = (entry: (typeof PAGES)[number]) => (
-		<button
+		<IconButton
 			key={entry.id}
-			type="button"
 			class={`rail-btn${entry.id === active ? ' active' : ''}`}
-			data-page={entry.id}
+			icon={entry.icon}
 			title={t(entry.label)}
-			aria-label={t(entry.label)}
-			aria-current={entry.id === active ? 'page' : undefined}
+			pressed={entry.id === active}
+			attrs={{
+				'data-page': entry.id,
+				'aria-current': entry.id === active ? 'page' : undefined,
+			}}
 			onClick={() => runCommand(`view.page.${entry.id}`)}
-		>
-			<Icon name={entry.icon} />
-		</button>
+		/>
 	);
 
 	return (

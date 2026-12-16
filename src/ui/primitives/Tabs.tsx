@@ -1,41 +1,70 @@
 /**
- * Horizontal tab strip with roving focus and arrow-key activation.
+ * Blender tab strip and sidebar navigation list.
  *
- * The strip renders the tabs only; the caller owns the selected id and renders the panel, so the
- * same strip can drive a settings page, a dock tab or a dialog body.
- *
- * Left/Right move between enabled tabs and select with focus, Home/End jump to the edges, and the
- * selected tab is the only one in the tab order.
+ * `tabs` renders the horizontal editor-style tab strip; `nav` renders a vertical or horizontal
+ * navigation list with optional icons. The caller owns the selected id and panel; the tablist owns
+ * roving focus with orientation-aware arrows and Home/End, and only the selected tab is in the tab
+ * order.
  */
 
 import { useRef } from 'preact/hooks';
-import { cx } from './util';
+import type { IconName } from '@/app/icons';
+import { Icon } from './Icon';
+import type { ControlSize, HtmlAttrs } from './types';
+import { cx, nextEnabledIndex } from './util';
 
 export interface TabItem {
 	id: string;
 	label: string;
+	icon?: IconName;
 	disabled?: boolean;
+	attrs?: HtmlAttrs;
 }
 
 export interface TabsProps {
+	id?: string;
 	tabs: readonly TabItem[];
 	value: string;
 	onChange: (id: string) => void;
 	ariaLabel?: string;
+	orientation?: 'horizontal' | 'vertical';
+	variant?: 'tabs' | 'nav';
+	size?: ControlSize;
 	class?: string;
+	attrs?: HtmlAttrs;
 }
 
-export function Tabs({ tabs, value, onChange, ariaLabel, class: extra }: TabsProps) {
+export function Tabs({
+	id,
+	tabs,
+	value,
+	onChange,
+	ariaLabel,
+	orientation = 'horizontal',
+	variant = 'tabs',
+	size = 'md',
+	class: extra,
+	attrs,
+}: TabsProps) {
 	const refs = useRef<Array<HTMLButtonElement | null>>([]);
+	const horizontal = orientation === 'horizontal';
 
 	function onKeyDown(event: KeyboardEvent, index: number): void {
-		const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-		let next: number;
-		if (direction !== 0) next = nextEnabledTab(tabs, index, direction);
-		else if (event.key === 'Home') next = nextEnabledTab(tabs, -1, 1);
-		else if (event.key === 'End') next = nextEnabledTab(tabs, tabs.length, -1);
-		else return;
+		const forward = horizontal ? event.key === 'ArrowRight' : event.key === 'ArrowDown';
+		const backward = horizontal ? event.key === 'ArrowLeft' : event.key === 'ArrowUp';
+		let direction = forward ? 1 : backward ? -1 : 0;
+		let from = index;
+		if (event.key === 'Home') {
+			direction = 1;
+			from = -1;
+		} else if (event.key === 'End') {
+			direction = -1;
+			from = tabs.length;
+		} else if (direction === 0) {
+			return;
+		}
 		event.preventDefault();
+		const next = nextEnabledIndex(tabs, from, direction, (tab) => tab.disabled === true);
 		const target = tabs[next];
 		if (!target) return;
 		refs.current[next]?.focus();
@@ -43,10 +72,24 @@ export function Tabs({ tabs, value, onChange, ariaLabel, class: extra }: TabsPro
 	}
 
 	return (
-		<div class={cx('p-tabs', extra)} role="tablist" aria-label={ariaLabel}>
+		<div
+			{...attrs}
+			id={id}
+			class={cx(
+				'p-tabs',
+				variant === 'nav' && 'p-tabs--nav',
+				orientation === 'vertical' && 'p-tabs--vertical',
+				size === 'sm' && 'p-control--sm',
+				extra,
+			)}
+			role="tablist"
+			aria-orientation={orientation}
+			aria-label={ariaLabel}
+		>
 			{tabs.map((tab, index) => (
 				<button
 					key={tab.id}
+					{...tab.attrs}
 					ref={(node) => {
 						refs.current[index] = node;
 					}}
@@ -55,22 +98,14 @@ export function Tabs({ tabs, value, onChange, ariaLabel, class: extra }: TabsPro
 					class="p-tab"
 					aria-selected={tab.id === value}
 					tabIndex={tab.id === value ? 0 : -1}
-					disabled={tab.disabled}
+					disabled={tab.disabled || undefined}
 					onClick={() => onChange(tab.id)}
 					onKeyDown={(event) => onKeyDown(event, index)}
 				>
-					{tab.label}
+					{tab.icon ? <Icon name={tab.icon} /> : null}
+					<span>{tab.label}</span>
 				</button>
 			))}
 		</div>
 	);
-}
-
-function nextEnabledTab(tabs: readonly TabItem[], from: number, direction: number): number {
-	for (let offset = 1; offset <= tabs.length; offset += 1) {
-		const index = from + direction * offset;
-		if (index < 0 || index >= tabs.length) continue;
-		if (!tabs[index]?.disabled) return index;
-	}
-	return from;
 }

@@ -27,13 +27,14 @@
  * the writing itself, not padding around it.
  */
 
+import { volumeLevelFromGain } from '../music/gain';
 import type { ViewNote as Note } from '../tracks/view';
 import type { CompressModel, CompressRule } from './types';
 import {
 	BASS_DRUM,
 	BASS_INSTRUMENTS,
 	DENSITY_WINDOW_BEATS,
-	INAUDIBLE_VELOCITY,
+	INAUDIBLE_VOLUME_LEVEL,
 	PERCUSSION_INSTRUMENTS,
 	PERCUSSION_KEEP,
 	PERCUSSION_KEEP_DENSE,
@@ -87,7 +88,7 @@ function duplicateCandidates(context: RuleContext): Candidate[] {
 	const candidates: Candidate[] = [];
 	for (const group of groups.values()) {
 		if (group.length < 2) continue;
-		const survivor = survivorOf(group, context, (note) => note.velocity);
+		const survivor = survivorOf(group, context, (note) => note.gain);
 		const losers = group.filter((note) => note !== survivor);
 		if (losers.length > 0) candidates.push({ rule: 'duplicate', notes: losers });
 	}
@@ -96,7 +97,7 @@ function duplicateCandidates(context: RuleContext): Candidate[] {
 
 function ghostCandidates(context: RuleContext): Candidate[] {
 	return compressibleNotes(context)
-		.filter((note) => note.velocity < INAUDIBLE_VELOCITY)
+		.filter((note) => volumeLevelFromGain(note.gain) < INAUDIBLE_VOLUME_LEVEL)
 		.map((note) => ({ rule: 'ghost' as const, notes: [note] }));
 }
 

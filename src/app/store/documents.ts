@@ -151,7 +151,7 @@ export function saveDocumentToHistory(): boolean {
 	if (flatNotes(revision.song).length === 0) return openId !== null;
 	if (openId !== null && isSameRevision(revision)) return true;
 	const fileId = openId ?? createFileId();
-	if (!writeBody(fileId, revision)) return openId !== null;
+	if (!writeBody(fileId, revision)) return false;
 	writeIndex({
 		id: fileId,
 		name: titleOfSong(revision.song),

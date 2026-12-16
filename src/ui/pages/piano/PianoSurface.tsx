@@ -11,7 +11,7 @@ import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { IconName } from '@/app/icons';
 import { closePianoWindow } from '@/app/commands/piano-window';
-import { t } from '@/app/i18n';
+import { locale, t } from '@/app/i18n';
 import { showRollHint } from '@/app/hint-format';
 import { attachFocusSpot } from '@/app/store/hint';
 import { instrumentIconUrl, vanillaInstrumentLabel } from '@/app/i18n/instruments';
@@ -73,7 +73,7 @@ function labels(): PianoWindowLabels {
 		instrument: t('nbs.selectInstrument'),
 		onlyCurrent: t('piano.onlyCurrentInstrument'),
 		allInstruments: t('piano.showAllInstruments'),
-		velocity: t('piano.velocity'),
+		noteVolume: t('piano.noteVolume'),
 		measure: t('piano.bar'),
 		draw: t('tool.brush'),
 		erase: t('tool.eraser'),
@@ -168,9 +168,9 @@ export function PianoSurface() {
 			onPreview(sound) {
 				auditionPicked(sound);
 			},
-			onSetVelocity(ids, velocity) {
+			onSetGain(ids, gain) {
 				const trackId = viewTrackId();
-				if (trackId !== null) setNoteFields(ids, { velocity }, trackId);
+				if (trackId !== null) setNoteFields(ids, { gain }, trackId);
 			},
 			onToolChange(next) {
 				setTool(storeTool(next));
@@ -178,7 +178,7 @@ export function PianoSurface() {
 			onLayerChange(layer) {
 				const view = surfaceState().view;
 				const picked = view.rows[layer];
-				if (picked && !picked.separator) setTrackView(picked.track);
+				if (picked && !picked.newTrack) setTrackView(picked.track);
 			},
 			onInstrumentChange(instrument) {
 				setCurrentInstrument(instrument);
@@ -202,7 +202,7 @@ export function PianoSurface() {
 			setListenFilter(null);
 			handle.current = null;
 		};
-	}, []);
+	}, [locale.value]);
 
 	useEffect(() => {
 		const state = surfaceState();

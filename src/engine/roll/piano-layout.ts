@@ -6,6 +6,7 @@
  * arithmetic alone and two surfaces can never disagree about where a row sits.
  */
 
+import type { VolumeLevel } from '@/core/music/gain';
 import type { ViewNote as Note, ViewSong as Song } from '@/core/tracks/view';
 import { KEY_MAX, KEY_MIN } from '@/core/song/types';
 import { contentLength, contentStart } from '@/core/song/song';
@@ -145,10 +146,10 @@ export function clampCamera(camera: PianoCamera, size: SurfaceSize, song: Song):
 	};
 }
 
-/** Alpha a note block is filled at, read as three velocity bands. */
-export function velocityAlpha(velocity: number): number {
-	if (velocity < 50) return 0.55;
-	if (velocity < 85) return 0.78;
+/** Alpha a note block is filled at, read from its sensory volume level in three bands. */
+export function volumeLevelAlpha(volumeLevel: VolumeLevel): number {
+	if (volumeLevel < 0.5) return 0.55;
+	if (volumeLevel < 0.85) return 0.78;
 	return 1;
 }
 

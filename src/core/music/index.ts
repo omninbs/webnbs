@@ -1,9 +1,11 @@
 /**
- * The time maths a song is measured with.
+ * The time and stereo maths a song is measured with.
  *
  * A beat is four ticks whatever the time signature, and a bar is a whole number of beats. The ruler,
  * the piano window, the count-in and the exporters read those divisions from here, so one tick lands
- * on the same bar and beat everywhere.
+ * on the same bar and beat everywhere. Pan and amplitude live in the same layer: see `./pan` for the
+ * psychological pan angle and its projection to a stereo panner position, and `./gain` for the
+ * linear gain space and the sensory volume law.
  *
  * Values are plain functions of their arguments: nothing reads a song, a store or a clock, so a
  * caller resolves the time signature once and passes it in.
@@ -80,4 +82,7 @@ export function barBeat(tick: number, timeSignature: number): BarBeat {
 		beat: Math.floor((((position % ticks) + ticks) % ticks) / TICKS_PER_BEAT) + 1,
 	};
 }
+
+export * from './gain';
+export * from './pan';
 

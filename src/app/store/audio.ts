@@ -22,6 +22,7 @@ import {
 	trimAudioClip as trimClipOp,
 	AUDIO_DEFAULT_GAIN,
 	AUDIO_LANE_LIMIT,
+	MAX_AUDIO_GAIN,
 	type AudioClip,
 	type AudioClipEdit,
 	type AudioLane,
@@ -43,7 +44,7 @@ export interface AudioBufferEntry {
 	duration: number;
 }
 
-/** Where an imported file lands: the new lane's name, its gain, its mute and the playhead. */
+/** Where an imported file lands: the new lane's name, its linear clip gain, its mute and the playhead. */
 export interface AudioImportPlacement {
 	laneName: string;
 	gain: number;
@@ -284,15 +285,15 @@ export function setAudioLaneMuted(lane: number, muted?: boolean): boolean {
 	return true;
 }
 
-/** Sets one lane's gain, clamped to the roll panel's `0`–`200` scale. */
-export function setAudioLaneVolume(lane: number, volume: number): boolean {
+/** Sets one lane's linear gain, clamped to `0`–`2`. */
+export function setAudioLaneGain(lane: number, gain: number): boolean {
 	const index = clampLane(lane);
 	const current = audioLanes.value[index];
 	if (!current) return false;
-	const next = Number.isFinite(volume) ? Math.max(0, Math.min(200, volume)) : 100;
-	if (next === current.volume) return false;
+	const next = Number.isFinite(gain) ? Math.max(0, Math.min(MAX_AUDIO_GAIN, gain)) : AUDIO_DEFAULT_GAIN;
+	if (next === current.gain) return false;
 	audioLanes.value = audioLanes.value.map((row, at) =>
-		at === index ? { ...row, volume: next } : row,
+		at === index ? { ...row, gain: next } : row,
 	);
 	return true;
 }

@@ -6,13 +6,14 @@
  * Audition stays with the gesture or command that owns the anchor note, never with the mutation.
  */
 
-import type { EditOp, NotePatch } from '@/core/edit/ops';
-import { createNote, findNote } from '@/core/song/song';
-import { KEY_CENTER, KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
+import type { EditOp, NoteMoveOp, NotePatch } from '@/core/edit/ops';
+import { createNote, createTrack, findNote } from '@/core/song/song';
+import { KEY_CENTER, KEY_MAX, KEY_MIN, type Note, type Song, type Track } from '@/core/song/types';
 import { audition, auditionPicked } from '../playback';
 import { commit, song } from '../store/document';
-import { activeNote, activeTrack, clearSelection, currentInstrument, selectOnly, selectedNotes } from '../store/selection';
+import { activeNote, activeTrack, clearSelection, currentInstrument, selectOnly, selectedNotes, setActiveTrack } from '../store/selection';
 import { trackInScope } from '../store/nbsView';
+import { defaultTrackName } from '../track-label';
 
 /** Fields a placement supplies; ids and defaults come from the document model. */
 export type NoteDraft = Partial<Omit<Note, 'id'>> & Pick<Note, 'tick'>;
@@ -55,6 +56,41 @@ export function addNotesToTracks(entries: readonly TrackNoteDraft[]): Note[] {
 /** Adds drafts to one track in one undo step. */
 export function addNotesToTrack(trackId: number, drafts: readonly NoteDraft[]): Note[] {
 	return addNotesToTracks(drafts.map((draft) => ({ trackId, draft })));
+}
+
+/** Creates a new trailing track carrying drafts in one undo step; painting the extra track row uses this. */
+export function addNotesToNewTrack(
+	drafts: readonly NoteDraft[],
+	name?: string,
+): { track: Track; notes: Note[] } | null {
+	if (drafts.length === 0) return null;
+	const track = createTrack(name ?? defaultTrackName(song.value.tracks.length + 1));
+	const notes = drafts.map((draft) => createNote(draft));
+	track.notes = notes;
+	commit({ kind: 'set-tracks', tracks: [...song.value.tracks, track] });
+	setActiveTrack(track.id);
+	return { track, notes };
+}
+
+/** Moves notes into a new trailing track in one undo step; dropping on the extra track row uses this. */
+export function moveNotesToNewTrack(
+	moves: readonly { id: number; tick: number; key?: number }[],
+): Track | null {
+	const group: NoteMoveOp[] = [];
+	const track = createTrack(defaultTrackName(song.value.tracks.length + 1));
+	for (const move of moves) {
+		const found = findNote(song.value, move.id);
+		if (!found) continue;
+		group.push({ id: move.id, track: track.id, tick: move.tick, key: move.key ?? found.note.key });
+	}
+	if (group.length === 0) return null;
+	const ops: EditOp[] = [
+		{ kind: 'set-tracks', tracks: [...song.value.tracks, track] },
+		{ kind: 'move-notes', moves: group },
+	];
+	commit(ops);
+	setActiveTrack(track.id);
+	return track;
 }
 
 /** Adds one note to the active track at a tick and key, selects it and sounds it. */

@@ -18,10 +18,10 @@ import { applyMarqueeSelection, beginMarqueeSelection, endMarqueeSelection, marq
 import type { Roll } from './roll';
 import {
 	applyPinchZoom,
-	finishKnobDrag,
+	finishTrackVolumeKnobDrag,
 	initTouchState,
 	scrubTo,
-	volumeKnobDrag,
+	trackVolumeKnobDragOf,
 	_cancelLongPress,
 	_fadeOutAnimation,
 	_showLongPressMenu,
@@ -30,8 +30,10 @@ import {
 	_updateEdgeAutoScroll,
 	type TouchRoll,
 } from './touch-support';
+import { GAIN_UNITY, volumeLevelFromGain } from '@/core/music/gain';
 import { _paintStroke } from './wheel';
-import { placementKey, placementRow } from './interaction-notes';
+import { isPlacementLayer, placementKey, placementRow } from './interaction-notes';
+import { VOLUME_LEVEL_PER_PX } from './interaction-panel';
 
 /** Wait (ms) before a track drag handle starts dragging. */
 const TRACK_DRAG_DELAY = 250;
@@ -193,16 +195,16 @@ export function _onTouchStart(roll: TouchRoll, e: TouchEvent): void {
 		const hitResult = roll._hitTestTrackPanel?.(x, y) ?? null;
 		if (hitResult) {
 			// Volume knob: the press starts a vertical drag straight away (no long press needed)
-			if (hitResult.type === 'volume') {
+			if (hitResult.type === 'volumeKnob') {
 				const tvInfo = roll.getTrackInfo(hitResult.layer);
-				roll._volumeKnobDrag = {
+				roll._trackVolumeKnobDrag = {
 					layer: hitResult.layer,
 					startY: touch.clientY,
-					startVal: tvInfo.volume !== undefined ? tvInfo.volume : 100,
+					startVolumeLevel: volumeLevelFromGain(tvInfo.gain ?? GAIN_UNITY),
 					touch: true,
 				};
-				roll._intents?.onVolumeChangeStart?.(hitResult.layer);
-				roll._touchMode = 'volume-knob';
+				roll._intents?.onTrackGainChangeStart?.(hitResult.layer);
+				roll._touchMode = 'track-volume-knob';
 				roll._touchStartX = x;
 				roll._touchStartY = y;
 				roll._lastTouchX = x;
@@ -342,11 +344,11 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 	const rect = roll.canvas.getBoundingClientRect();
 	const x = touch.clientX - rect.left;
 	const y = touch.clientY - rect.top;
-	// Volume knob drag: vertical movement maps to volume
-	if (roll._touchMode === 'volume-knob') {
-		const vk = volumeKnobDrag(roll);
+	// Volume knob drag: vertical movement maps to sensory level
+	if (roll._touchMode === 'track-volume-knob') {
+		const vk = trackVolumeKnobDragOf(roll);
 		if (vk) {
-			vk.lastVal = roll._previewTrackVolume(vk.layer, vk.startVal + (vk.startY - touch.clientY) * 0.4);
+			vk.lastVolumeLevel = roll._previewTrackVolumeLevel(vk.layer, vk.startVolumeLevel + (vk.startY - touch.clientY) * VOLUME_LEVEL_PER_PX);
 			roll._lastTouchX = x;
 			roll._lastTouchY = y;
 			return;
@@ -507,10 +509,10 @@ export function _onTouchMove(roll: TouchRoll, e: TouchEvent): void {
 
 // ============ Touch end ============
 export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
-	// Close out a volume knob drag: commit the final volume on release
-	if (roll._volumeKnobDrag) {
+	// Close out a volume knob drag: commit the final sensory level on release
+	if (roll._trackVolumeKnobDrag) {
 		roll._touchMode = 'none';
-		finishKnobDrag(roll);
+		finishTrackVolumeKnobDrag(roll);
 		return;
 	}
 	// Unless this is a note drag, clear the drag preview state
@@ -658,7 +660,7 @@ export function _onTouchEnd(roll: TouchRoll, _e: TouchEvent): void {
 		} else {
 			const tick2 = roll._screenToTick(roll._touchStartX);
 			const layer2 = placementRow(roll, roll._touchStartY);
-			if (layer2 >= 0 && layer2 < roll.trackCount) {
+			if (isPlacementLayer(roll, layer2)) {
 				roll._intents?.onAddNote(tick2, layer2, placementKey(roll));
 				// Placing already triggers a redraw in the app layer, no extra render needed
 			}

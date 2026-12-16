@@ -7,9 +7,9 @@
  * fit or a zoom command can only ever move the canvas that is actually mounted.
  *
  * The session values the surface cannot own are pushed in instead of derived here: `setContentStart`
- * carries the document's floor (so the camera can show ticks left of zero), `setFollow` carries the
- * transport's follow switch and `setSoloedLayers` mirrors the app's solo set onto the panel rows and
- * the mute mask. The surface never writes any of them itself.
+ * carries the document's floor (so the camera can show ticks left of zero) and `setSoloedLayers`
+ * mirrors the app's solo set onto the panel rows and the mute mask. The surface never writes any of
+ * them itself.
  *
  * The methods are mixed onto `Roll` by `roll.ts`; each declares `this: Roll` for the same reason the
  * other mixins do, so a body reads the same fields and the same numbers as the painter.
@@ -190,11 +190,6 @@ export const rollSurfaceMethods = {
 		}
 		const box = spotBounds(spots);
 		return box ? clipSpot(box, clip) : null;
-	},
-
-	/** Sets whether the frame hook keeps the playhead in view; the transport's follow preference lands here. */
-	setFollow(this: Roll, on: boolean): void {
-		this.followProgress = on;
 	},
 
 	/**

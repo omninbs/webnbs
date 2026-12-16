@@ -7,6 +7,9 @@
  * trail when the surface has no subject.
  */
 
+import type { VolumeLevel } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
+
 /** Where an operation came from; a keyboard operation with no subject reports its crumbs. */
 export type HintSource = 'pointer' | 'keyboard';
 
@@ -33,12 +36,10 @@ export type RollRejectReason =
 export type RollHint =
 	/** Relative cell movement; `rowKind` names what the second coordinate counts. */
 	| { kind: 'move'; deltaTick: number; deltaRow: number; rowKind: 'track' | 'key' }
-	/** Stereo position after the change, plus the signed step that produced it. */
-	| { kind: 'pan'; pan: number; delta: number }
-	/** Track volume after the change, plus the signed step that produced it. */
-	| { kind: 'volume'; volume: number; delta: number }
-	/** Note velocity after the change, plus the signed step that produced it. */
-	| { kind: 'velocity'; velocity: number; delta: number }
+	/** Psychological pan angle after the change, in radians, plus the signed angle step. */
+	| { kind: 'pan'; panAngle: PanAngle; deltaAngle: number }
+	/** Sensory volume level after the change on a track or a note, plus the signed level step. */
+	| { kind: 'volume'; target: 'track' | 'note'; volumeLevel: VolumeLevel; deltaVolumeLevel: number }
 	/** Pitch transposition in semitones. */
 	| { kind: 'pitch'; semitones: number }
 	/** View scale change; `scale` is present when the surface knows its absolute zoom. */

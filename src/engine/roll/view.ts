@@ -16,11 +16,7 @@
 import type { Roll } from './roll';
 import { rollChromeMethods } from './view-chrome';
 
-export type {
-	BandRect,
-	TimelineMapMode,
-	TimelinePosition,
-} from './view-chrome';
+export type { BandRect } from './view-chrome';
 
 // ============ Row model types ============
 /** Lyric lane (an extra lane): drawn below NBS track `after`, with -1 meaning above every track. */
@@ -35,7 +31,7 @@ export interface AudioLane {
 	id: string;
 	name: string;
 	after?: number | null;
-	volume?: number;
+	gain?: number;
 	muted?: boolean;
 }
 
@@ -139,17 +135,15 @@ export const rollViewMethods = {
 		this.scrollX = Math.max(this._getMinScrollX(), Math.min(this._getMaxScrollX(), this.scrollX));
 	},
 
-	/** Vertical scroll range: content height minus the edit area height, so neither the first nor the last row can leave the view. */
+	/** Vertical camera bound: only the top row 0 bounds it; the view may move freely down into blank space. */
 	_getMaxScrollY(this: Roll): number {
-		const cellH = this._cfg ? this._cfg.cellH * this._zoomY() : 16;
-		const contentHeight = Math.max(0, this._rowCount() * cellH);
-		return Math.max(0, contentHeight - this._visibleEditHeight());
+		return Number.POSITIVE_INFINITY;
 	},
 
-	/** Clamps scrollY back to [0, maxScrollY]; the top is always the first layer's upper edge. */
+	/** Clamps scrollY so the first row stays at or above the top edge; downward movement is unbounded. */
 	_clampScrollY(this: Roll): void {
 		if (!Number.isFinite(this.scrollY)) this.scrollY = 0;
-		this.scrollY = Math.max(0, Math.min(this._getMaxScrollY(), this.scrollY));
+		this.scrollY = Math.max(0, this.scrollY);
 	},
 
 	/** Visible height of the edit area (canvas height minus the timeline bar). */
@@ -527,7 +521,7 @@ export const rollViewMethods = {
 		if (Array.isArray(lanes)) {
 			for (const lane of lanes) {
 				const src = lane || ({} as AudioLane);
-				list.push({ id: src.id, name: src.name, after: src.after, volume: src.volume, muted: src.muted });
+				list.push({ id: src.id, name: src.name, after: src.after, gain: src.gain, muted: src.muted });
 			}
 		}
 		let changed = list.length !== (this.audioLanes ? this.audioLanes.length : 0);
@@ -536,7 +530,7 @@ export const rollViewMethods = {
 				const a = list[i] || ({} as AudioLane);
 				const b = this.audioLanes[i] || ({} as AudioLane);
 				if (a.id !== b.id || a.name !== b.name || a.after !== b.after
-					|| a.volume !== b.volume || a.muted !== b.muted) {
+					|| a.gain !== b.gain || a.muted !== b.muted) {
 					changed = true;
 					break;
 				}

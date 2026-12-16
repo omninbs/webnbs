@@ -7,6 +7,8 @@
  */
 
 import type { EditOp } from '@/core/edit/ops';
+import type { Gain } from '@/core/music/gain';
+import type { PanAngle } from '@/core/music/pan';
 import { createNote } from '@/core/song/song';
 import type { Note, Song } from '@/core/song/types';
 
@@ -17,8 +19,8 @@ export interface ClipNote {
 	trackOffset: number;
 	keyOffset: number;
 	instrument: number;
-	velocity: number;
-	pan: number;
+	gain: Gain;
+	pan: PanAngle;
 	detune: number;
 }
 
@@ -71,7 +73,7 @@ export function pasteSelection(song: Song, target: PasteTarget): PasteResult {
 			tick: tick + entry.tickOffset,
 			instrument: entry.instrument,
 			key: current.originKey + entry.keyOffset,
-			velocity: entry.velocity,
+			gain: entry.gain,
 			pan: entry.pan,
 			detune: entry.detune,
 		});
@@ -114,7 +116,7 @@ function clipboardFrom(entries: readonly { trackIndex: number; note: Note }[]): 
 			trackOffset: trackIndex - originTrack,
 			keyOffset: note.key - originKey,
 			instrument: note.instrument,
-			velocity: note.velocity,
+			gain: note.gain,
 			pan: note.pan,
 			detune: note.detune,
 		})),

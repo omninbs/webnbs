@@ -167,7 +167,7 @@ interface Track {
 
 - `resolveTrack(T)` recursively expands own notes and clips into effective events; ancestor volumes multiply, pans add, and any muted ancestor silences the chain. Playback uses resolved notes of exposed tracks; Solo is a session set of top-level track ids.
 - NBS export writes exposed tracks only: resolve each top-level track, format the resolved notes through the same formatter, and write the top track's name, volume, pan and mute on those layers while folding nested settings into note fields. Quantisation happens only at the wire boundary and reports losses; negative ticks are dropped with a warning.
-- NBS cannot carry clips, nesting, `exposed`, or expansion history. It therefore round-trips as flattened exposed tracks; imports merge contiguous named layers with identical volume, pan and mute, while blank-named layers stay separate (a lossy, convention-based recovery). MIDI import maps each voice group to one track.
+- NBS cannot carry clips, nesting, `exposed`, or expansion history. It therefore round-trips as flattened exposed tracks; a track corresponds to a run of consecutive NBS layers bounded by blank-named layers, so imports group each run into one track regardless of names or settings; when volume, pan or mute conflict within a run, the track keeps the neutral value and the layer's own effect is applied to its notes instead of being discarded (a lossy, convention-based recovery). MIDI import maps each voice group to one track.
 - `.wnbs` stores tracks, notes, clips and `exposed` directly, plus extras; it stores no layers, extents, resolved notes or view state. Project version 2 is the only accepted version.
 
 #### Interface

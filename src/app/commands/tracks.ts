@@ -12,6 +12,7 @@ import { referrersOf } from '@/core/tracks/dependency';
 import { activeTrack, setActiveTrack } from '../store/selection';
 import { nbsView, setGlobalView, setTrackView } from '../store/nbsView';
 import { page } from '../store/page';
+import { defaultTrackName } from '../track-label';
 import { defineCommands, switchHint } from './index';
 
 function withTrack(id: number, patch: Partial<Track>): Track[] {
@@ -19,8 +20,8 @@ function withTrack(id: number, patch: Partial<Track>): Track[] {
 }
 
 function cloneTrack(source: Track): Track {
-	const copy = createTrack(source.name || 'Track');
-	copy.volume = source.volume;
+	const copy = createTrack(source.name || defaultTrackName(song.value.tracks.length + 1));
+	copy.gain = source.gain;
 	copy.pan = source.pan;
 	copy.muted = source.muted;
 	copy.exposed = source.exposed;
@@ -29,7 +30,7 @@ function cloneTrack(source: Track): Track {
 			tick: note.tick,
 			instrument: note.instrument,
 			key: note.key,
-			velocity: note.velocity,
+			gain: note.gain,
 			pan: note.pan,
 			detune: note.detune,
 		});
@@ -53,7 +54,7 @@ function targetTrack(id?: number): Track | undefined {
 }
 
 export function addTrack(name?: string): Track {
-	const track = createTrack(name ?? `Track ${song.value.tracks.length + 1}`);
+	const track = createTrack(name ?? defaultTrackName(song.value.tracks.length + 1));
 	commit({ kind: 'set-tracks', tracks: [...song.value.tracks, track] });
 	setActiveTrack(track.id);
 	if (nbsView.value.mode === 'track') setTrackView(track.id);
@@ -130,12 +131,12 @@ export function registerTrackCommands(): void {
 			labelKey: 'cmd.removeEmptyTracks',
 			run: () => {
 				const kept = song.value.tracks.filter((track) => track.notes.length > 0 || track.clips.length > 0);
-				if (kept.length === 0 || kept.length === song.value.tracks.length) return;
+				if (kept.length === song.value.tracks.length) return;
 				commit({ kind: 'set-tracks', tracks: kept });
 			},
 			enabled: () => {
 				const kept = song.value.tracks.filter((track) => track.notes.length > 0 || track.clips.length > 0);
-				return kept.length > 0 && kept.length < song.value.tracks.length;
+				return kept.length < song.value.tracks.length;
 			},
 			blockedKey: 'hint.noChange',
 			hint: { icon: 'Trash2' },
@@ -158,12 +159,13 @@ export function moveTrack(index: number, delta: number): void {
 	commit({ kind: 'set-tracks', tracks });
 }
 
-/** Deletes a track when it is neither referenced nor the last track; answers whether it was deleted. */
+/** Deletes a track when it is not referenced as a clip source; a song may hold zero tracks. */
 export function deleteTrack(id: number): boolean {
-	if (trackReferrers(id).length > 0 || song.value.tracks.length <= 1) return false;
+	if (trackReferrers(id).length > 0) return false;
 	const tracks = song.value.tracks.filter((track) => track.id !== id);
 	if (tracks.length === song.value.tracks.length) return false;
 	commit({ kind: 'set-tracks', tracks });
-	if (activeTrack.value === id) setActiveTrack(tracks[0].id);
+	if (activeTrack.value === id) setActiveTrack(tracks[0]?.id ?? 0);
+	if (nbsView.value.mode === 'track' && nbsView.value.trackId === id) setGlobalView();
 	return true;
 }

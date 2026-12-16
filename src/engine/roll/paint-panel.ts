@@ -1,10 +1,10 @@
 /**
- * Global track panel painter: pure labels only, one label row per track group.
+ * Global track panel painter: pure track labels, dashed group boundaries and the extra new-track row marker.
  *
- * The panel paints its backdrop and divider, then each visible group label through the shared
- * label layout model: one layer row tall, top-aligned to the group, sticky under the viewport top
- * while the group scrolls and clamped so it never leaves its group. There are no controls and no
- * inline name editor here; the track settings panel in Track view owns those actions.
+ * The panel paints its backdrop and divider, dashed rules between track groups, each visible group
+ * label through the shared label layout model, and a plus marker on the trailing new-track row.
+ * The whole group sidebar belongs to its track for hit testing; there are no inline controls here
+ * and the track settings panel in Track view owns track actions.
  */
 
 import { layoutPanelLabels, visibleLabelSpan, type PanelLabelGeometry } from './panel-labels';
@@ -31,10 +31,10 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 	const bottom = roll.displayHeight;
 	const cellH = cfg.cellH * roll._zoomY();
 
-	ctx.fillStyle = 'rgba(29,29,29, ' + roll.trackPanelAlpha + ')';
+	ctx.fillStyle = '#1d1d1d';
 	ctx.fillRect(0, top, pw, Math.max(0, bottom - top));
 
-	ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+	ctx.strokeStyle = '#333333';
 	ctx.lineWidth = 1;
 	ctx.beginPath();
 	ctx.moveTo(pw - 0.5, top);
@@ -58,17 +58,71 @@ export function paintTrackPanel(roll: Roll, ctx: CanvasRenderingContext2D): void
 	ctx.textAlign = 'left';
 	ctx.textBaseline = 'middle';
 
+	// Dashed boundaries distinguish track groups in the sidebar and align with the grid rows.
+	ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+	ctx.lineWidth = 1;
+	ctx.setLineDash([4, 3]);
+	ctx.beginPath();
+	for (let index = 1; index < roll.panelLabels.length; index++) {
+		const y = roll._layerToScreen(roll.panelLabels[index].row);
+		if (y <= top || y >= bottom) continue;
+		ctx.moveTo(0, Math.round(y) + 0.5);
+		ctx.lineTo(pw, Math.round(y) + 0.5);
+	}
+	ctx.stroke();
+	if (roll.newTrackStart >= 0) {
+		const y = roll._layerToScreen(roll.newTrackStart);
+		if (y > top && y < bottom) {
+			ctx.strokeStyle = 'rgba(111,169,230,0.5)';
+			ctx.beginPath();
+			ctx.moveTo(0, Math.round(y) + 0.5);
+			ctx.lineTo(pw, Math.round(y) + 0.5);
+			ctx.stroke();
+		}
+	}
+	ctx.setLineDash([]);
+
+	if (hovered?.type === 'newtrack' && roll.newTrackStart >= 0) {
+		const row = roll._rowIndexOfTrack(hovered.layer);
+		const y = row >= 0 ? roll._rowScreenY(row) : roll._rowY(roll._rowCount());
+		if (y + cellH > top && y < bottom) {
+			ctx.fillStyle = 'rgba(255,255,255,0.05)';
+			ctx.fillRect(0, Math.max(top, y), pw, Math.min(bottom, y + cellH) - Math.max(top, y));
+		}
+	}
+
 	for (const rect of rects) {
 		const span = visibleLabelSpan(rect, geometry);
 		if (!span) continue;
 		const active = !!hovered && hovered.type === 'label' && hovered.layer === rect.label.row;
 		if (active) {
-			ctx.fillStyle = 'rgba(255,255,255,0.08)';
-			ctx.fillRect(0, span.top, pw, span.bottom - span.top);
+			const groupTop = geometry.rowTop(rect.label.row);
+			const groupBottom = groupTop + Math.max(1, rect.label.rows) * cellH;
+			const from = Math.max(top, groupTop);
+			const to = Math.min(bottom, groupBottom);
+			if (to > from) {
+				ctx.fillStyle = 'rgba(255,255,255,0.05)';
+				ctx.fillRect(0, from, pw, to - from);
+			}
 		}
 		ctx.fillStyle = rect.label.muted ? 'rgba(255,255,255,0.42)' : '#d2d2d2';
 		const name = rect.label.name || 'Track ' + rect.label.track;
 		ctx.fillText(fitLabel(ctx, name, pw - 16), 10, rect.top + rect.height / 2);
+	}
+	if (roll.newTrackStart >= 0) {
+		const row = roll._rowIndexOfTrack(roll.newTrackStart);
+		const y = row >= 0 ? roll._rowScreenY(row) : roll._rowY(roll._rowCount());
+		if (y + cellH > top && y < bottom) {
+			const cy = (Math.max(top, y) + Math.min(bottom, y + cellH)) / 2;
+			ctx.strokeStyle = '#a8c6e8';
+			ctx.lineWidth = 1.5;
+			ctx.beginPath();
+			ctx.moveTo(13, cy - 4);
+			ctx.lineTo(13, cy + 4);
+			ctx.moveTo(9, cy);
+			ctx.lineTo(17, cy);
+			ctx.stroke();
+		}
 	}
 	paintLaneLabels(roll, ctx, geometry, pw);
 	ctx.restore();

@@ -106,7 +106,7 @@ function clamp(value: number, min: number, max: number): number {
 function HintCrumb({ entry, first }: { entry: HintEntry; first: boolean }) {
 	return (
 		<div class={`hint-bubble hint-bubble--${entry.tone}`} key={entry.key}>
-			{first ? null : <span class="hint-separator">&gt;</span>}
+			{first ? null : <Icon name="ChevronRight" size={10} class="hint-separator" />}
 			<Icon name={entry.icon} size={12} />
 			<span class="hint-label">{entry.label}</span>
 			{entry.value ? <span class="hint-value">{entry.value}</span> : null}

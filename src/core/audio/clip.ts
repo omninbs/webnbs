@@ -39,7 +39,7 @@ export interface AudioClip {
 	bufferId: string;
 	/** Name shown inside the block, normally the imported file's name. */
 	name: string;
-	/** Playback gain, `0`–`2` with `1` unchanged. */
+	/** Linear playback trim, `0`–`2` with `1` unchanged; the editor's volume control maps sensory level through `gainFromVolumeLevel`. */
 	gain: number;
 	/** Whether this one clip is silenced independently of its lane. */
 	muted: boolean;
@@ -53,8 +53,8 @@ export interface AudioLane {
 	name: string;
 	/** NBS layer this row sits under, `null` for the default placement at the bottom. */
 	after: number | null;
-	/** Lane gain, `0`–`200` with `100` unchanged, as the roll's track panel shows it. */
-	volume: number;
+	/** Linear lane gain, `0`–`2` with `1` unchanged; mirrors the clip trim range. */
+	gain: number;
 	/** Whether every clip on the lane is silenced. */
 	muted: boolean;
 }
@@ -84,7 +84,7 @@ let nextLaneId = 1;
 /** Builds a lane definition, naming the row and placing it under a layer. */
 export function createAudioLane(name: string, after: number | null = null): AudioLane {
 	nextLaneId += 1;
-	return { id: `audio-lane-${nextLaneId}`, name, after, volume: 100, muted: false };
+	return { id: `audio-lane-${nextLaneId}`, name, after, gain: AUDIO_DEFAULT_GAIN, muted: false };
 }
 
 /** Builds one clip, minting its id and settling its position, length, gain and mute. */

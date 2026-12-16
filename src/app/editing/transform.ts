@@ -2,11 +2,12 @@
  * Pitch, timing and dynamic transforms over a set of notes.
  *
  * Transforms are pure: they read notes and return edit ops whose inverses carry exact old values.
- * Keys stay inside `0`-`87`, velocity inside `0`-`100`, and a no-op returns no operations.
+ * Keys stay inside `0`-`87`, gain inside `0`-`1`, and a no-op returns no operations.
  */
 
 import type { EditOp } from '@/core/edit/ops';
-import { KEY_MAX, KEY_MIN, VELOCITY_MAX, type Note, type Song } from '@/core/song/types';
+import { gainFromVolumeLevel, volumeLevelFromGain } from '@/core/music/gain';
+import { KEY_MAX, KEY_MIN, type Note, type Song } from '@/core/song/types';
 
 /** Shifts pitch by semitones, clamping every note to the key range rather than dropping it. */
 export function transpose(notes: readonly Note[], semitones: number): EditOp[] {
@@ -42,13 +43,13 @@ export function quantise(notes: readonly Note[], step: number): EditOp[] {
 	return ops;
 }
 
-/** Scales velocity by `factor` around zero, rounding and clamping to the velocity range. */
-export function scaleVelocity(notes: readonly Note[], factor: number): EditOp[] {
+/** Scales sensory volume level by `factor`, converting back to linear gain and clamping to silence/unity. */
+export function scaleGain(notes: readonly Note[], factor: number): EditOp[] {
 	if (notes.length === 0 || factor <= 0 || factor === 1) return [];
 	const ops: EditOp[] = [];
 	for (const note of notes) {
-		const velocity = clamp(Math.round(note.velocity * factor), 0, VELOCITY_MAX);
-		if (velocity !== note.velocity) ops.push({ kind: 'update-notes', ids: [note.id], patch: { velocity } });
+		const gain = gainFromVolumeLevel(Math.min(1, Math.max(0, volumeLevelFromGain(note.gain) * factor)));
+		if (gain !== note.gain) ops.push({ kind: 'update-notes', ids: [note.id], patch: { gain } });
 	}
 	return ops;
 }
@@ -62,7 +63,7 @@ export function dropDuplicates(song: Song): EditOp[] {
 			const key = `${track.id}:${note.tick}:${note.instrument}:${note.key}`;
 			all.push({ track: track.id, note });
 			const winner = winners.get(key);
-			if (!winner || note.velocity > winner.velocity) winners.set(key, note);
+			if (!winner || note.gain > winner.gain) winners.set(key, note);
 		}
 	}
 	const losers = all.filter(({ track, note }) => winners.get(`${track}:${note.tick}:${note.instrument}:${note.key}`) !== note);

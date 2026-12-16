@@ -8,7 +8,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import type { ComponentChildren } from 'preact';
 import { runCommand } from '@/app/commands';
 import { assistDialog, closeAssistDialog, closeAssistPanel, registerAssistCommands } from '@/app/commands/assist';
 import { t, type TextKey } from '@/app/i18n';
@@ -21,11 +20,11 @@ import {
 	setChainLimit,
 	setChainSimilarity,
 	setEraserMode,
-	setNormalVelocity,
+	setNormalVolumePercent,
 	setSustainEase,
 	setSustainGap,
 	setSustainLength,
-	setSustainMinVelocity,
+	setSustainMinVolumePercent,
 	setSustainOverlap,
 	setSustainPreview,
 	setSustainVolumeMode,
@@ -38,7 +37,7 @@ import { ArpeggioDialog } from '@/ui/dialogs/ArpeggioDialog';
 import { ClearSustainDialog } from '@/ui/dialogs/ClearSustainDialog';
 import { PitchShiftDialog } from '@/ui/dialogs/PitchShiftDialog';
 import { SustainFillDialog } from '@/ui/dialogs/SustainFillDialog';
-import { Button, Icon, IconButton, NumberField, Tabs, Toggle } from '@/ui/primitives';
+import { Button, Checkbox, FieldRow, Icon, IconButton, NumberField, SegmentedControl } from '@/ui/primitives';
 import './assist.css';
 
 registerAssistCommands();
@@ -46,7 +45,7 @@ registerAssistCommands();
 const CHAIN_FIELDS: readonly { key: ChainSimilarityKey; label: TextKey }[] = [
 	{ key: 'instrument', label: 'assist.chain.timbre' },
 	{ key: 'key', label: 'assist.chain.pitch' },
-	{ key: 'velocity', label: 'assist.chain.velocity' },
+	{ key: 'gain', label: 'assist.chain.volume' },
 ];
 
 const EASES: readonly { value: SustainEase; label: TextKey }[] = [
@@ -90,14 +89,20 @@ export function AssistPanel() {
 
 	useLayoutEffect(() => {
 		if (!open) return;
-		const node = panel.current;
-		const button = document.getElementById('btn-assist');
-		if (!node || !button) return;
-		const width = node.offsetWidth || 300;
-		const rect = button.getBoundingClientRect();
-		const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-		const top = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - 60));
-		setPosition({ left, top });
+		const place = (): void => {
+			const node = panel.current;
+			const button = document.getElementById('btn-assist');
+			if (!node || !button) return;
+			const width = node.offsetWidth || 300;
+			const height = node.offsetHeight || 200;
+			const rect = button.getBoundingClientRect();
+			const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+			const top = Math.max(8, Math.min(rect.bottom + 8, window.innerHeight - Math.min(height, 60) - 8));
+			setPosition({ left, top });
+		};
+		place();
+		window.addEventListener('resize', place);
+		return () => window.removeEventListener('resize', place);
 	}, [open]);
 
 	useEffect(() => {
@@ -184,7 +189,7 @@ export function AssistPanel() {
 							size="sm"
 							variant="ghost"
 							title={t('assist.close')}
-							icon={<Icon name="X" />}
+							icon="X"
 							onClick={(event) => {
 								event.stopPropagation();
 								closeAssistPanel();
@@ -193,40 +198,45 @@ export function AssistPanel() {
 					</div>
 					<div class="assist-body">
 						<section class="assist-section" id="assist-section-brush" hidden={!showBrush}>
-							<Tabs
+							<SegmentedControl
+								size="sm"
+								fill
 								ariaLabel={t('assist.title')}
 								value={brush.mode}
-								onChange={(id) => setBrushMode(id as typeof brush.mode)}
-								tabs={[
-									{ id: 'normal', label: t('assist.brush.normal') },
-									{ id: 'sustain', label: t('assist.brush.sustain') },
+								onChange={(value) => setBrushMode(value as typeof brush.mode)}
+								options={[
+									{ value: 'normal', label: t('assist.brush.normal') },
+									{ value: 'sustain', label: t('assist.brush.sustain') },
 								]}
 							/>
 							<div class="assist-pane" id="assist-tab-normal" hidden={brush.mode !== 'normal'}>
-								<SettingRow label={t('assist.brush.velocity')}>
+								<FieldRow class="assist-row" label={t('assist.brush.noteVolume')}>
 									<NumberField
+										variant="slider"
 										id="assist-normal-velocity"
 										class="assist-field"
-										min={1}
+										min={0}
 										max={100}
 										step={1}
-										value={brush.normal.velocity}
-										ariaLabel={t('assist.brush.velocity')}
-										onChange={setNormalVelocity}
+										suffix="%"
+										value={brush.normal.volumePercent}
+										ariaLabel={t('assist.brush.noteVolume')}
+										onChange={setNormalVolumePercent}
 									/>
-								</SettingRow>
+								</FieldRow>
 							</div>
 							<div class="assist-pane" id="assist-tab-sustain" hidden={brush.mode !== 'sustain'}>
-								<SettingRow label={t('assist.brush.showPreview')}>
-									<Toggle
+								<FieldRow class="assist-row" label={t('assist.brush.showPreview')}>
+									<Checkbox
 										id="assist-sustain-preview"
 										checked={sustain.preview}
 										ariaLabel={t('assist.brush.showPreview')}
 										onChange={setSustainPreview}
 									/>
-								</SettingRow>
-								<SettingRow label={t('assist.brush.sustainLength')}>
+								</FieldRow>
+								<FieldRow class="assist-row" label={t('assist.brush.sustainLength')}>
 									<NumberField
+										variant="slider"
 										id="assist-sustain-length"
 										class="assist-field"
 										min={0}
@@ -236,23 +246,26 @@ export function AssistPanel() {
 										ariaLabel={t('assist.brush.sustainLength')}
 										onChange={setSustainLength}
 									/>
-								</SettingRow>
-								<ChoiceLabel label={t('assist.brush.overlap')} />
-								<div class="assist-choices" id="assist-overwrite-seg">
-									{OVERLAP_MODES.map(([value, label]) => (
-										<Button
-											key={value}
-											size="sm"
-											variant={sustain.overlap === value ? 'primary' : 'ghost'}
-											pressed={sustain.overlap === value}
-											onClick={() => setSustainOverlap(value)}
-										>
-											{t(label)}
-										</Button>
-									))}
-								</div>
-								<SettingRow id="assist-shrink-gap-row" label={t('assist.brush.gapLength')} hidden={sustain.overlap !== 'shrink'}>
+								</FieldRow>
+								<FieldRow class="assist-choice-row" layout="stacked" label={t('assist.brush.overlap')}>
+									<SegmentedControl
+										id="assist-overwrite-seg"
+										size="sm"
+										fill
+										ariaLabel={t('assist.brush.overlap')}
+										value={sustain.overlap}
+										onChange={(value) => setSustainOverlap(value as typeof sustain.overlap)}
+										options={OVERLAP_MODES.map(([value, label]) => ({ value, label: t(label) }))}
+									/>
+								</FieldRow>
+								<FieldRow
+									id="assist-shrink-gap-row"
+									class="assist-row"
+									label={t('assist.brush.gapLength')}
+									hidden={sustain.overlap !== 'shrink'}
+								>
 									<NumberField
+										variant="slider"
 										id="assist-sustain-gap"
 										class="assist-field"
 										min={0}
@@ -262,69 +275,67 @@ export function AssistPanel() {
 										ariaLabel={t('assist.brush.gapLength')}
 										onChange={setSustainGap}
 									/>
-								</SettingRow>
-								<ChoiceLabel label={t('assist.volumeMode')} />
-								<div class="assist-choices" id="assist-volmode-seg">
-									{VOLUME_MODES.map(([value, label]) => (
-										<Button
-											key={value}
-											size="sm"
-											variant={sustain.volumeMode === value ? 'primary' : 'ghost'}
-											pressed={sustain.volumeMode === value}
-											onClick={() => setSustainVolumeMode(value)}
-										>
-											{t(label)}
-										</Button>
-									))}
-								</div>
+								</FieldRow>
+								<FieldRow class="assist-choice-row" layout="stacked" label={t('assist.volumeMode')}>
+									<SegmentedControl
+										id="assist-volmode-seg"
+										size="sm"
+										fill
+										ariaLabel={t('assist.volumeMode')}
+										value={sustain.volumeMode}
+										onChange={(value) => setSustainVolumeMode(value as typeof sustain.volumeMode)}
+										options={VOLUME_MODES.map(([value, label]) => ({ value, label: t(label) }))}
+									/>
+								</FieldRow>
 								<div id="assist-fade-options" hidden={sustain.volumeMode !== 'custom'}>
-									<SettingRow label={t('assist.minVelocity')}>
+									<FieldRow class="assist-row" label={t('assist.minVolume')}>
 										<NumberField
 											id="assist-sustain-minvel"
 											class="assist-field"
-											min={1}
+											min={0}
 											max={100}
 											step={1}
-											value={sustain.minVel}
-											ariaLabel={t('assist.minVelocity')}
-											onChange={setSustainMinVelocity}
+											suffix="%"
+											value={sustain.minVolumePercent}
+											ariaLabel={t('assist.minVolume')}
+											onChange={setSustainMinVolumePercent}
 										/>
-									</SettingRow>
-									<ChoiceLabel label={t('assist.brush.fadeStyle')} />
-									<div class="assist-choices" id="assist-ease-seg">
-										{EASES.map((entry) => (
-											<Button
-												key={entry.value}
-												size="sm"
-												variant={sustain.ease === entry.value ? 'primary' : 'ghost'}
-												pressed={sustain.ease === entry.value}
-												onClick={() => setSustainEase(entry.value)}
-											>
-												{t(entry.label)}
-											</Button>
-										))}
-									</div>
+									</FieldRow>
+									<FieldRow class="assist-choice-row" layout="stacked" label={t('assist.brush.fadeStyle')}>
+										<SegmentedControl
+											id="assist-ease-seg"
+											size="sm"
+											wrap
+											ariaLabel={t('assist.brush.fadeStyle')}
+											value={sustain.ease}
+											onChange={(value) => setSustainEase(value as typeof sustain.ease)}
+											options={EASES.map((entry) => ({ value: entry.value, label: t(entry.label) }))}
+										/>
+									</FieldRow>
 								</div>
 							</div>
 						</section>
 
 						<section class="assist-section" id="assist-section-eraser" hidden={!showEraser}>
-							<Tabs
+							<SegmentedControl
+								size="sm"
+								fill
 								ariaLabel={t('tool.eraser')}
 								value={eraser.mode}
-								onChange={(id) => setEraserMode(id as typeof eraser.mode)}
-								tabs={[
-									{ id: 'single', label: t('assist.eraser.single') },
-									{ id: 'area', label: t('assist.eraser.area') },
-									{ id: 'chain', label: t('assist.eraser.chain') },
+								onChange={(value) => setEraserMode(value as typeof eraser.mode)}
+								options={[
+									{ value: 'single', label: t('assist.eraser.single') },
+									{ value: 'area', label: t('assist.eraser.area') },
+									{ value: 'chain', label: t('assist.eraser.chain') },
 								]}
 							/>
 							<div class="assist-pane" id="assist-tab-single" hidden={eraser.mode !== 'single'}>
 								<p class="assist-note">{t('assist.eraser.singleHint')}</p>
 							</div>
 							<div class="assist-pane" id="assist-tab-area" hidden={eraser.mode !== 'area'}>
-								<SettingRow label={t('assist.eraser.radius')}>
+								<FieldRow class="assist-row" label={t('assist.eraser.radius')}>
 									<NumberField
+										variant="slider"
 										id="assist-area-radius"
 										class="assist-field"
 										min={0}
@@ -334,39 +345,35 @@ export function AssistPanel() {
 										ariaLabel={t('assist.eraser.radius')}
 										onChange={setAreaRadius}
 									/>
-								</SettingRow>
-								<ChoiceLabel label={t('assist.eraser.shape')} />
-								<div class="assist-choices" id="assist-area-shape-seg">
-									{SHAPES.map(([value, label]) => (
-										<Button
-											key={value}
-											size="sm"
-											variant={eraser.area.shape === value ? 'primary' : 'ghost'}
-											pressed={eraser.area.shape === value}
-											onClick={() => setAreaShape(value)}
-										>
-											{t(label)}
-										</Button>
-									))}
-								</div>
+								</FieldRow>
+								<FieldRow class="assist-choice-row" layout="stacked" label={t('assist.eraser.shape')}>
+									<SegmentedControl
+										id="assist-area-shape-seg"
+										size="sm"
+										fill
+										ariaLabel={t('assist.eraser.shape')}
+										value={eraser.area.shape}
+										onChange={(value) => setAreaShape(value as typeof eraser.area.shape)}
+										options={SHAPES.map(([value, label]) => ({ value, label: t(label) }))}
+									/>
+								</FieldRow>
 							</div>
 							<div class="assist-pane" id="assist-tab-chain" hidden={eraser.mode !== 'chain'}>
-								<ChoiceLabel label={t('assist.chain.matchFields')} />
-								<div class="assist-choices assist-chain" id="assist-chain-similar-seg">
-									{CHAIN_FIELDS.map((field) => (
-										<Button
-											key={field.key}
-											size="sm"
-											variant={eraser.chain.sim[field.key] ? 'primary' : 'ghost'}
-											pressed={eraser.chain.sim[field.key]}
-											onClick={() => setChainSimilarity(field.key, !eraser.chain.sim[field.key])}
-										>
-											{t(field.label)}
-										</Button>
-									))}
-								</div>
-								<SettingRow label={t('assist.chain.limit')}>
+								<FieldRow class="assist-choice-row" layout="stacked" label={t('assist.chain.matchFields')}>
+									<div class="assist-check-group" id="assist-chain-similar-seg">
+										{CHAIN_FIELDS.map((field) => (
+											<Checkbox
+												key={field.key}
+												checked={eraser.chain.sim[field.key]}
+												label={t(field.label)}
+												onChange={(on) => setChainSimilarity(field.key, on)}
+											/>
+										))}
+									</div>
+								</FieldRow>
+								<FieldRow class="assist-row" label={t('assist.chain.limit')}>
 									<NumberField
+										variant="slider"
 										id="assist-chain-limit"
 										class="assist-field"
 										min={1}
@@ -376,7 +383,7 @@ export function AssistPanel() {
 										ariaLabel={t('assist.chain.limit')}
 										onChange={setChainLimit}
 									/>
-								</SettingRow>
+								</FieldRow>
 							</div>
 						</section>
 
@@ -402,7 +409,7 @@ export function AssistPanel() {
 								id="assist-find-btn"
 								size="sm"
 								class="assist-find"
-								icon={<Icon name="Search" />}
+								icon="Search"
 								onClick={() => {
 									closeAssistPanel();
 									runCommand('find.open');
@@ -454,24 +461,6 @@ const SELECT_FUNCTIONS: readonly { id: string; title: TextKey; desc: TextKey; co
 		icon: 'ArrowUpDown',
 	},
 ];
-
-function SettingRow(props: {
-	id?: string;
-	label: string;
-	hidden?: boolean;
-	children: ComponentChildren;
-}) {
-	return (
-		<div class="assist-row" id={props.id} hidden={props.hidden}>
-			<span class="assist-label">{props.label}</span>
-			{props.children}
-		</div>
-	);
-}
-
-function ChoiceLabel(props: { label: string }) {
-	return <div class="assist-choice-label">{props.label}</div>;
-}
 
 function AssistDialogHost() {
 	const kind = assistDialog.value;

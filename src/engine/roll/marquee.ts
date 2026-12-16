@@ -87,7 +87,7 @@ function cellAt(roll: Roll, x: number, y: number): { tick: number; row: number }
 	return { tick: roll._screenToTick(x), row: cellRowAt(roll, y) };
 }
 
-/** Track row under y, clamped to the view's row band; separators and growth rows are ordinary rows. */
+/** Track row under y, clamped to the view's row band; growth and new-track rows are ordinary rows. */
 function cellRowAt(roll: Roll, y: number): number {
 	const lastRow = Math.max(0, (roll.trackCount | 0) - 1);
 	const row = roll._screenToLayer(y);

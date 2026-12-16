@@ -12,7 +12,8 @@
  */
 
 import { signal } from '@preact/signals';
-import { PAN_CENTER } from '@/core/song/types';
+import { GAIN_UNITY } from '@/core/music/gain';
+import { PAN_FRONT } from '@/core/music/pan';
 import { audition } from './playback';
 import { capturePress, captureRelease, performancePhase } from './performance';
 import { currentInstrument } from './store/selection';
@@ -175,8 +176,8 @@ function press(code: string, key: number): void {
 	audition({
 		instrument: currentInstrument.value,
 		key,
-		velocity: 100,
-		pan: PAN_CENTER,
+		gain: GAIN_UNITY,
+		pan: PAN_FRONT,
 		detune: 0,
 	});
 	capturePress(key);

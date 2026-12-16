@@ -2,59 +2,44 @@
  * The seam between the track document and the derived-row canvas surface.
  *
  * Tracks are formatted into temporary display rows grouped under one panel per track, and every
- * intent the canvas reports maps back to the owning track. Both views append growth rows to the
- * editable group (the last Global group or the whole Track view), so any visible row is a placement
- * target; Track view hides the canvas panel, scopes every edit to the viewed track and sets the
- * vertical axis to pitch; the document never stores its rows.
+ * intent the canvas reports maps back to the owning track. Each Global group owns one growth row,
+ * so a blank row between tracks adds notes to the upper track; one trailing extra track row (and
+ * the open tail below it) creates a new track. Track view appends growth rows, hides the canvas
+ * panel, scopes every edit to the viewed track and sets the vertical axis to pitch; the document
+ * never stores its rows.
  */
 
 import { effect } from '@preact/signals';
 import { t } from '@/app/i18n';
 import { createRoll, type Roll, type RollNote } from '@/engine/roll/roll';
-import type { RollPaintState } from '@/engine/roll/paint-notes';
-import type { NoteDisplayConfig as EngineNoteDisplay } from '@/engine/roll/config';
-import type { NoteDisplayConfig as AppNoteDisplay } from '@/app/store/display';
 import { setRollIntents } from '@/engine/roll/interactions';
 import type { RollIntents } from '@/engine/roll/interactions';
 import { commit, song } from '@/app/store/document';
-import { currentInstrument, selectedNotes, setSelection } from '@/app/store/selection';
+import { currentInstrument, currentKey, selectedNotes, setSelection } from '@/app/store/selection';
 import { nbsView, scopedTrackId, setTrackView } from '@/app/store/nbsView';
-import { seek, followPlayhead } from '@/app/store/transport';
+import { seek } from '@/app/store/transport';
 import { showRollHint } from '@/app/hint-format';
 import { attachFocusSpot } from '@/app/store/hint';
-import { preferences } from '@/app/store/ui';
-import {
-	frameLimit,
-	timelineHeight,
-	timelineMapMode,
-	timelinePosition,
-	trackHighlightColor,
-	trackHighlightPosition,
-	volumeOpacity,
-} from '@/app/store/settings';
+import { preferences } from '@/app/store/preferences';
 import { audition } from '@/app/playback';
 import { watchAudioToRoll } from '@/app/store/audio';
 import { soloedRows, toggleSolo } from '@/app/store/mixer';
 import { attachCanvasSurface } from '@/app/surface';
 import { frameSong } from '@/app/follow';
-import {
-	flatNotation,
-	gridOpacity,
-	noteBlockNames,
-	noteClicks,
-	noteDisplay,
-	octaveLabels,
-} from '@/app/store/display';
 import { addLyricLane } from '@/app/store/lyrics';
 import { openMenu, type MenuItem } from '@/app/store/menu';
-import { toast } from '@/app/store/ui';
+import { openDialog, toast } from '@/app/store/ui';
+import { trackDisplayName } from '@/app/track-label';
 import { runCommand } from '@/app/commands';
 import { COMMAND_BINDINGS, formatBinding } from '@/app/keymap';
-import { addTrack, deleteTrack, moveTrack, renameTrack, trackReferrers } from '@/app/commands/tracks';
-import { addNotesToTracks } from '@/app/editing/notes';
+import { addTrack, deleteTrack, moveTrack, trackReferrers } from '@/app/commands/tracks';
+import { addNotesToNewTrack, addNotesToTracks, moveNotesToNewTrack, type NoteDraft, type TrackNoteDraft } from '@/app/editing/notes';
 import { setActiveTrack } from '@/app/store/selection';
 import { contentLength, contentStart } from '@/core/song/song';
-import { TRACK_VIEW_GROW_ROWS, firstRowOf, trackAtRow, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
+import { TRACK_VIEW_GROW_ROWS, firstRowOf, isNewTrackRow, trackAtRow, viewSong, viewTrack, type ViewSong } from '@/core/tracks/view';
+import { showHint } from '@/app/store/hint';
+import { GAIN_UNITY } from '@/core/music/gain';
+import { clampPan, PAN_FRONT } from '@/core/music/pan';
 import type { Song } from '@/core/song/types';
 import type { Tool } from '@/app/store/tool';
 import { registersOf } from '@/core/music/register';
@@ -68,17 +53,13 @@ export interface RollHandle {
 	setTool(tool: Tool): void;
 	setPlaying(playing: boolean): void;
 	setPosition(tick: number): void;
-	toggleTrackPanel(): void;
+	toggleTrackPanel(): boolean;
 	readonly roll: Roll;
 	dispose(): void;
 }
 
-function displayConfig(source: AppNoteDisplay): EngineNoteDisplay {
-	return { ...source, v: source.version } as unknown as EngineNoteDisplay;
-}
-
-function rowTrack(view: ViewSong, row: number, fromRow?: number): number | null {
-	return trackAtRow(view, row, fromRow);
+function rowTrack(view: ViewSong, row: number): number | null {
+	return trackAtRow(view, row);
 }
 
 function buildView(source: Song): ViewSong {
@@ -86,7 +67,7 @@ function buildView(source: Song): ViewSong {
 	if (state.mode === 'track' && source.tracks.some((track) => track.id === state.trackId)) {
 		return viewTrack(source, state.trackId, TRACK_VIEW_GROW_ROWS);
 	}
-	return viewSong(source, false, true, TRACK_VIEW_GROW_ROWS);
+	return viewSong(source);
 }
 
 export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
@@ -96,31 +77,17 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 	const releaseHintSpot = attachFocusSpot(() => roll.focusSpot());
 	setRollIntents(roll, intents(roll, () => view));
 	const stopAudio = watchAudioToRoll(roll);
-	const stopDisplay = effect(() => {
-		const paint = roll as Roll & RollPaintState;
-		paint.noteDisplay = displayConfig(noteDisplay.value);
-		paint.noteClicks = noteClicks.value;
-		paint.noteBlockNames = noteBlockNames.value;
-		paint.octaveLabels = octaveLabels.value;
-		paint.flatNotation = flatNotation.value;
-		roll.gridOpacity = gridOpacity.value;
-		roll.requestFullRedraw();
-	});
 	const stopSettings = effect(() => {
-		roll.renderFpsLimit = Number(frameLimit.value) || 60;
-		roll.volumeOpacityEnabled = volumeOpacity.value;
-		roll.setFollow(followPlayhead.value);
-		roll.trackHighlightColorEnabled = trackHighlightColor.value;
-		roll.trackHighlightPositionMode = trackHighlightPosition.value;
-		roll.setTrackHighlightEnabled(preferences.value.trackHighlight);
+		const current = preferences.value;
+		roll.renderFpsLimit = current.frameLimit;
+		roll.setTrackHighlightEnabled(current.trackHighlight);
 		roll.requestFullRedraw();
-	});
-	const stopTimeline = effect(() => {
-		roll.setTimelineBarHeight(timelineHeight.value);
-		roll.setTimelinePosition(timelinePosition.value);
-		roll.setTimelineMapMode(timelineMapMode.value);
 	});
 	const stopSolo = effect(() => roll.setSoloedLayers(soloedRows.value));
+	const stopPlacement = effect(() => {
+		roll.setInstrument(currentInstrument.value);
+		roll.setSelectedKey(currentKey.value);
+	});
 	let framed = false;
 	const observer = new ResizeObserver(() => {
 		roll._setupCanvas();
@@ -168,15 +135,16 @@ export function mountRoll(canvas: HTMLCanvasElement): RollHandle {
 		roll,
 		toggleTrackPanel() {
 			const width = roll._currentPanelWidth;
-			roll.setPanelCollapsed(width > 10);
+			const collapsed = width <= 10;
+			roll.setPanelCollapsed(!collapsed);
+			return !collapsed;
 		},
 		dispose() {
 			releaseHintSpot();
 			stopAudio();
-			stopDisplay();
 			stopSettings();
-			stopTimeline();
 			stopSolo();
+			stopPlacement();
 			observer.disconnect();
 			releaseSurface();
 		},
@@ -189,12 +157,14 @@ function pushSong(roll: Roll, source: Song, view: ViewSong): void {
 	roll.setPanelVisible(!trackMode);
 	roll.verticalAxis = trackMode ? 'pitch' : 'track';
 	roll.trackCount = view.rows.length;
+	roll.newTrackStart = view.newTrackStart;
 	roll.totalTicks = contentLength(source);
 	roll.setContentStart(contentStart(source));
 	roll.setTimebase(timebaseOf(source.timeSignature));
 	roll.setNotesData(notesOf(view));
+	roll.setClipsData(clipsOf(view));
 	roll.registers = registersOf(source);
-	const empty = { name: '', muted: false, solo: false, volume: 0, readOnly: true };
+	const empty = { name: '', muted: false, solo: false, gain: GAIN_UNITY, readOnly: true };
 	for (const row of view.rows) roll.setTrackInfo(row.id, { ...empty });
 	roll.setPanelLabels(view.groups.map((group) => ({
 		track: group.track,
@@ -209,7 +179,7 @@ function pushSong(roll: Roll, source: Song, view: ViewSong): void {
 			name: group.name,
 			muted: group.locked,
 			solo,
-			volume: group.volume,
+			gain: group.gain,
 		};
 		for (let offset = 0; offset < group.rowCount; offset++) {
 			const row = group.firstRow + offset;
@@ -237,7 +207,21 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		return rowTrack(currentView(), row);
 	};
 	return {
+		onNewTrack(layer) {
+			if (!isNewTrackRow(currentView(), layer)) return;
+			addTrack();
+			showHint({ key: 'roll.newTrack', icon: 'Plus', label: t('cmd.addTrack'), tone: 'increase' }, 'pointer');
+		},
 		onAddNote(tick, layer, key) {
+			const view = currentView();
+			if (isNewTrackRow(view, layer)) {
+				const created = addNotesToNewTrack([{ tick, instrument: currentInstrument.value, key }]);
+				if (!created) return;
+				setSelection(created.notes.map((note) => note.id));
+				showRollHint({ kind: 'add', count: 1 }, 'pointer');
+				audition(created.notes[0]);
+				return;
+			}
 			const trackId = trackForRow(layer);
 			if (trackId === null) return;
 			setActiveTrack(trackId);
@@ -251,22 +235,37 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 			audition(note);
 		},
 		onAddNotes(notes) {
-			const entries = notes.flatMap((item) => {
+			const view = currentView();
+			const fresh: NoteDraft[] = [];
+			const entries: TrackNoteDraft[] = [];
+			for (const item of notes) {
+				if (isNewTrackRow(view, item.layer)) {
+					fresh.push({
+						tick: item.tick,
+						instrument: item.instrument,
+						key: item.key,
+						gain: item.gain,
+						pan: item.pan,
+					});
+					continue;
+				}
 				const trackId = trackForRow(item.layer);
-				if (trackId === null) return [];
+				if (trackId === null) continue;
 				setActiveTrack(trackId);
-				return [{
+				entries.push({
 					trackId,
 					draft: {
 						tick: item.tick,
 						instrument: item.instrument,
 						key: item.key,
-						velocity: item.velocity,
+						gain: item.gain,
 						pan: item.pan,
 					},
-				}];
-			});
-			const created = addNotesToTracks(entries);
+				});
+			}
+			const created = entries.length > 0 ? addNotesToTracks(entries) : [];
+			const freshResult = fresh.length > 0 ? addNotesToNewTrack(fresh) : null;
+			if (freshResult) created.push(...freshResult.notes);
 			if (created.length === 0) return;
 			setSelection(created.map((note) => note.id));
 			showRollHint({ kind: 'add', count: created.length }, 'pointer');
@@ -275,18 +274,25 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 		onMoveNotes(moves) {
 			const view = currentView();
 			const scoped = scopedTrackId();
-			const ops = moves.flatMap((move) => {
+			const moved: { id: number; track: number; tick: number; key?: number }[] = [];
+			const fresh: { id: number; tick: number; key?: number }[] = [];
+			for (const move of moves) {
 				const id = Number(move.id);
 				const source = view.notes.find((note) => note.id === id);
-				const trackId = scoped ?? rowTrack(view, move.layer, source?.layer);
-				if (trackId === null) return [];
 				const key = move.key ?? source?.key;
-				if (source && source.track === trackId && source.tick === move.tick && source.key === key) {
-					return [];
+				if (scoped === null && isNewTrackRow(view, move.layer)) {
+					if (source) fresh.push({ id, tick: move.tick, key });
+					continue;
 				}
-				return [{ kind: 'move-notes' as const, moves: [{ id, track: trackId, tick: move.tick, key }] }];
-			});
-			if (ops.length > 0) commit(ops);
+				const trackId = scoped ?? rowTrack(view, move.layer);
+				if (trackId === null) continue;
+				if (source && source.track === trackId && source.tick === move.tick && source.key === key) {
+					continue;
+				}
+				moved.push({ id, track: trackId, tick: move.tick, key });
+			}
+			if (moved.length > 0) commit({ kind: 'move-notes', moves: moved });
+			if (fresh.length > 0) moveNotesToNewTrack(fresh);
 		},
 		onDeleteNotes(ids) {
 			commit({ kind: 'remove-notes', ids: ids.map(Number) });
@@ -309,7 +315,7 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 				changes.map((change) => ({
 					kind: 'update-notes',
 					ids: [Number(change.id)],
-					patch: { pan: change.pan },
+					patch: { pan: clampPan(change.pan) },
 				})),
 			);
 		},
@@ -317,14 +323,14 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 			audition({
 				instrument,
 				key,
-				velocity: source?.velocity ?? 100,
-				pan: source?.pan ?? 100,
+				gain: source?.gain ?? GAIN_UNITY,
+				pan: source?.pan ?? PAN_FRONT,
 				detune: source?.detune ?? 0,
 			});
 		},
-		onSetTrackVolume(layer, volume) {
+		onSetTrackGain(layer, gain) {
 			const trackId = trackForRow(layer);
-			if (trackId !== null) commit({ kind: 'set-tracks', tracks: tracksWith(song.value, trackId, { volume }) });
+			if (trackId !== null) commit({ kind: 'set-tracks', tracks: tracksWith(song.value, trackId, { gain }) });
 		},
 		onTrackRename(layer, name) {
 			const trackId = trackForRow(layer);
@@ -335,7 +341,7 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 			if (trackId !== null) {
 				commit({
 					kind: 'set-tracks',
-					tracks: tracksWith(song.value, trackId, { name: info.name, volume: info.volume, muted: info.muted }),
+					tracks: tracksWith(song.value, trackId, { name: info.name, gain: info.gain, muted: info.muted }),
 				});
 			}
 		},
@@ -357,10 +363,8 @@ function intents(roll: Roll, currentView: () => ViewSong): RollIntents {
 			if (deleteTrack(trackId)) return;
 			const referrers = trackReferrers(trackId);
 			if (referrers.length > 0) {
-				const names = referrers.map((track) => track.name || `Track ${track.id}`).join(', ');
+				const names = referrers.map(trackDisplayName).join(', ');
 				toast(t('toast.trackReferenced', { tracks: names }), 'error');
-			} else {
-				toast(t('toast.lastTrack'), 'error');
 			}
 		},
 		onReorderTrack(from, to) {
@@ -433,8 +437,8 @@ function noteMenu(hasSelection: boolean): MenuItem[] {
 		{ label: 'menu.edit.transposeDown', icon: 'ArrowDown', shortcut: shortcutLabel('edit.transposeDown'), disabled: !hasSelection, run: () => runCommand('edit.transposeDown') },
 		{ label: 'menu.edit.nudgeLeft', icon: 'ArrowLeft', shortcut: shortcutLabel('edit.nudgeLeft'), disabled: !hasSelection, run: () => runCommand('edit.nudgeLeft') },
 		{ label: 'menu.edit.nudgeRight', icon: 'ArrowRight', shortcut: shortcutLabel('edit.nudgeRight'), disabled: !hasSelection, run: () => runCommand('edit.nudgeRight') },
-		{ label: 'menu.edit.velocityUp', icon: 'Volume2', disabled: !hasSelection, run: () => runCommand('edit.velocityUp') },
-		{ label: 'menu.edit.velocityDown', icon: 'Volume1', disabled: !hasSelection, run: () => runCommand('edit.velocityDown') },
+		{ label: 'menu.edit.volumeUp', icon: 'Volume2', disabled: !hasSelection, run: () => runCommand('edit.volumeUp') },
+		{ label: 'menu.edit.volumeDown', icon: 'Volume1', disabled: !hasSelection, run: () => runCommand('edit.volumeDown') },
 		{ label: '', icon: null },
 		{ label: 'menu.edit.deleteDuplicates', icon: 'CopyX', disabled: !hasSelection, run: () => runCommand('edit.deleteDuplicates') },
 	];
@@ -446,8 +450,8 @@ function trackMenu(trackId: number): MenuItem[] {
 			label: 'track.rename',
 			icon: 'TextCursor',
 			run: () => {
-				const name = window.prompt(t('track.namePrompt'), song.value.tracks.find((track) => track.id === trackId)?.name ?? '');
-				if (name !== null) renameTrack(trackId, name);
+				const track = song.value.tracks.find((item) => item.id === trackId);
+				openDialog('rename-track', { trackId, name: track?.name ?? '' });
 			},
 		},
 		{
@@ -478,10 +482,8 @@ function trackMenu(trackId: number): MenuItem[] {
 			if (deleteTrack(trackId)) return;
 			const referrers = trackReferrers(trackId);
 			if (referrers.length > 0) {
-				const names = referrers.map((track) => track.name || `Track ${track.id}`).join(', ');
+				const names = referrers.map(trackDisplayName).join(', ');
 				toast(t('toast.trackReferenced', { tracks: names }), 'error');
-			} else {
-				toast(t('toast.lastTrack'), 'error');
 			}
 		} },
 	];
@@ -495,6 +497,20 @@ function timelineMenu(): MenuItem[] {
 	];
 }
 
+function clipsOf(view: ViewSong) {
+	return view.clips.map((clip) => {
+		const source = view.tracks.find((track) => track.id === clip.source);
+		return {
+			id: String(clip.id),
+			tick: clip.tick,
+			length: clip.length,
+			layer: clip.layer,
+			source: clip.source,
+			name: clip.name || (source ? trackDisplayName(source) : `#${clip.source}`),
+		};
+	});
+}
+
 function notesOf(view: ViewSong): RollNote[] {
 	return view.notes.map((note) => ({
 		id: String(note.id),
@@ -502,7 +518,7 @@ function notesOf(view: ViewSong): RollNote[] {
 		layer: note.layer,
 		instrument: note.instrument,
 		key: note.key,
-		velocity: note.velocity,
+		gain: note.gain,
 		pan: note.pan,
 		pitch: note.key,
 		detune: note.detune,

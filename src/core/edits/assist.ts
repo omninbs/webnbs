@@ -6,9 +6,10 @@
  */
 
 import type { EditOp } from '../edit/ops';
+import { clampGain, gainFromVolumeLevel, volumeLevelFromGain, type Gain } from '../music/gain';
 import { KEY_MAX, KEY_MIN, type Note, type Song, type Track } from '../song/types';
 
-/** Where a sustain note's velocity comes from. */
+/** Where a sustain note's sensory volume level comes from. */
 export type FillVolumeMode = 'off' | 'custom' | 'timbre';
 
 /** Fade curve applied when the sustain volume is a custom fade. */
@@ -22,9 +23,11 @@ export interface SustainFillOptions {
 	gap: number;
 	volumeMode: FillVolumeMode;
 	ease: FillEase;
-	minVelocity: number;
+	/** Minimum sensory volume level in percent, 0..100. */
+	minVolumePercent: number;
 	ticksPerSecond?: number;
-	timbreVelocity?: (instrument: number, startVelocity: number, elapsedMs: number) => number;
+	/** Optional instrument envelope returning a sensory volume level percent for elapsed milliseconds. */
+	timbreVolumePercent?: (instrument: number, startVolumePercent: number, elapsedMs: number) => number;
 }
 
 export interface SustainFillResult {
@@ -61,27 +64,29 @@ export function easeAt(ease: FillEase, position: number): number {
 	return p;
 }
 
-export function sustainFillVelocity(
-	baseVelocity: number,
+export function sustainFillGain(
+	baseGain: Gain,
 	index: number,
 	total: number,
 	mode: FillVolumeMode,
-	minVelocity: number,
+	minVolumePercent: number,
 	ease: FillEase,
 	instrument = 0,
 	elapsedMs = 0,
-	timbreVelocity?: SustainFillOptions['timbreVelocity'],
-): number {
+	timbreVolumePercent?: SustainFillOptions['timbreVolumePercent'],
+): Gain {
+	const basePercent = volumeLevelFromGain(baseGain) * 100;
 	if (mode === 'timbre') {
-		const gain = timbreVelocity ? timbreVelocity(instrument, baseVelocity, elapsedMs) : baseVelocity;
-		return clampInt(gain, 1, 100, baseVelocity);
+		const percent = timbreVolumePercent ? timbreVolumePercent(instrument, basePercent, elapsedMs) : basePercent;
+		return gainFromVolumeLevel(clampPercent(percent, basePercent) / 100);
 	}
 	if (mode === 'custom') {
 		const position = total > 1 ? index / (total - 1) : 1;
-		const value = Math.round(baseVelocity - (baseVelocity - minVelocity) * easeAt(ease, position));
-		return clampInt(value, 1, 100, baseVelocity);
+		const floor = Math.min(basePercent, Math.max(0, Math.min(100, Number.isFinite(minVolumePercent) ? minVolumePercent : 0)));
+		const percent = basePercent - (basePercent - floor) * easeAt(ease, position);
+		return gainFromVolumeLevel(clampPercent(percent, basePercent) / 100);
 	}
-	return clampInt(baseVelocity, 1, 100, 100);
+	return clampGain(baseGain);
 }
 
 /** Fills adjacent selected notes in each track with sustain notes and extends the last note. */
@@ -93,7 +98,7 @@ export function sustainFillOps(
 ): SustainFillResult {
 	const interval = clampInt(options.interval, 0, 512, 0);
 	const gap = clampInt(options.gap, 0, 512, 0);
-	const minVelocity = clampInt(options.minVelocity, 0, 100, 30);
+	const minVolumePercent = clampInt(options.minVolumePercent, 0, 100, 30);
 	const mode: FillVolumeMode = options.volumeMode === 'custom' || options.volumeMode === 'timbre'
 		? options.volumeMode
 		: 'off';
@@ -122,7 +127,7 @@ export function sustainFillOps(
 			const limit = to.tick - gap;
 			if (limit <= start) continue;
 			lastFillCount = Math.ceil((limit - start) / step);
-			let velocityIndex = 0;
+			let fillIndex = 0;
 			for (let tick = start; tick < limit; tick += step) {
 				const cell = slot(tick, from.key);
 				if (!owned.has(cell)) {
@@ -131,16 +136,16 @@ export function sustainFillOps(
 							tick,
 							instrument: from.instrument,
 							key: from.key,
-							velocity: sustainFillVelocity(
-								from.velocity,
-								velocityIndex,
+							gain: sustainFillGain(
+								from.gain,
+								fillIndex,
 								lastFillCount,
 								mode,
-								minVelocity,
+								minVolumePercent,
 								options.ease,
 								from.instrument,
 								(tick - from.tick) * msPerTick,
-								options.timbreVelocity,
+								options.timbreVolumePercent,
 							),
 							pan: from.pan,
 							detune: from.detune,
@@ -148,7 +153,7 @@ export function sustainFillOps(
 					);
 					owned.add(cell);
 				}
-				velocityIndex += 1;
+				fillIndex += 1;
 			}
 		}
 		const last = ordered[ordered.length - 1];
@@ -163,16 +168,16 @@ export function sustainFillOps(
 						tick,
 						instrument: last.instrument,
 						key: last.key,
-						velocity: sustainFillVelocity(
-							last.velocity,
+						gain: sustainFillGain(
+							last.gain,
 							extendIndex,
 							total,
 							mode,
-							minVelocity,
+							minVolumePercent,
 							options.ease,
 							last.instrument,
 							(tick - last.tick) * msPerTick,
-							options.timbreVelocity,
+							options.timbreVolumePercent,
 						),
 						pan: last.pan,
 						detune: last.detune,
@@ -282,6 +287,11 @@ function replaceByTrack(entries: readonly { track: number; note: Note }[]): Edit
 
 function slot(tick: number, key: number): string {
 	return `${tick}:${key}`;
+}
+
+function clampPercent(value: number, fallback: number): number {
+	if (!Number.isFinite(value)) return fallback;
+	return Math.max(0, Math.min(100, value));
 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {

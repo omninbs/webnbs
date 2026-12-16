@@ -1,14 +1,13 @@
 /**
- * Audio import surface: name the lane, trim its gain, choose mute and confirm the placement.
+ * Audio import surface: name the lane, set its note-volume level, choose mute and confirm the placement.
  *
  * The command has already decoded the file into the session's buffer table, so this dialog is a
  * projection of that one pending import: the file name and length, a lane name defaulted from the
- * file's stem, one gain slider and one mute switch.
+ * file's stem, one sensory volume slider (stored as linear clip gain) and one mute switch.
  *
- * The surface mounts the shared `Dialog` primitive and lays its controls on the same
- * `.settings-row` ladder as the settings dialog, so every field follows one control geometry.
- * Confirming creates the lane and places its first clip at the playhead in one document revision;
- * closing keeps neither.
+ * The surface mounts the shared `Dialog`, `Section` and `FieldRow` primitives, so every field
+ * follows one control geometry. Confirming creates the lane and places its first clip at the
+ * playhead in one document revision; closing keeps neither.
  */
 
 import { useState } from 'preact/hooks';
@@ -17,12 +16,10 @@ import { t } from '@/app/i18n';
 import { addAudioClipFromImport, audioBuffers } from '@/app/store/audio';
 import { position } from '@/app/store/transport';
 import { toast } from '@/app/store/ui';
-import { AUDIO_DEFAULT_GAIN, MAX_AUDIO_GAIN } from '@/core/audio/clip';
-import { Button, Dialog } from '@/ui/primitives';
+import { gainFromVolumeLevel } from '@/core/music/gain';
+import { Button, Checkbox, Dialog, FieldRow, NumberField, Section, TextField } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
-/** The gain step the slider commits, fine enough for a trim and coarse enough to hit. */
-const GAIN_STEP = 0.05;
 
 export function AudioImportDialog({ entry, onClose }: DialogViewProps) {
 	const request = readRequest(entry.payload);
@@ -58,7 +55,7 @@ function AudioImportSurface({
 	onClose: () => void;
 }) {
 	const [laneName, setLaneName] = useState(() => laneNameFromFile(request.fileName));
-	const [gain, setGain] = useState(AUDIO_DEFAULT_GAIN);
+	const [volumePercent, setVolumePercent] = useState(100);
 	const [muted, setMuted] = useState(false);
 	const entry = audioBuffers.value[request.bufferId];
 	const duration = entry?.duration ?? request.duration;
@@ -68,7 +65,7 @@ function AudioImportSurface({
 		if (!canPlace) return;
 		const clip = addAudioClipFromImport(request.bufferId, {
 			laneName: laneName.trim(),
-			gain,
+			gain: gainFromVolumeLevel(volumePercent / 100),
 			muted,
 			tick: position.value,
 		});
@@ -89,7 +86,7 @@ function AudioImportSurface({
 			closeLabel={t('common.close')}
 			footer={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button onClick={onClose}>
 						{t('common.cancel')}
 					</Button>
 					<Button variant="primary" disabled={!canPlace} onClick={confirm}>
@@ -98,73 +95,59 @@ function AudioImportSurface({
 				</>
 			}
 		>
-			<div class="settings-group">
-				<div class="settings-group-title">{t('store.audio')}</div>
-				<div class="settings-row">
-					<span class="settings-label">{t('common.file')}</span>
-					<span class="settings-control settings-control-wide settings-file-name" title={request.fileName}>
-						{request.fileName}
-					</span>
-				</div>
-				<div class="settings-row">
-					<span class="settings-label">{t('dialog.length')}</span>
-					<span class="settings-control settings-value">{formatDuration(duration)}</span>
-				</div>
-			</div>
+			<div class="dlg-form">
+				<Section title={t('store.audio')}>
+					<FieldRow label={t('common.file')}>
+						<span class="p-row-value" title={request.fileName}>
+							{request.fileName}
+						</span>
+					</FieldRow>
+					<FieldRow label={t('dialog.length')}>
+						<span class="p-row-value p-row-value--mono">{formatDuration(duration)}</span>
+					</FieldRow>
+				</Section>
 
-			<div class="settings-group">
-				<div class="settings-group-title">{t('dialog.audio.place')}</div>
-				<div class="settings-row">
-					<label class="settings-label" for="audio-lane-name">
-						{t('dialog.audioLane')}
-					</label>
-					<span class="settings-control settings-control-wide">
-						<input
+				<Section title={t('dialog.audio.place')}>
+					<FieldRow label={t('dialog.audioLane')} htmlFor="audio-lane-name">
+						<TextField
 							id="audio-lane-name"
-							type="text"
 							value={laneName}
 							placeholder={t('store.audio')}
-							onInput={(event) => setLaneName(event.currentTarget.value)}
+							ariaLabel={t('dialog.audioLane')}
+							onChange={setLaneName}
 						/>
-					</span>
-				</div>
-				<div class="settings-row">
-					<label class="settings-label" for="audio-gain">
-						{t('dialog.audioGain')}
-					</label>
-					<span class="settings-control settings-control-wide">
-						<input
+					</FieldRow>
+					<FieldRow label={t('dialog.audioVolume')} htmlFor="audio-gain">
+						<NumberField
 							id="audio-gain"
-							type="range"
-							min="0"
-							max={String(MAX_AUDIO_GAIN)}
-							step={String(GAIN_STEP)}
-							value={String(gain)}
-							onInput={(event) => setGain(Number.parseFloat(event.currentTarget.value))}
+							variant="slider"
+							min={0}
+							max={100}
+							step={1}
+							suffix="%"
+							value={volumePercent}
+							ariaLabel={t('dialog.audioVolume')}
+							onChange={setVolumePercent}
 						/>
-					</span>
-					<span class="settings-value">{`${Math.round(gain * 100)}%`}</span>
-				</div>
-				<div class="settings-row settings-inline-row">
-					<label class="settings-label" for="audio-mute">
-						{t('cmd.mute')}
-					</label>
-					<span class="settings-control">
-						<input
+					</FieldRow>
+					<FieldRow
+						label={t('cmd.mute')}
+						htmlFor="audio-mute"
+						controlClass="p-row-control--narrow"
+					>
+						<Checkbox
 							id="audio-mute"
-							type="checkbox"
 							checked={muted}
-							onChange={(event) => setMuted(event.currentTarget.checked)}
+							ariaLabel={t('cmd.mute')}
+							onChange={setMuted}
 						/>
-					</span>
-				</div>
-			</div>
+					</FieldRow>
+				</Section>
 
-			{entry === undefined ? (
-				<p class="settings-hint settings-hint-block">{t('dialog.audio.missingData')}</p>
-			) : (
-				<p class="settings-hint settings-hint-block">{t('dialog.audio.placeHint')}</p>
-			)}
+				<p class="p-row-hint">
+					{entry === undefined ? t('dialog.audio.missingData') : t('dialog.audio.placeHint')}
+				</p>
+			</div>
 		</Dialog>
 	);
 }

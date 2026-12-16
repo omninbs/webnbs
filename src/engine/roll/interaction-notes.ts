@@ -14,7 +14,9 @@
 
 import type { Roll, RollNote } from './roll';
 import { reportReject } from './hints';
-import { KEY_CENTER, PAN_CENTER } from '@/core/song/types';
+import { gainFromVolumeLevel, volumeLevelFromGain, GAIN_UNITY, type Gain } from '@/core/music/gain';
+import { PAN_FRONT, type PanAngle } from '@/core/music/pan';
+import { KEY_CENTER } from '@/core/song/types';
 
 // ============ Intent shapes ============
 /** One note move: a target cell, plus the target key when vertical movement transposes instead of changing track. */
@@ -26,18 +28,19 @@ export type NewNote = {
 	layer: number;
 	instrument: number;
 	key: number;
-	velocity: number;
-	pan: number;
+	gain: Gain;
+	pan: PanAngle;
 	pitch: number;
 };
 
 // ============ Transient state shapes ============
 type TrackPanelHitType =
 	| 'label'
+	| 'newtrack'
 	| 'delete'
 	| 'selectall'
 	| 'mute'
-	| 'volume'
+	| 'volumeKnob'
 	| 'drag'
 	| 'more'
 	| 'name'
@@ -134,13 +137,13 @@ export function escapeHTML(text: string): string {
 export type AssistConfig = {
 	brush?: {
 		mode?: string;
-		normal?: { velocity?: number };
+		normal?: { volumePercent?: number };
 		sustain?: {
 			length?: number;
 			gap?: number;
 			overlap?: string;
 			fade?: boolean;
-			minVel?: number;
+			minVolumePercent?: number;
 			ease?: string;
 			volumeMode?: string;
 			preview?: boolean;
@@ -149,7 +152,7 @@ export type AssistConfig = {
 	eraser?: {
 		mode?: string;
 		area?: { radius?: number; shape?: string };
-		chain?: { limit?: number; sim?: { instrument?: boolean; key?: boolean; velocity?: boolean } };
+		chain?: { limit?: number; sim?: { instrument?: boolean; key?: boolean; gain?: boolean } };
 	};
 };
 
@@ -307,40 +310,33 @@ export function selectedKey(roll: Roll): number {
 /**
  * Display row a pointer addresses for placement or drawing.
  *
- * Global view resolves a concrete track row. In Track view the view carries growth rows below the
- * formatter's layers, so every editable y maps to an existing row and placement always lands on the
- * viewed track.
+ * Global view resolves concrete layer and growth rows to their owning track, and the extra new-track
+ * row (plus the open tail below it) to the new-track sentinel. Track view carries growth rows below
+ * the formatter's layers, so every editable y maps to an existing row and placement always lands on
+ * the viewed track.
  */
 export function placementRow(roll: Roll, y: number): number {
-	if (y < roll._cfg.timelineHeight || roll.trackCount <= 0) return -1;
+	if (y < roll._cfg.timelineHeight) return -1;
+	if (roll.verticalAxis === 'pitch') {
+		if (roll.trackCount <= 0) return -1;
+		const row = roll._screenToLayer(y);
+		return Math.max(0, Math.min(roll.trackCount - 1, row));
+	}
 	const row = roll._screenToLayer(y);
-	if (roll.verticalAxis === 'track') return row;
-	return Math.max(0, Math.min(roll.trackCount - 1, row));
+	if (row >= 0) return row;
+	if (roll.newTrackStart >= 0 && roll._rowAt(y) >= roll._rowCount()) return roll.newTrackStart;
+	return -1;
 }
 
-/** Whether a placement row addresses an editable display row in the current view. */
+/** Whether a placement row addresses an editable row or the open new-track target in Global view. */
 export function isPlacementLayer(roll: Roll, layer: number): boolean {
-	return layer >= 0 && layer < roll.trackCount;
+	if (layer < 0) return false;
+	if (roll.verticalAxis === 'pitch') return layer < roll.trackCount;
+	return layer < roll.trackCount || (roll.newTrackStart >= 0 && layer === roll.newTrackStart);
 }
 
-/** Captures the current single-note template before an empty press clears the selection. */
-export function capturePlacementTemplate(roll: Roll): void {
-	const template = selectionTemplate(roll);
-	roll._pendingTemplate = template ? { key: template.key, instrument: template.instrument } : null;
-}
-
-/** The voice a click uses: the live single-note selection, the captured template, or the centered fallback key. */
-function activeTemplate(roll: Roll): { key: number; instrument: number } | null {
-	const selected = selectionTemplate(roll);
-	if (selected) return { key: selected.key, instrument: selected.instrument };
-	if (roll._pendingTemplate) return roll._pendingTemplate;
-	return null;
-}
-
-/** Pitch for a new note: selected template, captured template, selected piano key, otherwise the centered key. */
+/** Pitch for a new note: the armed pitch key, otherwise the centered key. */
 export function placementKey(roll: Roll): number {
-	const template = activeTemplate(roll);
-	if (template) return template.key;
 	const key = selectedKey(roll);
 	return key >= 0 ? key : KEY_CENTER;
 }
@@ -468,7 +464,7 @@ export function addNoteLocal(roll: Roll, note: NewNote): RollNote {
 		layer: note.layer,
 		instrument: note.instrument,
 		key: note.key,
-		velocity: note.velocity,
+		gain: note.gain,
 		pan: note.pan,
 		pitch: note.pitch,
 	};
@@ -500,28 +496,25 @@ export function placeNoteAt(roll: Roll, x: number, y: number): void {
 	const brush = brushConfig(roll);
 	if (brush && brush.mode === 'sustain') {
 		// Sustain placement: a default-tool click triggers it too (overwrite/shrink/skip are handled from the config inside)
-		placeBrushNote(roll, tick, layer, templateKey(roll), true);
+		placeBrushNote(roll, tick, layer, placementKey(roll), true);
 		return;
 	}
 	if (noteAt(roll, x, y)) {
 		reportReject(roll._intents, 'occupied');
 		return;
 	}
-	const template = activeTemplate(roll);
-	const selectedPitch = template ? template.key : selectedKey(roll);
-	const useKey = selectedPitch >= 0 ? selectedPitch : KEY_CENTER;
+	const useKey = placementKey(roll);
 	const note: NewNote = {
 		tick: tick,
 		layer: layer,
-		instrument: template ? template.instrument : roll.currentInstrument,
+		instrument: roll.currentInstrument,
 		key: useKey,
-		velocity: placeVelocity(roll),
-		pan: PAN_CENTER,
+		gain: placeGain(roll),
+		pan: PAN_FRONT,
 		pitch: 0,
 	};
-	roll._pendingTemplate = null;
 	if (roll._intents) {
-		// Plain placement uses the batch entry too: pitch/instrument/velocity are computed here, and the app layer commits once and records one undo point.
+		// Plain placement uses the batch entry too: pitch/instrument/gain are computed here, and the app layer commits once and records one undo point.
 		if (roll._intents.onAddNotes) roll._intents.onAddNotes([note]);
 		else roll._intents.onAddNote(tick, layer, useKey);
 		return;
@@ -540,14 +533,13 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 		placeSustainAt(roll, tick, layer, isStart);
 		return;
 	}
-	const template = activeTemplate(roll);
 	const note: NewNote = {
 		tick: tick,
 		layer: layer,
-		instrument: template ? template.instrument : roll.currentInstrument,
-		key: template ? template.key : (key >= 0 ? key : KEY_CENTER),
-		velocity: placeVelocity(roll),
-		pan: PAN_CENTER,
+		instrument: roll.currentInstrument,
+		key: key >= 0 ? key : placementKey(roll),
+		gain: placeGain(roll),
+		pan: PAN_FRONT,
 		pitch: 0,
 	};
 	if (isStart) {
@@ -564,27 +556,11 @@ export function placeBrushNote(roll: Roll, tick: number, layer: number, key: num
 	if (!isStart) roll._intents?.onHint?.({ kind: 'add', count: roll._strokeAdded }, 'pointer');
 }
 
-/** Returns the note when exactly one is selected, used as the instrument and pitch template for later placement. */
-function selectionTemplate(roll: Roll): RollNote | null {
-	const ids = Object.keys(roll.selectedNotes);
-	if (ids.length !== 1) return null;
-	const index = indexOfNote(roll, ids[0]);
-	return index >= 0 ? roll.notes[index] : null;
-}
-
-/** Pitch for sustain playback: active template key, selected piano key, or the centered key. */
-function templateKey(roll: Roll): number {
-	const template = activeTemplate(roll);
-	if (template) return template.key;
-	const key = selectedKey(roll);
-	return key >= 0 ? key : KEY_CENTER;
-}
-
-/** Velocity of a plain placement (100 by default). */
-function placeVelocity(roll: Roll): number {
+/** Linear gain of a plain placement, converted from the assist sensory volume percentage (unity by default). */
+function placeGain(roll: Roll): Gain {
 	const normal = brushConfig(roll)?.normal;
-	if (!normal) return 100;
-	return clampInt(normal.velocity, 1, 100, 100);
+	if (!normal) return GAIN_UNITY;
+	return gainFromVolumeLevel(clampInt(normal.volumePercent, 0, 100, 100) / 100);
 }
 
 // ============ Sustain placement ============
@@ -614,14 +590,14 @@ function sustainPlan(roll: Roll, tick: number, layer: number): { startTick: numb
 	return { startTick: tick, layer: layer, count: count, mode: mode };
 }
 
-/** Builds the sustain run (a first note + count sustain notes) with velocities from the configured fade curve. */
+/** Builds the sustain run (a first note + count sustain notes) with gains from the configured sensory fade. */
 function sustainGroup(roll: Roll, tick: number, layer: number, key: number): NewNote[] | null {
 	const plan = sustainPlan(roll, tick, layer);
 	if (!plan) return null;
 	const sustain = brushConfig(roll)?.sustain ?? {};
-	const startVel = placeVelocity(roll);
-	const velocities = sustainVelocities(roll, plan.count, startVel, !!sustain.fade,
-		clampInt(sustain.minVel, 1, 100, 10), sustain.ease || 'linear', sustain.volumeMode);
+	const startGain = placeGain(roll);
+	const gains = sustainGains(roll, plan.count, startGain, !!sustain.fade,
+		clampInt(sustain.minVolumePercent, 0, 100, 10), sustain.ease || 'linear', sustain.volumeMode);
 	const group: NewNote[] = [];
 	for (let i = 0; i <= plan.count; i++) {
 		const cellTick = plan.startTick + i;
@@ -632,25 +608,26 @@ function sustainGroup(roll: Roll, tick: number, layer: number, key: number): New
 			layer: plan.layer,
 			instrument: roll.currentInstrument,
 			key: key,
-			velocity: velocities[i],
-			pan: PAN_CENTER,
+			gain: gains[i],
+			pan: PAN_FRONT,
 			pitch: 0,
 		});
 	}
 	return group;
 }
 
-/** Per-cell velocity of the sustain run: off = constant / custom = fade along the easing curve / timbre = the app layer's instrument envelope. */
-function sustainVelocities(
+/** Per-cell gain of the sustain run, fade computed in sensory percent: off = constant, custom = eased fade, timbre = instrument envelope. */
+function sustainGains(
 	roll: Roll,
 	count: number,
-	startVel: number,
+	startGain: Gain,
 	fade: boolean,
-	minVel: number,
+	minVolumePercent: number,
 	ease: string,
 	volumeMode: string | undefined,
-): number[] {
-	const velocities = [startVel];
+): Gain[] {
+	const gains: Gain[] = [startGain];
+	const startVolumePercent = volumeLevelFromGain(startGain) * 100;
 	const mode = volumeMode === 'off' || volumeMode === 'custom' || volumeMode === 'timbre'
 		? volumeMode
 		: fade ? 'custom' : 'off';
@@ -659,20 +636,20 @@ function sustainVelocities(
 	const msPerTick = 1000 / tempo;
 	for (let i = 1; i <= count; i++) {
 		if (mode === 'timbre') {
-			velocities.push(clampInt(Math.round(roll._intents?.sustainVelocity?.(
-				roll.currentInstrument, startVel, i * msPerTick,
-			) ?? startVel), 1, 100, startVel));
+			const percent = roll._intents?.sustainVolumePercent?.(roll.currentInstrument, startVolumePercent, i * msPerTick) ?? startVolumePercent;
+			gains.push(gainFromVolumeLevel(clampInt(Math.round(percent), 0, 100, Math.round(startVolumePercent)) / 100));
 			continue;
 		}
 		if (mode !== 'custom') {
-			velocities.push(startVel);
+			gains.push(startGain);
 			continue;
 		}
 		const p = i / count;
-		const value = Math.round(startVel - (startVel - minVel) * easeAt(ease, p));
-		velocities.push(clampInt(value, 1, 100, 100));
+		const floor = Math.min(startVolumePercent, Math.max(0, Math.min(100, minVolumePercent)));
+		const percent = startVolumePercent - (startVolumePercent - floor) * easeAt(ease, p);
+		gains.push(gainFromVolumeLevel(Math.max(0, Math.min(100, percent)) / 100));
 	}
-	return velocities;
+	return gains;
 }
 
 function easeAt(ease: string, p: number): number {
@@ -709,17 +686,17 @@ function placeSustainAt(roll: Roll, tick: number, layer: number, isStart: boolea
 }
 
 /** Hover preview: exactly the cells a placement would use (nothing is committed). */
-function computeSustainPreview(roll: Roll, tick: number, layer: number): { tick: number; layer: number; velocity: number }[] | null {
+function computeSustainPreview(roll: Roll, tick: number, layer: number): { tick: number; layer: number; gain: Gain }[] | null {
 	const plan = sustainPlan(roll, tick, layer);
 	if (!plan) return null;
 	const sustain = brushConfig(roll)?.sustain ?? {};
-	const velocities = sustainVelocities(roll, plan.count, placeVelocity(roll), !!sustain.fade,
-		clampInt(sustain.minVel, 1, 100, 10), sustain.ease || 'linear', sustain.volumeMode);
-	const cells: { tick: number; layer: number; velocity: number }[] = [];
+	const gains = sustainGains(roll, plan.count, placeGain(roll), !!sustain.fade,
+		clampInt(sustain.minVolumePercent, 0, 100, 10), sustain.ease || 'linear', sustain.volumeMode);
+	const cells: { tick: number; layer: number; gain: Gain }[] = [];
 	for (let i = 0; i <= plan.count; i++) {
 		const cellTick = plan.startTick + i;
 		if (plan.mode === 'skip' && roll._noteAtCell(cellTick, plan.layer)) continue;
-		cells.push({ tick: cellTick, layer: plan.layer, velocity: velocities[i] });
+		cells.push({ tick: cellTick, layer: plan.layer, gain: gains[i] });
 	}
 	return cells;
 }
@@ -729,11 +706,11 @@ export function updateSustainPreview(roll: Roll, x: number, y: number): void {
 	const brush = brushConfig(roll);
 	const wanted = !!brush && brush.mode === 'sustain' && brush.sustain?.preview !== false
 		&& (roll.currentTool === 'brush' || roll.currentTool === 'default');
-	let next: { tick: number; layer: number; velocity: number }[] | null = null;
+	let next: { tick: number; layer: number; gain: Gain }[] | null = null;
 	if (wanted && x >= roll._currentPanelWidth && y >= roll._cfg.timelineHeight) {
 		const tick = roll._screenToTick(x);
 		const layer = placementRow(roll, y);
-		if (layer >= 0 && layer < roll.trackCount) next = computeSustainPreview(roll, tick, layer);
+		if (isPlacementLayer(roll, layer)) next = computeSustainPreview(roll, tick, layer);
 	}
 	const previous = roll._hoverSustainCells;
 	if (!changedSustainPreview(previous, next)) return;
@@ -846,7 +823,7 @@ function collectChainNotes(roll: Roll, start: RollNote): string[] {
 	const limit = clampInt(chain.limit, 1, 1024, 64);
 	const wantInstrument = !!sim.instrument;
 	const wantKey = !!sim.key;
-	const wantVelocity = !!sim.velocity;
+	const wantGain = !!sim.gain;
 	// (tick_layer) → note map, so neighbour lookups stay O(1)
 	const cells: Record<string, RollNote> = {};
 	for (const note of roll.notes) cells[note.tick + '_' + note.layer] = note;
@@ -867,7 +844,7 @@ function collectChainNotes(roll: Roll, start: RollNote): string[] {
 			if (!neighbour?.id || visited[neighbour.id]) continue;
 			if (wantInstrument && neighbour.instrument !== start.instrument) continue;
 			if (wantKey && neighbour.key !== start.key) continue;
-			if (wantVelocity && neighbour.velocity !== start.velocity) continue;
+			if (wantGain && neighbour.gain !== start.gain) continue;
 			visited[neighbour.id] = true;
 			ids.push(neighbour.id);
 			queue.push(neighbour);

@@ -1,15 +1,10 @@
 /**
  * Performance setup: the shared dialog for a recording pass.
  *
- * The surface mounts the shared `Dialog` primitive and lays every row on the settings ladder: the
- * metronome and its time signature, the passing tempo, the note snap, sustain recording, the armed
- * track read-out the canvas feeds, and the external MIDI switch. The values live in
- * `app/performance.ts`, so reopening the dialog shows what the last visit chose and only Start
- * Performance begins a pass.
- *
- * The armed tracks are projected through `armedTracks`; the dialog never keeps a second copy.
- * Starting hands the pass its snap and sustain policy too, so the count-in and the captured notes
- * follow exactly what the rows show.
+ * The surface mounts the shared `Dialog` and `FieldRow` primitives: the metronome and its time
+ * signature, the passing tempo, the note snap, sustain recording, the armed track read-out the
+ * canvas feeds, and the external MIDI switch. Values live in `app/performance.ts`, so reopening
+ * the dialog shows what the last visit chose and only Start Performance begins a pass.
  */
 
 import { useState } from 'preact/hooks';
@@ -23,21 +18,19 @@ import {
 } from '@/app/performance';
 import { song } from '@/app/store/document';
 import { TICKS_PER_BEAT } from '@/core/music';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import { TEMPO_MAX, TEMPO_MIN } from '@/core/song/types';
+import { Button, Checkbox, Dialog, FieldRow, Icon, NumberField, Select } from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 
-const TPS_MIN = 0.01;
-const TPS_MAX = 655.35;
+const SNAP_DIVISIONS = [2, 4, 8, 16, 32] as const;
 
 export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 	const settings = performanceSettings.value;
 	const armed = armedTracks.value;
 	const tracks = song.value.tracks;
-	const [tempoText, setTempoText] = useState(() => String(settings.tempo > 0 ? settings.tempo : song.value.tempo));
 	const [missingTrack, setMissingTrack] = useState(false);
 
-	const tempoValue = Number.parseFloat(tempoText);
-	const tempoValid = Number.isFinite(tempoValue) && tempoValue >= TPS_MIN && tempoValue <= TPS_MAX;
+	const tempoValue = settings.tempo > 0 ? settings.tempo : song.value.tempo;
 	const trackNames = armed.map((id) => tracks.find((track) => track.id === id)?.name || `${t('dialog.midi.track')} ${id}`);
 	const snapStep = Math.max(1, Math.round((TICKS_PER_BEAT * 4) / settings.snapDivision));
 	// The stored `0` means "follow the song"; the select displays it as its 4/4 default.
@@ -45,10 +38,8 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 		? settings.timeSignature
 		: 4;
 
-	function changeTempo(text: string): void {
-		setTempoText(text);
-		const parsed = Number.parseFloat(text);
-		if (Number.isFinite(parsed) && parsed > 0) updatePerformanceSettings({ tempo: parsed });
+	function changeTempo(next: number): void {
+		updatePerformanceSettings({ tempo: next });
 	}
 
 	function start(): void {
@@ -60,7 +51,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 			tracks: armed,
 			metronome: settings.metronome,
 			timeSignature: settings.timeSignature,
-			tempo: tempoValid ? tempoValue : 0,
+			tempo: tempoValue,
 			snapEnabled: settings.snapEnabled,
 			snapDivision: settings.snapDivision,
 			sustainRecord: settings.sustainRecord,
@@ -78,7 +69,7 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 			closeLabel={t('common.close')}
 			footer={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button onClick={onClose}>
 						{t('common.cancel')}
 					</Button>
 					<Button variant="primary" onClick={start}>
@@ -87,140 +78,110 @@ export function PerformanceSetupDialog({ onClose }: DialogViewProps) {
 				</>
 			}
 		>
-			<div class="settings-row">
-				<label class="settings-label">{t('dialog.metronome')}</label>
-				<select
-					id="perf-beat"
-					aria-label={t('dialog.metronome')}
-					style="padding:4px 8px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);font-size:12px;"
-					value={String(beatChoice)}
-					onChange={(event) =>
-						updatePerformanceSettings({ timeSignature: Number.parseInt(event.currentTarget.value, 10) })
-					}
+			<div class="dlg-form">
+				<FieldRow
+					class="perf-row"
+					label={t('dialog.metronome')}
+					controlClass="perf-row-control"
 				>
-					{TIME_SIGNATURES.map((beats) => (
-						<option key={beats} value={String(beats)}>
-							{`${beats}/4`}
-						</option>
-					))}
-				</select>
-				<label style="display:flex;align-items:center;gap:4px;margin-left:12px;cursor:pointer;font-size:12px;">
-					<input
-						type="checkbox"
+					<Select
+						id="perf-beat"
+						size="sm"
+						ariaLabel={t('dialog.metronome')}
+						value={String(beatChoice)}
+						options={TIME_SIGNATURES.map((beats) => ({ value: String(beats), label: `${beats}/4` }))}
+						onChange={(value) => updatePerformanceSettings({ timeSignature: Number.parseInt(value, 10) })}
+					/>
+					<Checkbox
 						id="perf-metronome-enabled"
+						label={t('dialog.enable')}
 						checked={settings.metronome}
-						onChange={(event) => updatePerformanceSettings({ metronome: event.currentTarget.checked })}
+						onChange={(metronome) => updatePerformanceSettings({ metronome })}
 					/>
-					{t('dialog.enable')}
-				</label>
-			</div>
+				</FieldRow>
 
-			<div class="settings-row">
-				<label class="settings-label">{t('dialog.tempo')}:</label>
-				<input
-					type="number"
-					id="perf-tempo"
-					min="0"
-					max="512"
-					step="0.01"
-					aria-label={t('dialog.tempo')}
-					style="width:70px;padding:4px 6px;font-size:12px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);text-align:center;"
-					value={tempoText}
-					onInput={(event) => changeTempo(event.currentTarget.value)}
-					onBlur={() => {
-						if (!tempoValid) setTempoText(String(settings.tempo > 0 ? settings.tempo : song.value.tempo));
-					}}
-				/>
-				<span style="font-size:11px;color:var(--b-text-muted);">TPS</span>
-			</div>
-
-			<div class="settings-row" style="flex-direction:column;align-items:flex-start;gap:4px;">
-				<label class="settings-label" style="display:flex;align-items:center;gap:6px;">
-					<input
-						type="checkbox"
-						id="perf-snap-enabled"
-						checked={settings.snapEnabled}
-						onChange={(event) => updatePerformanceSettings({ snapEnabled: event.currentTarget.checked })}
-					/>
-					{t('cmd.noteSnap')}
-				</label>
-				<select
-					id="perf-snap-beat"
-					aria-label={t('cmd.noteSnap')}
-					style="padding:4px 8px;border:1px solid var(--b-border-soft);border-radius:4px;background:var(--b-widget);color:var(--b-text);font-size:12px;"
-					value={String(settings.snapDivision)}
-					onChange={(event) =>
-						updatePerformanceSettings({ snapDivision: Number.parseInt(event.currentTarget.value, 10) })
-					}
+				<FieldRow
+					label={t('dialog.tempo')}
+					htmlFor="perf-tempo"
+					controlClass="p-row-control--narrow"
 				>
-					{[2, 4, 8, 16, 32].map((division) => (
-						<option key={division} value={String(division)}>
-							{`1/${division}`}
-						</option>
-					))}
-				</select>
-				<span id="perf-snap-info" style="font-size:11px;color:var(--b-text-muted);">
-					{settings.snapEnabled
-						? t('perf.snapInfo', { division: settings.snapDivision, ticks: snapStep })
-						: t('perf.snapOff')}
-				</span>
-			</div>
-
-			<div
-				class="settings-row"
-				style="font-size:12px;padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
-			>
-				<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-					<input
-						type="checkbox"
-						id="perf-sustain-record"
-						checked={settings.sustainRecord}
-						onChange={(event) => updatePerformanceSettings({ sustainRecord: event.currentTarget.checked })}
+					<NumberField
+						id="perf-tempo"
+						value={tempoValue}
+						min={TEMPO_MIN}
+						max={TEMPO_MAX}
+						step={0.01}
+						suffix={t('unit.ticksPerSecond')}
+						ariaLabel={t('dialog.tempo')}
+						onChange={changeTempo}
 					/>
-					{t('dialog.sustainRecording')}
-				</label>
-				<div style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">{t('perf.sustainHint')}</div>
-			</div>
+				</FieldRow>
 
-			<div
-				class="settings-row"
-				id="perf-track-info"
-				style="font-size:12px;color:var(--b-text-dim);padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:4px;"
-			>
-				<div style="display:flex;align-items:center;gap:6px;">
-					<Icon name="Layers" />
-					<span
-						id="perf-track-name"
-						style={trackNames.length === 0 ? 'color:var(--accent-orange);' : undefined}
-					>
-						{trackNames.length > 0
-							? t('perf.recordingTo', { tracks: trackNames.join(', ') })
-							: missingTrack
-								? t('perf.noTrackWarning')
-								: t('perf.noTrack')}
+				<div class="p-row p-row--stacked perf-card">
+					<div class="perf-card-row">
+						<Checkbox
+							id="perf-snap-enabled"
+							label={t('cmd.noteSnap')}
+							checked={settings.snapEnabled}
+							onChange={(snapEnabled) => updatePerformanceSettings({ snapEnabled })}
+						/>
+						<Select
+							id="perf-snap-beat"
+							size="sm"
+							class="perf-snap-select"
+							ariaLabel={t('cmd.noteSnap')}
+							value={String(settings.snapDivision)}
+							options={SNAP_DIVISIONS.map((division) => ({ value: String(division), label: `1/${division}` }))}
+							onChange={(value) =>
+								updatePerformanceSettings({ snapDivision: Number.parseInt(value, 10) })
+							}
+						/>
+					</div>
+					<span id="perf-snap-info" class="p-row-hint perf-card-hint">
+						{settings.snapEnabled
+							? t('perf.snapInfo', { division: settings.snapDivision, ticks: snapStep })
+							: t('perf.snapOff')}
 					</span>
 				</div>
-				<div style="font-size:11px;color:var(--b-text-muted);">{t('perf.trackHint')}</div>
-			</div>
 
-			<div
-				class="settings-row"
-				style="font-size:12px;padding:8px;background:var(--b-editor);border-radius:4px;flex-direction:column;align-items:flex-start;gap:6px;"
-			>
-				<label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-					<input
-						type="checkbox"
-						id="perf-midi-device"
-						checked={settings.midiDevice}
-						onChange={(event) => updatePerformanceSettings({ midiDevice: event.currentTarget.checked })}
+				<div class="p-row p-row--stacked perf-card">
+					<Checkbox
+						id="perf-sustain-record"
+						label={t('dialog.sustainRecording')}
+						checked={settings.sustainRecord}
+						onChange={(sustainRecord) => updatePerformanceSettings({ sustainRecord })}
 					/>
-					{t('dialog.externalMidiInput')}
-				</label>
-				<div id="perf-midi-device-status" style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">
-					{t('dialog.notConnected')}
+					<span class="p-row-hint perf-card-hint">{t('perf.sustainHint')}</span>
 				</div>
-				<div style="font-size:11px;color:var(--b-text-muted);padding-left:22px;">
-					{t('perf.midiHint')}
+
+				<div class="p-row p-row--stacked perf-card" id="perf-track-info">
+					<div class="perf-card-title">
+						<Icon name="Layers" />
+						<span
+							id="perf-track-name"
+							class={trackNames.length === 0 ? 'is-warning' : undefined}
+						>
+							{trackNames.length > 0
+								? t('perf.recordingTo', { tracks: trackNames.join(', ') })
+								: missingTrack
+									? t('perf.noTrackWarning')
+									: t('perf.noTrack')}
+						</span>
+					</div>
+					<span class="p-row-hint perf-card-hint">{t('perf.trackHint')}</span>
+				</div>
+
+				<div class="p-row p-row--stacked perf-card">
+					<Checkbox
+						id="perf-midi-device"
+						label={t('dialog.externalMidiInput')}
+						checked={settings.midiDevice}
+						onChange={(midiDevice) => updatePerformanceSettings({ midiDevice })}
+					/>
+					<span id="perf-midi-device-status" class="p-row-hint perf-card-hint">
+						{t('dialog.notConnected')}
+					</span>
+					<span class="p-row-hint perf-card-hint">{t('perf.midiHint')}</span>
 				</div>
 			</div>
 		</Dialog>

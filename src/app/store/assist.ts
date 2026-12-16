@@ -1,9 +1,10 @@
 /**
  * Creative-assist settings: the values the floating panel edits and the roll reads.
  *
- * The shape, the defaults and the storage key are the previous editor's, so a configuration saved
- * there keeps working; every setter clamps to the range its control shows and writes through to
- * storage once, then hands the new object to the editing surface.
+ * The defaults and the storage key are the previous editor's, so a configuration saved there keeps
+ * working through the legacy keys read here; new writes use explicit percent and gain names. Every
+ * setter clamps to the range its control shows and writes through to storage once, then hands the
+ * new object to the editing surface.
  *
  * Open state is a session value rather than a preference: the panel starts closed on every load.
  */
@@ -17,18 +18,18 @@ export type SustainVolumeMode = 'off' | 'custom' | 'timbre';
 export type SustainEase = 'linear' | 'easeIn' | 'easeOut' | 'quadIn' | 'quadOut';
 export type EraserMode = 'single' | 'area' | 'chain';
 export type AreaShape = 'circle' | 'square';
-export type ChainSimilarityKey = 'instrument' | 'key' | 'velocity';
+export type ChainSimilarityKey = 'instrument' | 'key' | 'gain';
 
 export interface ChainSimilarity {
 	instrument: boolean;
 	key: boolean;
-	velocity: boolean;
+	gain: boolean;
 }
 
 export interface AssistConfig {
 	brush: {
 		mode: BrushMode;
-		normal: { velocity: number };
+		normal: { volumePercent: number };
 		sustain: {
 			preview: boolean;
 			length: number;
@@ -36,7 +37,7 @@ export interface AssistConfig {
 			gap: number;
 			/** Legacy compatibility flag; `custom` is the mode that makes it true. */
 			fade: boolean;
-			minVel: number;
+			minVolumePercent: number;
 			ease: SustainEase;
 			volumeMode: SustainVolumeMode;
 		};
@@ -56,14 +57,14 @@ export function defaultAssistConfig(): AssistConfig {
 	return {
 		brush: {
 			mode: 'normal',
-			normal: { velocity: 100 },
+			normal: { volumePercent: 100 },
 			sustain: {
 				preview: true,
 				length: 5,
 				overlap: 'overwrite',
 				gap: 0,
 				fade: false,
-				minVel: 10,
+				minVolumePercent: 10,
 				ease: 'linear',
 				volumeMode: 'off',
 			},
@@ -71,7 +72,7 @@ export function defaultAssistConfig(): AssistConfig {
 		eraser: {
 			mode: 'single',
 			area: { radius: 3, shape: 'circle' },
-			chain: { sim: { instrument: false, key: false, velocity: false }, limit: 64 },
+			chain: { sim: { instrument: false, key: false, gain: false }, limit: 64 },
 		},
 	};
 }
@@ -97,14 +98,16 @@ function normalizeConfig(raw: unknown): AssistConfig {
 		const source = saved.brush;
 		if (source.mode === 'normal' || source.mode === 'sustain') config.brush.mode = source.mode;
 		if (source.normal && typeof source.normal === 'object') {
-			config.brush.normal.velocity = clampInt(source.normal.velocity, 1, 100, 100);
+			const legacy = source.normal as { volumePercent?: unknown; volume?: unknown; velocity?: unknown };
+			config.brush.normal.volumePercent = clampInt(legacy.volumePercent ?? legacy.volume ?? legacy.velocity, 0, 100, 100);
 		}
 		if (source.sustain && typeof source.sustain === 'object') {
 			const sustain = source.sustain;
 			if (typeof sustain.preview === 'boolean') config.brush.sustain.preview = sustain.preview;
 			config.brush.sustain.length = clampInt(sustain.length, 0, 64, 5);
 			config.brush.sustain.gap = clampInt(sustain.gap, 0, 64, 0);
-			config.brush.sustain.minVel = clampInt(sustain.minVel, 1, 100, 10);
+			const legacy = sustain as { minVolumePercent?: unknown; minVolume?: unknown; minVel?: unknown };
+			config.brush.sustain.minVolumePercent = clampInt(legacy.minVolumePercent ?? legacy.minVolume ?? legacy.minVel, 0, 100, 10);
 			if (sustain.overlap === 'overwrite' || sustain.overlap === 'shrink' || sustain.overlap === 'skip') {
 				config.brush.sustain.overlap = sustain.overlap;
 			}
@@ -135,9 +138,10 @@ function normalizeConfig(raw: unknown): AssistConfig {
 		}
 		if (source.chain && typeof source.chain === 'object') {
 			if (source.chain.sim && typeof source.chain.sim === 'object') {
-				config.eraser.chain.sim.instrument = !!source.chain.sim.instrument;
-				config.eraser.chain.sim.key = !!source.chain.sim.key;
-				config.eraser.chain.sim.velocity = !!source.chain.sim.velocity;
+				const sim = source.chain.sim as { instrument?: unknown; key?: unknown; gain?: unknown; volume?: unknown; velocity?: unknown };
+				config.eraser.chain.sim.instrument = !!sim.instrument;
+				config.eraser.chain.sim.key = !!sim.key;
+				config.eraser.chain.sim.gain = !!(sim.gain ?? sim.volume ?? sim.velocity);
 			}
 			config.eraser.chain.limit = clampInt(source.chain.limit, 1, 1024, 64);
 		}
@@ -193,8 +197,8 @@ export function setBrushMode(mode: BrushMode): void {
 	update((config) => { config.brush.mode = mode; });
 }
 
-export function setNormalVelocity(velocity: number): void {
-	update((config) => { config.brush.normal.velocity = clampInt(velocity, 1, 100, 100); });
+export function setNormalVolumePercent(volumePercent: number): void {
+	update((config) => { config.brush.normal.volumePercent = clampInt(volumePercent, 0, 100, 100); });
 }
 
 export function setSustainPreview(on: boolean): void {
@@ -220,8 +224,8 @@ export function setSustainVolumeMode(mode: SustainVolumeMode): void {
 	});
 }
 
-export function setSustainMinVelocity(velocity: number): void {
-	update((config) => { config.brush.sustain.minVel = clampInt(velocity, 1, 100, 10); });
+export function setSustainMinVolumePercent(minVolumePercent: number): void {
+	update((config) => { config.brush.sustain.minVolumePercent = clampInt(minVolumePercent, 0, 100, 10); });
 }
 
 export function setSustainEase(ease: SustainEase): void {

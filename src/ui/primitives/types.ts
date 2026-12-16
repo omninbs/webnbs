@@ -1,10 +1,12 @@
 /**
- * The sizing vocabulary shared by every primitive control.
+ * The shared vocabulary of the primitive library.
  *
- * A control is either full height or compact; naming that choice once keeps a dense toolbar and a
- * roomy dialog on the same two sizes instead of each surface inventing its own variant.
- *
- * The size maps to the control-height token, never to a number chosen by a caller.
+ * Every control has two heights — regular `md` and compact `sm` — and accepts an optional bag of
+ * data/aria attributes so surfaces never need a one-off prop to keep a test hook or describe a
+ * state. Component-specific options stay on the component; only the common contract lives here.
  */
 
-export type ControlSize = 'sm' | 'default';
+export type ControlSize = 'sm' | 'md';
+
+/** Data and aria hooks passed through to the native element without widening component APIs. */
+export type HtmlAttrs = Record<string, string | number | boolean | undefined>;

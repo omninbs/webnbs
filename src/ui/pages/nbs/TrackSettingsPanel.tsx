@@ -3,7 +3,7 @@
  *
  * The panel edits the document through `set-tracks`, `add-clips` and `remove-clips` so every change
  * is one reversible step. It lists only legal clip sources from the dependency model and refuses a
- * referenced delete with the referrers named.
+ * referenced delete with the referrers named. Controls use the shared primitive set.
  */
 
 import { useEffect, useState } from 'preact/hooks';
@@ -14,13 +14,14 @@ import { deleteTrack } from '@/app/commands/tracks';
 import { createClip } from '@/core/song/song';
 import { extentOf } from '@/core/tracks/extent';
 import { legalClipSources, referrersOf } from '@/core/tracks/dependency';
+import { gainFromVolumeLevel, volumeLevelFromGain } from '@/core/music/gain';
+import { clampPan, PAN_ANGLE_STEP, PAN_FRONT, PAN_MAX, PAN_MIN } from '@/core/music/pan';
 import type { Track } from '@/core/song/types';
-import { Button, Checkbox, Icon, NumberField, Panel, Select, TextField } from '@/ui/primitives';
+import { Button, Checkbox, FieldRow, IconButton, NumberField, Panel, Select, TextField } from '@/ui/primitives';
+import { showHint } from '@/app/store/hint';
+import { position } from '@/app/store/transport';
 import { toast } from '@/app/store/ui';
-
-function trackLabel(track: Track): string {
-	return track.name.trim() || `Track ${track.id}`;
-}
+import { trackDisplayName } from '@/app/track-label';
 
 function patchTrack(source: Track[], id: number, patch: Partial<Track>): Track[] {
 	return source.map((track) => (track.id === id ? { ...track, ...patch } : track));
@@ -29,7 +30,7 @@ function patchTrack(source: Track[], id: number, patch: Partial<Track>): Track[]
 export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 	const current = song.value.tracks.find((track) => track.id === trackId);
 	const [name, setName] = useState(current?.name ?? '');
-	const [clipTick, setClipTick] = useState(0);
+	const [clipTick, setClipTick] = useState(() => Math.round(position.value));
 	const [sourceId, setSourceId] = useState('');
 	const track = current;
 
@@ -42,7 +43,7 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 		if (!sources.some((source) => String(source.id) === sourceId)) {
 			setSourceId(sources[0] ? String(sources[0].id) : '');
 		}
-	}, [trackId, song.value]);
+	}, [trackId, sourceId, song.value]);
 
 	if (!track) return null;
 	const active = track;
@@ -61,11 +62,11 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 
 	function removeTrack(): void {
 		if (referrers.length > 0) {
-			const names = referrers.map(trackLabel).join(', ');
+			const names = referrers.map(trackDisplayName).join(', ');
 			toast(t('toast.trackReferenced', { tracks: names }), 'error');
 			return;
 		}
-		if (!deleteTrack(trackId)) toast(t('toast.lastTrack'), 'error');
+		deleteTrack(trackId);
 	}
 
 	function addClip(): void {
@@ -80,6 +81,16 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 				track: trackId,
 				clips: [createClip(source.id, Math.round(clipTick))],
 			});
+			showHint(
+				{
+					key: 'track.addClip',
+					icon: 'Layers',
+					label: t('track.addClip'),
+					value: trackDisplayName(source),
+					tone: 'increase',
+				},
+				'pointer',
+			);
 		} catch {
 			toast(t('hint.blocked'), 'error');
 		}
@@ -87,46 +98,58 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 
 	return (
 		<aside class="track-settings-panel" id="track-settings-panel" aria-label={t('track.settings')}>
-			<Panel title={t('track.settings')} collapsible={false}>
+			<Panel title={t('track.settings')}>
 				<div class="track-settings-body">
-					<button
-						type="button"
-						class="track-view-link"
+					<Button
 						id="btn-back-global"
+						class="track-view-link"
+						variant="ghost"
+						size="sm"
+						icon="ChevronLeft"
 						onClick={() => setGlobalView()}
 					>
-						<Icon name="ChevronLeft" />
-						<span>{t('nbs.viewGlobal')}</span>
-					</button>
-					<TextField
-						label={t('track.namePrompt')}
-						value={name}
-						onChange={setName}
-						onBlur={commitName}
-						onKeyDown={(event) => {
-							if (event.key !== 'Enter') return;
-							event.preventDefault();
-							commitName();
-							(event.currentTarget as HTMLInputElement).blur();
-						}}
-					/>
-					<NumberField
-						label={t('track.volume')}
-						value={active.volume}
-						min={0}
-						max={100}
-						step={1}
-						suffix="%"
-						onChange={(volume) => commitTrack({ volume })}
-					/>
-					<NumberField
-						label={t('track.pan')}
-						value={active.pan}
-						min={0}
-						max={200}
-						step={1}
-						onChange={(pan) => commitTrack({ pan })}
-					/>
+						{t('nbs.viewGlobal')}
+					</Button>
+					<FieldRow label={t('track.namePrompt')} htmlFor="track-name-input">
+						<TextField
+							id="track-name-input"
+							value={name}
+							ariaLabel={t('track.namePrompt')}
+							onChange={setName}
+							onBlur={commitName}
+							onKeyDown={(event) => {
+								if (event.key !== 'Enter') return;
+								event.preventDefault();
+								commitName();
+								(event.currentTarget as HTMLInputElement).blur();
+							}}
+						/>
+					</FieldRow>
+					<FieldRow label={t('track.volume')} hint={t('track.volumeHint')}>
+						<NumberField
+							variant="slider"
+							value={Math.round(volumeLevelFromGain(active.gain) * 100)}
+							min={0}
+							max={100}
+							step={1}
+							suffix="%"
+							ariaLabel={t('track.volume')}
+							onChange={(volumePercent) => commitTrack({ gain: gainFromVolumeLevel(volumePercent / 100) })}
+						/>
+					</FieldRow>
+					<FieldRow label={t('track.pan')} hint={t('track.panHint')}>
+						<NumberField
+							variant="slider"
+							value={active.pan}
+							min={PAN_MIN}
+							max={PAN_MAX}
+							origin={PAN_FRONT}
+							step={PAN_ANGLE_STEP}
+							suffix={t('unit.rad')}
+							ariaLabel={t('track.pan')}
+							onChange={(panAngle) => commitTrack({ pan: clampPan(panAngle) })}
+						/>
+					</FieldRow>
 					<div class="track-settings-checks">
 						<Checkbox
 							label={t('track.mute')}
@@ -139,32 +162,34 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 							onChange={(exposed) => commitTrack({ exposed })}
 						/>
 					</div>
-					<Button variant="danger" size="sm" icon={<Icon name="Trash2" />} onClick={removeTrack}>
+					<Button variant="danger" icon="Trash2" onClick={removeTrack}>
 						{t('track.remove')}
 					</Button>
 				</div>
 			</Panel>
-			<Panel title={t('track.clips')} collapsible={true}>
+			<Panel title={t('track.clips')}>
 				<div class="track-settings-body">
 					<Select
 						ariaLabel={t('track.clipSource')}
 						value={sourceId}
-						options={sources.map((source) => ({ value: String(source.id), label: trackLabel(source) }))}
+						options={sources.map((source) => ({ value: String(source.id), label: trackDisplayName(source) }))}
 						onChange={setSourceId}
 						disabled={sources.length === 0}
 						placeholder={t('track.noClips')}
 					/>
-					<div class="track-settings-row">
-						<NumberField
-							label={t('track.clipTick')}
-							value={clipTick}
-							step={1}
-							onChange={setClipTick}
-						/>
-						<Button size="sm" variant="primary" icon={<Icon name="Plus" />} disabled={sources.length === 0} onClick={addClip}>
-							{t('track.addClip')}
-						</Button>
-					</div>
+					<FieldRow label={t('track.clipTick')}>
+						<div class="track-settings-row">
+							<NumberField
+								value={clipTick}
+								step={1}
+								ariaLabel={t('track.clipTick')}
+								onChange={setClipTick}
+							/>
+							<Button variant="primary" icon="Plus" disabled={!sourceId || sources.length === 0} onClick={addClip}>
+								{t('track.addClip')}
+							</Button>
+						</div>
+					</FieldRow>
 					{clips.length === 0 ? (
 						<span class="track-settings-empty">{t('track.noClips')}</span>
 					) : (
@@ -175,21 +200,22 @@ export function TrackSettingsPanel({ trackId }: { trackId: number }) {
 								const length = extent ? Math.max(1, extent.end - extent.start) : 0;
 								return (
 									<li class="track-clip-item" key={clip.id}>
-										<button
-											type="button"
+										<Button
+											variant="ghost"
+											size="sm"
 											class="track-clip-source"
-											title={source ? trackLabel(source) : ''}
+											title={source ? trackDisplayName(source) : ''}
 											onClick={() => source && setTrackView(source.id)}
 										>
-											{source ? trackLabel(source) : `#${clip.source}`}
-										</button>
+											{source ? trackDisplayName(source) : `#${clip.source}`}
+										</Button>
 										<span class="track-clip-meta">
-											{`${clip.tick} · ${length} ${t('hint.tickUnit')}`}
+											{`${clip.tick} | ${length} ${t('hint.tickUnit')}`}
 										</span>
-										<Button
+										<IconButton
 											size="sm"
 											variant="ghost"
-											icon={<Icon name="X" />}
+											icon="X"
 											title={t('common.delete')}
 											onClick={() => commit({ kind: 'remove-clips', ids: [clip.id] })}
 										/>

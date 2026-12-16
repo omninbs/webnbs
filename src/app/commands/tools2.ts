@@ -104,11 +104,10 @@ export function snapNotes(source: Song, step = SNAP_STEP): EditOp[] {
 	return retimed(source, (note) => Math.round(note.tick / step) * step);
 }
 
-/** Removes tracks that hold no notes or clips, keeping the first track when all are empty. */
+/** Removes tracks that hold no notes or clips; an all-empty song cleanly becomes zero tracks. */
 export function removeEmptyTracks(source: Song): EditOp[] {
 	if (source.tracks.length === 0) return [];
-	const used = source.tracks.filter((track) => track.notes.length > 0 || track.clips.length > 0);
-	const kept = used.length > 0 ? used : [source.tracks[0]];
+	const kept = source.tracks.filter((track) => track.notes.length > 0 || track.clips.length > 0);
 	if (kept.length === source.tracks.length) return [];
 	return [{ kind: 'set-tracks', tracks: kept }];
 }

@@ -5,8 +5,10 @@
  * hide content; callers mutate notes only through the edit layer, which owns undo.
  */
 
+import { GAIN_UNITY } from '../music/gain';
+import { PAN_FRONT } from '../music/pan';
 import { resolveSong } from '../tracks/resolve';
-import { DEFAULT_TEMPO, PAN_CENTER, type Clip, type Note, type Song, type Instrument, type Track } from './types';
+import { DEFAULT_TEMPO, type Clip, type Note, type Song, type Instrument, type Track } from './types';
 
 let nextId = 1;
 
@@ -25,7 +27,7 @@ export function reseedIds(song: Song): void {
 }
 
 export function createTrack(name = ''): Track {
-	return { id: takeId(), name, volume: 100, pan: PAN_CENTER, muted: false, exposed: true, notes: [], clips: [] };
+	return { id: takeId(), name, gain: GAIN_UNITY, pan: PAN_FRONT, muted: false, exposed: true, notes: [], clips: [] };
 }
 
 export function createClip(source: number, tick = 0): Clip {
@@ -37,8 +39,8 @@ export function createNote(init: Partial<Note> & Pick<Note, 'tick'>): Note {
 		id: takeId(),
 		instrument: 0,
 		key: 45,
-		velocity: 100,
-		pan: PAN_CENTER,
+		gain: GAIN_UNITY,
+		pan: PAN_FRONT,
 		detune: 0,
 		...init,
 	};
@@ -48,7 +50,7 @@ export function createInstrument(init: Partial<Instrument> & Pick<Instrument, 'i
 	return { name: '', sound: '', pressKey: false, key: 45, ...init };
 }
 
-/** A blank document with one track, the state a new file starts in. */
+/** A blank document with no tracks, the state a new file starts in; Global view offers the first slot. */
 export function emptySong(): Song {
 	return {
 		version: 6,
@@ -60,7 +62,7 @@ export function emptySong(): Song {
 		timeSignature: 4,
 		length: 128,
 		loop: { enabled: false, count: 0, start: 0 },
-		tracks: [createTrack('Track 1')],
+		tracks: [],
 		instruments: [],
 	};
 }

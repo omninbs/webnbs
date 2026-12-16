@@ -16,18 +16,24 @@ import { t } from '@/app/i18n';
 import { vanillaInstrumentLabel } from '@/app/i18n/instruments';
 import { importMidiFile, PERCUSSION_CHANNEL, type MidiImportOptions } from '@/core/midi/import';
 import type { MidiFile, MidiTrack } from '@/core/midi/reader';
-import { VANILLA_INSTRUMENTS } from '@/core/song/types';
+import { TEMPO_MAX, TEMPO_MIN, VANILLA_INSTRUMENTS } from '@/core/song/types';
 import { flatNotes } from '@/core/song/song';
-import { Button, Dialog, Icon } from '@/ui/primitives';
+import {
+	Button,
+	Checkbox,
+	Dialog,
+	FieldRow,
+	Icon,
+	NumberField,
+	Section,
+	Select,
+	Tabs,
+} from '@/ui/primitives';
 import type { DialogViewProps } from './DialogHost';
 import './midi-dialog.css';
 
 /** Value a track's instrument select carries while it follows the file's own programs. */
 const AUTOMATIC = -1;
-
-/** The wire range of the model's tempo, the values a `.nbs` header can store. */
-const TEMPO_MIN = 0.01;
-const TEMPO_MAX = 655.35;
 
 /** Bar lengths the model can store, offered as 1/4 through 32/4 in the time-signature picker. */
 const BAR_CHOICES = Array.from({ length: 32 }, (_, index) => index + 1);
@@ -73,7 +79,7 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 	const { file } = payload;
 	const defaults = useMemo(() => importMidiFile(file), [file]);
 	const [tab, setTab] = useState<TabId>('basic');
-	const [tempo, setTempo] = useState(() => String(defaults.song.tempo));
+	const [tempo, setTempo] = useState(() => defaults.song.tempo);
 	const [timeSignature, setTimeSignature] = useState(() => String(defaults.song.timeSignature));
 	const [smart, setSmart] = useState(true);
 	const [merge, setMerge] = useState(false);
@@ -98,11 +104,9 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 	}, [included, choices, smart, merge]);
 	const preview = useMemo(() => importMidiFile(file, options), [file, options]);
 
-	const tempoValue = Number.parseFloat(tempo);
-	const tempoValid = Number.isFinite(tempoValue) && tempoValue >= TEMPO_MIN && tempoValue <= TEMPO_MAX;
 	const noteCount = flatNotes(preview.song).length;
 	const layerCount = noteCount === 0 ? 0 : preview.song.tracks.length;
-	const canImport = tempoValid && noteCount > 0;
+	const canImport = noteCount > 0;
 
 	function toggleTrack(index: number, on: boolean): void {
 		setIncluded((current) => current.map((value, at) => (at === index ? on : value)));
@@ -114,7 +118,7 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 
 	function confirm(): void {
 		if (!canImport) return;
-		payload.import({ ...options, tempo: tempoValue, timeSignature: Number.parseInt(timeSignature, 10) });
+		payload.import({ ...options, tempo, timeSignature: Number.parseInt(timeSignature, 10) });
 		onClose();
 	}
 
@@ -128,7 +132,7 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 			closeLabel={t('common.close')}
 			footer={
 				<>
-					<Button variant="ghost" onClick={onClose}>
+					<Button onClick={onClose}>
 						{t('common.cancel')}
 					</Button>
 					<Button
@@ -168,28 +172,16 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 				</div>
 
 				<div class="midi-body">
-					<nav class="midi-tabs" role="tablist">
-						<button
-							class={`midi-tab${tab === 'basic' ? ' active' : ''}`}
-							type="button"
-							role="tab"
-							aria-selected={tab === 'basic'}
-							onClick={() => setTab('basic')}
-						>
-							<Icon name="Sliders" />
-							<span>{t('dialog.basic')}</span>
-						</button>
-						<button
-							class={`midi-tab${tab === 'tracks' ? ' active' : ''}`}
-							type="button"
-							role="tab"
-							aria-selected={tab === 'tracks'}
-							onClick={() => setTab('tracks')}
-						>
-							<Icon name="List" />
-							<span>{t('dialog.midi.track')}</span>
-						</button>
-					</nav>
+					<Tabs
+						class="midi-tabs"
+						ariaLabel={t('dialog.importMidi')}
+						value={tab}
+						onChange={(value) => setTab(value as TabId)}
+						tabs={[
+							{ id: 'basic', label: t('dialog.basic'), icon: 'Sliders' },
+							{ id: 'tracks', label: t('dialog.midi.track'), icon: 'List' },
+						]}
+					/>
 
 					<div class="midi-tab-content">
 						<div
@@ -198,104 +190,65 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 							role="tabpanel"
 						>
 							<div class="midi-settings">
-								<section class="midi-group">
-									<div class="midi-group-head">
-										<h5 class="midi-group-title">
-											<Icon name="Gauge" />
-											{t('dialog.timingPrecision')}
-										</h5>
-										<p class="midi-group-desc">
-											{t('dialog.midi.uniformHint')}
-										</p>
-									</div>
+								<Section class="midi-group" title={<><Icon name="Gauge" />{t('dialog.timingPrecision')}</>} description={t('dialog.midi.uniformHint')}>
 									<div class="midi-card">
-										<div class="midi-row">
-											<span class="midi-row-label">{t('dialog.tempoTicksSec')}</span>
-											<input
-												class="midi-control"
-												type="number"
+										<FieldRow
+											class="midi-row"
+											label={t('dialog.tempoTicksSec')}
+											hint={t('dialog.midi.fileTempo', { value: defaults.song.tempo })}
+										>
+											<NumberField
 												min={TEMPO_MIN}
 												max={TEMPO_MAX}
 												step={0.01}
-												aria-label={t('dialog.tempoTicksSec')}
 												value={tempo}
-												onInput={(event) => setTempo(event.currentTarget.value)}
+												ariaLabel={t('dialog.tempoTicksSec')}
+												onChange={setTempo}
 											/>
-											<span class="midi-hint-text">
-												{t('dialog.midi.fileTempo', { value: defaults.song.tempo })}
-											</span>
-										</div>
-										<div class="midi-row">
-											<span class="midi-row-label">{t('dialog.midi.timeSignature')}</span>
-											<select
-												class="midi-control midi-control-sm"
-												aria-label={t('dialog.midi.timeSignature')}
+										</FieldRow>
+										<FieldRow
+											class="midi-row"
+											label={t('dialog.midi.timeSignature')}
+										>
+											<Select
+												ariaLabel={t('dialog.midi.timeSignature')}
 												value={timeSignature}
-												onChange={(event) => setTimeSignature(event.currentTarget.value)}
-											>
-												{BAR_CHOICES.map((beats) => (
-													<option key={beats} value={String(beats)}>
-														{`${beats} / 4`}
-													</option>
-												))}
-											</select>
-										</div>
-										{tempoValid ? null : (
-											<div class="midi-row midi-row-warn">
-												<Icon name="TriangleAlert" />
-												<span>{t('toast.tempoRange', { min: TEMPO_MIN, max: TEMPO_MAX })}</span>
-											</div>
-										)}
+												options={BAR_CHOICES.map((beats) => ({
+													value: String(beats),
+													label: `${beats} / 4`,
+												}))}
+												onChange={setTimeSignature}
+											/>
+										</FieldRow>
 									</div>
-								</section>
+								</Section>
 
-								<section class="midi-group">
-									<div class="midi-group-head">
-										<h5 class="midi-group-title">
-											<Icon name="List" />
-											{t('dialog.trackHandling')}
-										</h5>
-										<p class="midi-group-desc">
-											{t('dialog.midi.mappingHint')}
-										</p>
-									</div>
+								<Section class="midi-group" title={<><Icon name="List" />{t('dialog.trackHandling')}</>} description={t('dialog.midi.mappingHint')}>
 									<div class="midi-card">
-										<div class="midi-row">
-											<label class="midi-check">
-												<input
-													type="checkbox"
-													checked={smart}
-													onChange={(event) => setSmart(event.currentTarget.checked)}
-												/>
-												<span>{t('dialog.enableSmartTimbreSubstitution')}</span>
-											</label>
+										<FieldRow class="midi-row">
+											<Checkbox
+												checked={smart}
+												label={t('dialog.enableSmartTimbreSubstitution')}
+												onChange={setSmart}
+											/>
 											<span class="midi-help" title={t('dialog.midi.smartTimbreHint')}>
 												<Icon name="CircleHelp" />
 											</span>
-										</div>
-										<div class="midi-row">
-											<label class="midi-check">
-												<input
-													type="checkbox"
-													checked={merge}
-													onChange={(event) => setMerge(event.currentTarget.checked)}
-												/>
-												<span>{t('dialog.midi.mergeSameTimbre')}</span>
-											</label>
+										</FieldRow>
+										<FieldRow class="midi-row">
+											<Checkbox
+												checked={merge}
+												label={t('dialog.midi.mergeSameTimbre')}
+												onChange={setMerge}
+											/>
 											<span class="midi-help" title={t('dialog.midi.mergeHint')}>
 												<Icon name="CircleHelp" />
 											</span>
-										</div>
+										</FieldRow>
 									</div>
-								</section>
+								</Section>
 
-								<section class="midi-group">
-									<div class="midi-group-head">
-										<h5 class="midi-group-title">
-											<Icon name="Info" />
-											{t('dialog.midiInformation')}
-										</h5>
-									</div>
+								<Section class="midi-group" title={<><Icon name="Info" />{t('dialog.midiInformation')}</>}>
 									<p class="midi-note-bar">
 										<Icon name="Info" />
 										<span>
@@ -317,7 +270,7 @@ function MidiImportSurface({ payload, onClose }: SurfaceProps) {
 											</span>
 										</p>
 									)}
-								</section>
+								</Section>
 							</div>
 						</div>
 
@@ -388,7 +341,7 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 				{track.name || `${t('dialog.midi.track')} ${index + 1}`}
 			</td>
 			<td class="midi-import-channels">
-				{channels.length === 0 ? '—' : channels.map((channel) => channel + 1).join(', ')}
+				{channels.length === 0 ? '-' : channels.map((channel) => channel + 1).join(', ')}
 				{drums ? (
 					<span class="midi-import-drum" title={t('dialog.percussion')}>
 						<Icon name="Drum" />
@@ -399,31 +352,32 @@ function TrackRow({ track, index, included, choice, automatic, onToggle, onChoos
 			<td class="midi-import-timbre">
 				<div class="midi-import-mapping">
 					{melodic ? (
-						<select
-							class="midi-control midi-control-sm"
-							aria-label={t('dialog.timbre')}
+						<Select
+							ariaLabel={t('dialog.timbre')}
 							value={String(choice)}
-							onChange={(event) => onChoose(index, Number.parseInt(event.currentTarget.value, 10))}
-						>
-							<option value={String(AUTOMATIC)}>{t('dialog.automaticUseFittedTimbre')}</option>
-							{INSTRUMENT_IDS.map((id) => (
-								<option key={id} value={String(id)}>
-									{vanillaInstrumentLabel(id)}
-								</option>
-							))}
-						</select>
+							options={[
+								{ value: String(AUTOMATIC), label: t('dialog.automaticUseFittedTimbre') },
+								...INSTRUMENT_IDS.map((id) => ({
+									value: String(id),
+									label: vanillaInstrumentLabel(id),
+								})),
+							]}
+							onChange={(value) => onChoose(index, Number.parseInt(value, 10))}
+						/>
 					) : null}
 					{automaticLabel === '' || (melodic && choice !== AUTOMATIC) ? null : (
-						<span class="midi-hint-text midi-import-auto">→ {automaticLabel}</span>
+						<span class="midi-hint-text midi-import-auto">
+							<Icon name="ArrowRight" size={11} />
+							<span>{automaticLabel}</span>
+						</span>
 					)}
 				</div>
 			</td>
 			<td class="midi-import-include">
-				<input
-					type="checkbox"
+				<Checkbox
 					checked={included}
-					aria-label={`${t('dialog.import')} ${index + 1}`}
-					onChange={(event) => onToggle(index, event.currentTarget.checked)}
+					ariaLabel={`${t('dialog.import')} ${index + 1}`}
+					onChange={(on) => onToggle(index, on)}
 				/>
 			</td>
 		</tr>
